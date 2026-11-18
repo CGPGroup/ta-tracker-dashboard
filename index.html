@@ -10567,22 +10567,40 @@ async function reconcileHeadcountGroups(){
   // (member final hoisted abajo, no solo eligible) se jalan hacia ese status sin importar en que
   // tan atras empezaron, siempre que no esten en AUTO_STATUS_LOCKED.
   const JOB_CREATION_IDX = STATUS_ORDER.indexOf("Job Creation");
+  // BUG REAL encontrado 2026-11-18 (Nicolas, caso real RD-014/RD-015 "Data Science"): el hoist de
+  // arriba no tenia techo — Mariam Gaafar lleno RD-014 (fillDate propio), y eso jalo a RD-015 hasta
+  // "Filled" tambien, aunque RD-015 NUNCA tuvo su propio fillDate ni un candidato propio mas alla de
+  // Offer Request (Alireza Arbabi, el candidato de RD-015 que habia llegado a Offer Request, se
+  // retiro despues — Withdrawn, que por diseño nunca mueve el req, ver el comentario grande de
+  // "Withdrawn" mas arriba). Nicolas, explicito: "por más hermana que sea la rec, no
+  // automáticamente las dos se pueden mover... si tienes un candidato para un headcount y no tienes
+  // nada para el otro, pues significa que tienes que seguir trabajando en ese rec" — Offer
+  // Request/Filled/Hired/Filled (Internal Hire) son un resultado de ESE candidato especifico para
+  // ESE headcount especifico, nunca un hecho compartido del grupo (a diferencia de Job
+  // Creation/Sourcing/Submitted/Client Interview, que si reflejan una sola conversacion/batch real
+  // compartido). El techo cap el hoist en "Client Interview" — una hermana puede seguir llegando a
+  // Offer Request/Filled/Hired por su CUENTA (via advancePositionForCandidateStatus/
+  // saveCandidateFillDate/checkArrivedStartDates, con su propio candidato), nunca prestado de otra.
+  const SYNC_CEILING_IDX = STATUS_ORDER.indexOf("Client Interview");
   for(const members of Object.values(groups)){
     if(members.length < 2) continue;
     const eligible = members.filter(m => !AUTO_STATUS_LOCKED.includes(m.status) && STATUS_ORDER.indexOf(m.status) >= JOB_CREATION_IDX);
     if(!eligible.length) continue;
     const mostAdvanced = eligible.reduce((best, m) => STATUS_ORDER.indexOf(m.status) > STATUS_ORDER.indexOf(best.status) ? m : best);
+    const hoistIdx = Math.min(STATUS_ORDER.indexOf(mostAdvanced.status), SYNC_CEILING_IDX);
+    if(hoistIdx < JOB_CREATION_IDX) continue;
+    const hoistStatus = STATUS_ORDER[hoistIdx];
     for(const s of members){
       if(AUTO_STATUS_LOCKED.includes(s.status)) continue;
-      if(s.id === mostAdvanced.id || STATUS_ORDER.indexOf(mostAdvanced.status) <= STATUS_ORDER.indexOf(s.status)) continue;
+      if(s.id === mostAdvanced.id || hoistIdx <= STATUS_ORDER.indexOf(s.status)) continue;
       const sFrom = s.status;
-      s.status = mostAdvanced.status;
-      const remark = `Status changed from ${statusLabel(sFrom)} to ${statusLabel(mostAdvanced.status)} (automatic — kept in sync with ${mostAdvanced.id} in Headcount Group "${s.headcountGroup}").`;
+      s.status = hoistStatus;
+      const remark = `Status changed from ${statusLabel(sFrom)} to ${statusLabel(hoistStatus)} (automatic — kept in sync with ${mostAdvanced.id} in Headcount Group "${s.headcountGroup}").`;
       s.extra = s.extra || [];
       s.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remark});
       if(isConnected()){
         try {
-          await graphUpdatePositionField(s.id, "G", mostAdvanced.status);
+          await graphUpdatePositionField(s.id, "G", hoistStatus);
           await graphAppendHistorial(s.id, s.title, remark, currentAuthorName(), "status");
         } catch(err){ console.error(`Could not sync headcount status for ${s.id} (non-fatal, will retry next refresh):`, err); }
       }
@@ -14275,7 +14293,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-11-12.1";
+const APP_VERSION = "2026-11-18.1";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
