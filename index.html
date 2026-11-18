@@ -10137,6 +10137,42 @@ async function advancePositionForCandidateStatus(p, candidateName, newStatus){
   // todo y los hcs asi mismo" — sincroniza de inmediato en vez de esperar al proximo auto-refresh.
   await reconcileHeadcountGroups();
 }
+// BUG REAL encontrado 2026-11-18 (Nicolas, caso real RD-014/RD-015 "Data Science"): un Headcount
+// Group que comparte un batch (ver propagateBatchToHeadcountSiblings()) le da a cada hermana su
+// PROPIA copia independiente de cada candidato (su propio id) — una vez que uno de esos
+// candidatos de verdad llena UN headcount especifico, las copias de ese mismo candidato en las
+// OTRAS hermanas se quedan congeladas para siempre en el status que tenian antes (ej. "Offer
+// Request"), sin nada que las marque como cerradas: closedForPositionId solo se fijaba en
+// applyPlacedCandidate() (ver mas arriba), y SOLO sobre la copia de la req donde se logueo el
+// batch real, nunca sobre las copias espejadas de las hermanas. Caso real: Mariam Gaafar lleno
+// RD-014 (su propio Fill Date), pero su copia en RD-015 siguio mostrando "Offer Request" viva
+// para siempre, aunque ella nunca fue a cerrar ese headcount — una "hermana fantasma" que inflaba
+// el status real de RD-015 muy por encima de lo que sus propios candidatos genuinos justificaban.
+// Se cierra aqui, en el mismo momento en que se loguea el Fill Date (no hace falta esperar a
+// Placed/Start Date como applyPlacedCandidate) — coincide por NOMBRE exacto (misma limitacion que
+// el resto del archivo usa para matchear candidatos entre hermanas). Nota: esto previene el caso
+// FUTURO (deja la entrada marcada "→ Filled" en vez de viva) — no recalcula retroactivamente el
+// status de una hermana ya inflada por esto; esa correccion sigue siendo manual, confirmada por
+// Nicolas caso por caso, mismo patron que cualquier otra correccion manual de este archivo.
+async function closeFilledCandidateInHeadcountSiblings(p, c){
+  if(!p.headcountGroup) return;
+  const siblings = POSITIONS.filter(x => x.id!==p.id && x.headcountGroup===p.headcountGroup && !x.handoffFrom);
+  for(const s of siblings){
+    for(const sc of (s.batchCandidates||[])){
+      if(sc.name !== c.name || sc.closedForPositionId) continue;
+      sc.closedForPositionId = p.id;
+      const remark = `${sc.name}'s entry here marked as closed — filled a different requisition (${p.id}) in the same Headcount Group "${s.headcountGroup}" instead.`;
+      s.extra = s.extra || [];
+      s.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: remark});
+      if(isConnected()){
+        try {
+          await graphUpdateBatchCandidateField(sc.id, "Filled Position ID", p.id);
+          await graphAppendHistorial(s.id, s.title, remark, currentAuthorName(), "action");
+        } catch(err){ console.error(`Could not close ${sc.name}'s entry on sibling ${s.id} (non-fatal, will retry next refresh):`, err); }
+      }
+    }
+  }
+}
 // Fill Date: "Immy nos confirma que ya le envio el offer letter al candidato y que el candidato
 // acepto" (Nicolas, 2026-09-23/24) — se captura por candidato (ver candidateOfferDatesHtml()), no
 // en Timeline (ese campo se quito de ahi). Avanza el req a "Filled" — Filled/Hired ya no estan en
@@ -10204,6 +10240,7 @@ async function saveCandidateFillDate(p, candidateId){
     p.extra = p.extra || [];
     p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remarkText});
   }
+  await closeFilledCandidateInHeadcountSiblings(p, c);
   renderDetailModal();
   renderTracking();
   renderPositions();
