@@ -9995,6 +9995,30 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     if(!opts.skipRerender) renderDetailModal();
     return {ok:false};
   }
+  // Nicolas, 2026-11-18 (caso real RD-014/RD-015): un candidato que llega a Offer Request en un
+  // req con hermanas REALES de Headcount Group recibe una oferta para UN headcount especifico,
+  // nunca "para el grupo" — se pregunta una sola vez cual (nunca en bulk-apply), y esa respuesta
+  // (c.targetPositionId) es la que decide a cual req especifico avanzar de aqui en adelante, y
+  // cual recalcular si este mismo candidato despues declina (ver mas abajo). Ver
+  // pickHeadcountForOfferCandidate() para el detalle completo.
+  let targetP = p;
+  if(newStatus === "Offer Request" && !c.targetPositionId && !opts.skipRerender && p.headcountGroup){
+    const groupKey = p.headcountGroup + "\u0000" + p.recruiter;
+    const offerSiblings = POSITIONS.filter(x => x.id!==p.id && (x.headcountGroup+"\u0000"+x.recruiter)===groupKey && !x.handoffFrom && !TERMINAL.includes(x.status));
+    if(offerSiblings.length){
+      targetP = await pickHeadcountForOfferCandidate(p, c, offerSiblings);
+      // OJO: NO se reusa la columna "Filled Position ID" aqui — esa es la de closedForPositionId,
+      // que candidateRowHtml() lee como "→ Filled X" (una CONCLUSION real, solo cierta despues de
+      // Placed). Escribirla ya en este punto (desenlace todavia desconocido) mostraria ese badge
+      // para cualquier candidato meramente targeteado, incluso uno que despues declina — falso.
+      // targetPositionId necesita su PROPIA columna nueva ("Offer Target Position ID") — mismo
+      // patron de cada campo nuevo de este proyecto (manual step pendiente de Nicolas); mientras
+      // tanto se queda solo en este navegador, como cualquier campo nuevo antes de su columna.
+      c.targetPositionId = targetP.id;
+    }
+  } else if(c.targetPositionId){
+    targetP = POSITIONS.find(x=>x.id===c.targetPositionId) || p;
+  }
   // Nicolas, 2026-09-30 audit ("Los milestone, lodges de acciones durante los estados y pasos que
   // hay que seguir en next steps, no se estan registrando en activity"): antes de esto, el cambio
   // de status del CANDIDATO solo dejaba rastro en Activity cuando, de paso, hacia avanzar el
@@ -10022,23 +10046,48 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     // status. "Placed" se excluye aqui a proposito (igual que arriba) — applyPlacedCandidate() mas
     // abajo ya llama a advancePositionForCandidateStatus() con el targetP correcto (que puede ser
     // una hermana de Headcount Group distinta a esta misma req, ver el picker de abajo).
-    await advancePositionForCandidateStatus(p, c.name, newStatus);
+    await advancePositionForCandidateStatus(targetP, c.name, newStatus);
+    // Si el candidato que tenia LA oferta de un headcount especifico la declina/se retracta, ese
+    // headcount ya no tiene ninguna base real para seguir en Offer Request — estaba sosteniendose
+    // enteramente en el. Se recalcula hacia abajo, solo aqui, solo en este caso puntual. Un
+    // Rejected/Withdrawn normal en cualquier otra etapa, o sin headcount-group targeting, sigue
+    // sin mover nada — exactamente como Nicolas decidio el 2026-09-21.
+    if((newStatus === "Rejected" || newStatus === "Withdrawn") && c.targetPositionId && prevStatus === "Offer Request"){
+      const tp = POSITIONS.find(x=>x.id===c.targetPositionId);
+      if(tp && !AUTO_STATUS_LOCKED.includes(tp.status) && tp.status === "Offer Request"){
+        const fallback = fallbackStatusFromOwnCandidates(tp, c.id);
+        if(fallback !== tp.status){
+          const tpFrom = tp.status;
+          tp.status = fallback;
+          const declineRemark = `Status changed from ${statusLabel(tpFrom)} to ${statusLabel(fallback)} (automatic — ${c.name}, the candidate holding this requisition's offer, ${newStatus==="Rejected"?"was rejected":"withdrew"}; reflects what the rest of this requisition's own pipeline actually justifies).`;
+          tp.extra = tp.extra || [];
+          tp.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: declineRemark});
+          if(isConnected()){
+            try { await graphUpdatePositionField(tp.id, "G", fallback); await graphAppendHistorial(tp.id, tp.title, declineRemark, currentAuthorName(), "status"); }
+            catch(err){ console.error(`Could not save the fallback status for ${tp.id} (non-fatal, will retry next refresh):`, err); }
+          }
+        }
+      }
+    }
   }
   // Elegido de este batch = el Placed Candidate, pero en un Headcount Group el candidato pudo
   // cerrar OTRA vacante del mismo grupo, no necesariamente esta req (Nicolas, 2026-09-22: "no solo
-  // poder elegirlo, si no mostrarlo tambien"). Se pregunta cual req cerro realmente cuando hay
-  // otras vacantes abiertas del grupo sin su propio Placed Candidate; si no hay ninguna (o esto es
-  // un bulk-apply, que no puede detenerse a preguntar por cada candidato), se asume esta misma req,
-  // igual que antes.
+  // poder elegirlo, si no mostrarlo tambien"). Si ya se eligio un headcount especifico al llegar a
+  // Offer Request (c.targetPositionId), se reusa esa misma respuesta en vez de volver a preguntar
+  // — ya se sabe para cual era la oferta. Si no hay target todavia (candidato migrado/viejo) y hay
+  // otras vacantes abiertas del grupo sin su propio Placed Candidate, se pregunta aqui como antes;
+  // si no hay ninguna (o esto es un bulk-apply), se asume esta misma req.
   if(newStatus === "Placed"){
-    let targetP = p;
-    if(!opts.skipRerender && p.headcountGroup){
+    let placedTargetP = p;
+    if(c.targetPositionId){
+      placedTargetP = POSITIONS.find(x=>x.id===c.targetPositionId) || p;
+    } else if(!opts.skipRerender && p.headcountGroup){
       const openSiblings = POSITIONS.filter(x=> x.headcountGroup===p.headcountGroup && x.id!==p.id && !x.placedCandidate && !TERMINAL.includes(x.status));
       if(openSiblings.length){
-        targetP = await pickHeadcountForPlacedCandidate(p, c, openSiblings);
+        placedTargetP = await pickHeadcountForPlacedCandidate(p, c, openSiblings);
       }
     }
-    await applyPlacedCandidate(p, c, targetP);
+    await applyPlacedCandidate(p, c, placedTargetP);
   }
   if(!opts.skipRerender) renderDetailModal();
   return {ok:true};
@@ -10066,6 +10115,55 @@ function pickHeadcountForPlacedCandidate(p, c, openSiblings){
       },
     });
   });
+}
+// BUG REAL / feature real pedido 2026-11-18 (Nicolas, caso real RD-014/RD-015 "Data Science"):
+// hasta ahora, un candidato que llegaba a Offer Request simplemente avanzaba LA REQ DONDE SE LE
+// HIZO CLICK — pero en un Headcount Group de 2+ headcounts reales, una oferta es siempre para UN
+// headcount especifico, nunca "para el grupo". Sin preguntar, no hay forma real de saber cual.
+// Resultado real: Mariam Gaafar (va para RD-014) y Alireza Arbabi (iba para RD-015) ambos
+// empujaron sus propias reqs de forma ambigua, y el viejo sync sin techo (ver
+// SYNC_CEILING_IDX en reconcileHeadcountGroups()) terminaba de enredarlo mezclando los 2
+// headcounts en uno solo. Mismo patron de modal que pickHeadcountForPlacedCandidate (arriba),
+// solo que preguntado ANTES de saber el desenlace (aceptar vs declinar), no despues.
+function pickHeadcountForOfferCandidate(p, c, siblings){
+  const choices = [p, ...siblings];
+  const labelFor = (x)=> `${x.id} — ${x.title}`;
+  return new Promise(resolve=>{
+    let resolved = false;
+    openEditFieldModal({
+      title: "Which Headcount Is This Offer For?",
+      label: "Requisition receiving the offer",
+      noteHtml: `${escapeHtml(c.name)} is being moved to Offer Request. This req is part of Headcount Group "${escapeHtml(p.headcountGroup)}" — pick which specific requisition this offer is actually for. The other headcount(s) in the group keep tracking their OWN remaining candidates instead of being dragged along by this one's outcome, whichever way it goes.`,
+      options: choices.map(labelFor),
+      value: labelFor(p),
+      onSave: (newVal)=>{
+        resolved = true;
+        resolve(choices.find(x=> labelFor(x)===newVal) || p);
+      },
+      onCancel: ()=>{
+        if(!resolved) resolve(p);
+      },
+    });
+  });
+}
+// Companero de pickHeadcountForOfferCandidate: si el candidato que tenia la oferta de un
+// headcount especifico (c.targetPositionId) la declina/se retracta, ese headcount ya no tiene
+// ninguna base real para seguir mostrando Offer Request (ni Filled, si ya habia llegado ahi) —
+// estaba sosteniendose ENTERAMENTE en ese candidato. Se recalcula al mejor status que los demas
+// candidatos REALES de ese mismo headcount (nunca los de otro, nunca los ya Rejected/Withdrawn/
+// cerrados-en-otro-lado) justifiquen de verdad — "a Maria le toca seguir trabajando en esa rec"
+// (Nicolas). Nunca hacia ARRIBA (eso ya lo cubre advancePositionForCandidateStatus/forward-only),
+// solo hacia abajo, y solo en este caso puntual (oferta declinada) — un Rejected/Withdrawn normal
+// en cualquier otra etapa sigue sin mover nada, exactamente como decidio Nicolas el 2026-09-21.
+function fallbackStatusFromOwnCandidates(tp, excludeCandidateId){
+  const cands = (tp.batchCandidates||[]).filter(x => x.id!==excludeCandidateId && !x.closedForPositionId && x.status!=="Rejected" && x.status!=="Withdrawn");
+  let best = null;
+  for(const x of cands){
+    const mapped = CANDIDATE_STATUS_TO_POSITION_STATUS[x.status];
+    if(mapped && (!best || STATUS_ORDER.indexOf(mapped) > STATUS_ORDER.indexOf(best))) best = mapped;
+  }
+  if(best) return best;
+  return (tp.batches && tp.batches.length) ? "Submitted" : tp.status;
 }
 // Aplica el Placed Candidate a la req REAL que cerro (puede ser distinta de `sourceP`, la que
 // tiene el batch logueado — ver pickHeadcountForPlacedCandidate arriba). `c.closedForPositionId`
@@ -10986,8 +11084,25 @@ document.getElementById("addCandidateSave").addEventListener("click", async ()=>
     cvWarning = "not connected — the CV wasn't uploaded, only kept in this browser tab.";
   }
   try {
-    p.batchCandidates.push({ id, batchDate, name, email: email || null, status, cvLink, addedBy: author, addedDate: localTodayStr(), closedForPositionId: null, fillDate: null, hireDate: null });
-    await advancePositionForCandidateStatus(p, name, status);
+    const newCand = { id, batchDate, name, email: email || null, status, cvLink, addedBy: author, addedDate: localTodayStr(), closedForPositionId: null, targetPositionId: null, fillDate: null, hireDate: null };
+    // Mismo targeting real que updateCandidateStatus() (ver pickHeadcountForOfferCandidate) — un
+    // candidato agregado DIRECTO ya en Offer Request (ej. importado de Spott/Workable ya avanzado)
+    // necesita la misma pregunta de cual headcount especifico es la oferta, si el grupo tiene
+    // hermanas reales.
+    let targetP = p;
+    if(status === "Offer Request" && p.headcountGroup){
+      const groupKey = p.headcountGroup + "\u0000" + p.recruiter;
+      const offerSiblings = POSITIONS.filter(x => x.id!==p.id && (x.headcountGroup+"\u0000"+x.recruiter)===groupKey && !x.handoffFrom && !TERMINAL.includes(x.status));
+      if(offerSiblings.length){
+        targetP = await pickHeadcountForOfferCandidate(p, newCand, offerSiblings);
+        // Mismo motivo que en updateCandidateStatus(): no reusar "Filled Position ID" aqui, esa
+        // columna es closedForPositionId (una conclusion real, post-Placed) — targetPositionId
+        // necesita su propia columna nueva, mientras tanto se queda local a este navegador.
+        newCand.targetPositionId = targetP.id;
+      }
+    }
+    p.batchCandidates.push(newCand);
+    await advancePositionForCandidateStatus(targetP, name, status);
     await logFieldEdit(p, `${name} added to the ${batchDate} batch (${status}).`);
     closeAddCandidateModal();
     renderDetailModal();
