@@ -6270,13 +6270,12 @@ function renderGanttInsights(containerId, positions, key){
     const workloadRows = recruiterNames.map(r=>{
       const assigned = active.filter(p=>positionInvolvesRecruiter(p, r));
       const helping = assigned.filter(p=>p.recruiter!==r).length;
-      const weighted = assigned.reduce((sum,p)=> sum + (STAGE_WEIGHT[p.status] ?? 1), 0);
       // Nicolas, 2026-11-11: "on hold" aqui es SOLO el status "On Hold" exacto, nunca "On Hold —
       // Internal Candidates" (razon de negocio distinta) -- contado contra `positions` (todas las
       // reqs de este reclutador en esta vista), no contra `active` (On Hold ya esta excluido ahi a
       // proposito, ver NOT_ACTIVELY_WORKED/isActivelyWorkedByUs).
       const onHold = positions.filter(p=>p.recruiter===r && p.status==="On Hold").length;
-      return {label:r, count: assigned.length, value: Math.round(weighted*10)/10, slaRate: recruiterSlaRate(assigned), onHold, helping};
+      return {label:r, count: assigned.length, slaRate: recruiterSlaRate(assigned), onHold, helping};
     });
     const workloadCardsHtml = workloadRows.map(r=>{
       const photo = RECRUITER_PHOTOS[r.label];
@@ -6292,7 +6291,7 @@ function renderGanttInsights(containerId, positions, key){
         <div class="workload-name" title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</div>
         <div class="workload-title">${escapeHtml(title)}</div>
         <div class="workload-track"><div class="workload-fill" style="width:${pct.toFixed(1)}%; background:${gradientFill(workloadColor(r.count))};"></div></div>
-        <div class="workload-count">${r.count} / ${WORKLOAD_MAX} req${r.count===1?"":"s"} (${r.value} weighted)</div>
+        <div class="workload-count">${r.count} / ${WORKLOAD_MAX} req${r.count===1?"":"s"}</div>
         ${r.helping ? `<div class="workload-onhold" title="Active requisitions assigned to another recruiter where ${escapeHtml(r.label)} was invited to help. They're already included in the count above.">🤝 Includes ${r.helping} req${r.helping===1?"":"s"} helping a teammate</div>` : ""}
         ${slaHtml}
         ${onHoldHtml}
