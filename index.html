@@ -2207,7 +2207,7 @@
                 <label>Hiring Manager</label>
                 <select id="newPosHMSelect"></select>
                 <input type="text" id="newPosHMInput" style="display:none;" placeholder="Type the hiring manager's name">
-                <div class="panel-sub" style="margin-top:4px;">List shows hiring managers we've already worked with (Organic) — not in the list means they're New. To add a new one, pick "+ Add New…" from the list and type their name.</div>
+                <div class="panel-sub" style="margin-top:4px;">List shows hiring managers we've already worked with. To add a new one, pick "+ Add New…" from the list and type their name.</div>
               </div>
               <div class="form-field"><label>Assigned Recruiter</label><select id="newPosRecruiter"></select></div>
               <div class="panel-sub full" id="newPosCapacityHint" style="margin:-6px 0 0;"></div>
@@ -3471,24 +3471,9 @@ const DELIVERABLE_TEMPLATES = {
       ${kickoffProcessSectionsHtml()}
       <p>Looking forward to working together.</p>`
   }),
-  // Nicolas, 2026-09-23: cuando el hiring manager es Organic (ya trabajamos con el antes — ver
-  // p.hmRelationship/hiringManagerRelationshipChip), el reclutador NO espera un Lead Kickoff Note
-  // aparte primero — se presenta directo, mencionando al Lead dentro de su propia nota, porque el
-  // hiring manager ya lo conoce. Esta variante todavia no vive en el Master Prompt en si (Patch
-  // 28.0 no distingue New/Organic todavia) — es la MISMA base que recruiterKickoff, con un solo
-  // cambio real: la mencion al Lead en el primer parrafo, en vez del checkpoint de "espera a que
-  // el Lead mande la suya primero" que no aplica aqui.
-  recruiterKickoffOrganic: p => ({
-    title: "Recruiter Kickoff Note (Organic Hiring Manager)",
-    subtitle: `Sent by ${escapeHtml(p.recruiter || "the assigned recruiter")} directly — no separate Lead Kickoff Note first, since this hiring manager already has an established relationship with ${LEAD_TALENT_PARTNER}.`,
-    note: `This hiring manager is marked Organic — already worked with ${LEAD_TALENT_PARTNER} before (see the chip next to Hiring Manager above). No separate Lead intro note needed first; send this directly.`,
-    body: `
-      <p>Hi ${escapeHtml(firstName(p.hiringManager) || "[Hiring Manager]")},</p>
-      <p>My name is ${escapeHtml(p.recruiter || "[Recruiter]")}, I'll be your dedicated Talent Partner for the ${escapeHtml(p.title || "[Role]")} (${escapeHtml(p.id || "[Job Code]")}) requisition. I work alongside ${LEAD_TALENT_PARTNER}, our Lead Talent Partner for the Irth Solutions account, who you've already partnered with before.</p>
-      <p>As part of the RPO partnership between Cornerstone and Irth Solutions, I wanted to reach out to align on how we'll work together, given this requires your ownership as the hiring manager. We'll keep all process documentation and feedback logged directly in Workable throughout.</p>
-      ${kickoffProcessSectionsHtml()}
-      <p>Looking forward to working together.</p>`
-  }),
+  // recruiterKickoffOrganic se elimino 2026-12-01 junto con el chip Organic/New (ver
+  // organicHiringManagerNames() mas abajo) — Nicolas confirmo que el tracker ya no decide esto,
+  // el chat de Claude por rol (seeded con el skill) guia el kickoff ahora sin esta distincion.
   // Template 11 del Master Prompt (seccion 15) — a diferencia de Kickoff, el candidato en si nunca
   // vive en el req a nivel de posicion (solo existe una vez logueado en un batch, ver
   // [[project_batch_candidates]]), asi que su nombre se deja como placeholder literal "[Candidate
@@ -3588,13 +3573,11 @@ function guidanceDeliverablesFor(p){
     // el Next Step de SU req — ahi solo importa lo que el reclutador asignado tiene que hacer.
     // Deferido a proposito (no resuelto aqui): un lugar aparte donde Nicolas pueda ver/gestionar
     // sus propios Lead Kickoff Notes pendientes para reqs que el no recluta directamente.
-    // Nicolas, 2026-09-23: si el hiring manager es Organic, el reclutador asignado manda su nota
-    // directo (mencionando al Lead adentro), sin esperar un Lead Kickoff Note aparte primero — ver
-    // recruiterKickoffOrganic arriba.
+    // La rama Organic/New (recruiterKickoffOrganic) se elimino 2026-12-01 — ver el comentario
+    // junto a DELIVERABLE_TEMPLATES. Una sola nota de reclutador, sin importar si el hiring
+    // manager ya es conocido o no.
     if(p.recruiter === LEAD_TALENT_PARTNER) return [{id:"leadKickoffA", label:"Kickoff Note (You're The Recruiter)"}];
-    return p.hmRelationship === "Organic"
-      ? [{id:"recruiterKickoffOrganic", label:"Recruiter Kickoff Note (Organic Hiring Manager)"}]
-      : [{id:"recruiterKickoff", label:"Recruiter Kickoff Note"}];
+    return [{id:"recruiterKickoff", label:"Recruiter Kickoff Note"}];
   }
   // Master Prompt, Checkpoint 2a (seccion 1): el Script de Intake Meeting se prepara "listo justo
   // antes de la llamada" una vez el hiring manager confirma fecha/hora — que en este tracker es
@@ -8062,27 +8045,12 @@ function organicHiringManagerNames(excludeId){
   });
   return [...names].sort();
 }
-function hiringManagerPriorReq(p){
-  if(!p.hiringManager || !p.hiringManager.trim()) return null;
-  const name = p.hiringManager.trim();
-  return POSITIONS.find(x=> x.id!==p.id && x.hiringManager && x.hiringManager.trim()===name && x.recruiterAcceptedDate) || null;
-}
-function hiringManagerRelationshipChip(p){
-  if(!p.hiringManager || !p.hiringManager.trim()) return "";
-  // Nicolas, 2026-09-23, corrigiendo mi primer intento (que recalculaba esto en vivo): "la unica
-  // manera que un hm sea organico, es que sea elegido de esa lista" — es una foto fija tomada al
-  // CREAR este req especifico (p.hmRelationship), nunca algo que cambie despues aunque el mismo
-  // nombre aparezca en otros reqs mas adelante. 3 reqs nuevos creados el mismo dia para un HM
-  // recien agregado siguen siendo New en los 3, aunque ese nombre ya haya quedado en la lista de
-  // organicos para FUTUROS reqs (ver organicHiringManagerNames(), usada solo por el picker).
-  if(p.hmRelationship === "Organic"){
-    // hiringManagerPriorReq() aqui es solo para nombrar un req real en el tooltip (self-contained
-    // text) — no decide el estado, eso ya lo decidio hmRelationship arriba.
-    const prior = hiringManagerPriorReq(p);
-    return ` <span class="status-chip" style="background:rgba(var(--good-rgb),0.16); color:var(--good);" title="Picked from the organic hiring managers list when this req was created — not first contact for the Lead Kickoff Note.${prior ? ` Also on ${escapeHtml(prior.id)} (${escapeHtml(prior.title)}).` : ""}">Organic${prior ? ` — also on ${escapeHtml(prior.id)}` : ""}</span>`;
-  }
-  return ` <span class="status-chip" style="background:rgba(255,255,255,0.06); color:var(--text-muted);" title="Typed as a new name when this req was created (or data from before this distinction existed) — the first-contact Lead Kickoff Note applies as-is.">New</span>`;
-}
+// hiringManagerPriorReq()/hiringManagerRelationshipChip() (el chip "Organic"/"New" junto a Hiring
+// Manager) y la variante "Organic Hiring Manager" del Recruiter Kickoff Note se eliminaron aqui
+// 2026-12-01: Nicolas confirmo que este tracker ya no decide esto — el chat de Claude por rol
+// (seeded con el skill) es quien guia el kickoff ahora, sin importar si el hiring manager es
+// nuevo o ya conocido. organicHiringManagerNames() se queda: el picker de "crear req" la sigue
+// usando solo como autocompletado de nombres ya vistos, no para decidir ningun comportamiento.
 function factsSection(title, facts){
   if(!facts.length) return "";
   return `
@@ -8284,7 +8252,7 @@ function renderDetailModal(){
   // celdas editables aparte (basicInfoEditHtml, cada una con su propio boton Edit) en vez de
   // texto fijo aqui, para poder corregirlos sin tener que ir al Excel (ej. un req marcado
   // United States que en realidad era para Canada).
-  if(isView) positionFacts.push({label:"Hiring Manager", value:escapeHtml(p.hiringManager)+hiringManagerRelationshipChip(p)});
+  if(isView) positionFacts.push({label:"Hiring Manager", value:escapeHtml(p.hiringManager)});
   // Reassign solo en modo edicion (Tracking) — es una accion de gestion, no algo que un
   // viewer de solo lectura (drill-down desde Dashboard/Positions) deba poder disparar.
   positionFacts.push({label:"Recruiter", value: escapeHtml(p.recruiter)});
@@ -8459,7 +8427,7 @@ function renderDetailModal(){
     </div>`;
   const basicInfoEditHtml = isView ? "" : `
     <div class="facts-grid" style="margin-bottom:16px;">
-      <div><div class="fact-label">Hiring Manager</div><div class="fact-value">${p.hiringManager ? escapeHtml(p.hiringManager)+hiringManagerRelationshipChip(p) : `<span style="color:var(--text-muted);">Not set</span>`}</div></div>
+      <div><div class="fact-label">Hiring Manager</div><div class="fact-value">${p.hiringManager ? escapeHtml(p.hiringManager) : `<span style="color:var(--text-muted);">Not set</span>`}</div></div>
       <div><div class="fact-label">Status</div><div class="fact-value">${statusDropdownHtml}</div></div>
       <div><div class="fact-label">Country</div><div class="fact-value">${p.country ? escapeHtml(p.country) : `<span style="color:var(--text-muted);">Not set</span>`}</div></div>
       <div><div class="fact-label">City</div><div class="fact-value">${p.city ? escapeHtml(p.city) : `<span style="color:var(--text-muted);">Not set</span>`}</div></div>
@@ -9598,15 +9566,6 @@ function getAddNewValue(selectId, inputId){
   const select = document.getElementById(selectId);
   const input = document.getElementById(inputId);
   return (select.style.display !== "none" ? select.value : input.value).trim() || null;
-}
-// Nicolas, 2026-09-23: "la unica manera que un hm sea organico, es que sea elegido de esa lista"
-// — si se escribio en vez de elegirse de la lista, es New, sin importar si ese mismo nombre
-// termina apareciendo en otro req despues. Usado solo por el Hiring Manager de Create Position
-// (ver fields.hmRelationship abajo) — es una foto fija al momento de crear el req, nunca se
-// recalcula despues.
-function getAddNewMode(selectId, inputId){
-  const input = document.getElementById(inputId);
-  return input.style.display !== "none" ? "new" : "list";
 }
 function wireAddNewSelect(selectId, inputId, backBtnId){
   document.getElementById(selectId).addEventListener("change", (e)=>{
@@ -13465,14 +13424,8 @@ function parsePositionsTable(posHeaders, posRows){
       // fecha, y llegar aqui via el candidato mas avanzado (ver
       // CANDIDATE_STATUS_TO_POSITION_STATUS/advancePositionForCandidateStatus()) tambien la fija.
       offerRequestDate: excelValToDateStr(r[idx("Offer Request Date")]),
-      // Columna nueva/opcional (2026-09-23): "New" u "Organic", fijado UNA sola vez al crear el
-      // req (ver createPositionBtn/fields.hmRelationship) segun si el hiring manager se escribio
-      // a mano o se eligio de la lista de organicos en ese momento — nunca se recalcula despues,
-      // ni siquiera si el mismo nombre termina en otro req mas adelante. Ausente/null (todo dato
-      // migrado antes de que este campo existiera) se trata como New en el chip del modal —
-      // Nicolas: "la unica manera que un hm sea organico, es que sea elegido de esa lista", y
-      // ningun req viejo paso por esa lista.
-      hmRelationship: r[idx("Hiring Manager Relationship")] || null,
+      // El concepto New/Organic (columna "Hiring Manager Relationship") se elimino 2026-12-01 —
+      // ya no se carga en memoria, aunque la columna y los datos viejos se queden en el Excel.
       extra: [],
       batches: [],
       batchCandidates: [],
@@ -14742,11 +14695,11 @@ function buildNewPositionRow(fields, code, headcountGroup, workableUrl){
     null, null, null, null, null, null, null,
     // Offer Request Date (columna 72, real, creada 2026-11-30) — null, nunca aplica a una
     // posicion recien creada (ver STATUS_DATE_FIELD mas arriba, se llena solo al llegar a Offer
-    // Request). Hiring Manager Relationship (columna 73, real, creada 2026-11-30) — a diferencia
-    // de la de arriba, esta SI trae un valor real desde ya ("New" u "Organic", ver
-    // createPositionBtn/fields.hmRelationship), porque se decide en el momento mismo de crear el
-    // req.
-    null, fields.hmRelationship,
+    // Request). Hiring Manager Relationship (columna 73) — el concepto New/Organic se elimino
+    // 2026-12-01 (ver organicHiringManagerNames() mas abajo), asi que esta columna ya no se
+    // escribe nunca; se deja en null siempre. La columna y los datos viejos de antes de hoy se
+    // dejan tal cual en el Excel (no son necesarios, pero tampoco hacen daño quedandose).
+    null, null,
     // Invited Recruiters (columna 74, NUEVA 2026-11-30, ver INVITED_RECRUITERS_HEADER) — ninguna
     // req nace compartida, siempre null. Reservada aqui ANTES de que exista en el Excel real, mismo
     // patron seguro de siempre: graphAppendPosition() recorta este array al ancho real de la tabla,
@@ -14761,9 +14714,6 @@ document.getElementById("createPositionBtn").addEventListener("click", async () 
   const fields = {
     title,
     hm: getAddNewValue("newPosHMSelect", "newPosHMInput") || "",
-    // Elegido de la lista (que solo trae organicos, ver organicHiringManagerNames()) = Organic;
-    // escrito a mano = New — se guarda tal cual, para siempre, no se vuelve a calcular despues.
-    hmRelationship: getAddNewMode("newPosHMSelect", "newPosHMInput") === "list" ? "Organic" : "New",
     recruiter: document.getElementById("newPosRecruiter").value,
     country: [...document.querySelectorAll(".newPosCountryCheck:checked")].map(el=>el.value).join(", "),
     workArrangement: document.getElementById("newPosWorkArrangement").value,
