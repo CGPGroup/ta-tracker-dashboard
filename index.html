@@ -732,7 +732,11 @@
      .gantt-scope-btn, sin CSS propio) para que se vea identico, ver renderKpis(). */
   #summaryScopeToggle { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .gantt-legend { display: flex; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
-  .gantt-legend-item { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-secondary); cursor: default; }
+  /* Nicolas, 2026-11-30: la leyenda ahora son las mismas pills .gantt-stage-chip de "By Stage"
+     (ver ganttLegendHtml()), con el swatch/diamante de color adentro. .gantt-legend-item (la fila
+     de texto suelto de antes) se elimino. Esta regla solo alinea el swatch con el texto dentro de
+     la pill; cursor default porque aqui la pill no filtra nada (a diferencia de By Stage). */
+  .gantt-legend .gantt-stage-chip { display: inline-flex; align-items: center; gap: 5px; cursor: default; }
   .gantt-legend-swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
   .gantt-legend-diamond { width: 7px; height: 7px; flex: none; background: var(--text-secondary); transform: rotate(45deg); border-radius: 1px; }
   /* BUG REAL 2026-09-26 (Nicolas, con captura de movil: "no se muestra informacion relevante como
@@ -776,7 +780,7 @@
      "se debe poder scrolear el numero del card especificamente [SIEMPRE todas], mas no que se
      limite a 4... a lo que me refiero a que se muestren 4 es el maximo que se muestran en la
      ventana antes de scrolear." Siempre se cargan TODAS las filas reales; el marco visible SIEMPRE
-     mide exactamente GANTT_VISIBLE_ROWS filas reales (medido en JS en renderGanttGroup(), no un px
+     mide exactamente GANTT_VISIBLE_ROWS filas reales (8 desde 2026-11-30, antes 4) (medido en JS en renderGanttGroup(), no un px
      fijo aca — cada fila mide distinto segun cuanta info real tenga), max-height se asigna por JS
      en cada render, no aca. */
   .gantt-rows { position: relative; overflow-y: auto; }
@@ -1897,10 +1901,6 @@
      ese remark fue hecho para un candidato" — color propio (--stage-purple, todavia sin usar en
      ningun .tl-badge), nunca compartido con Remark/Status Change/etc. */
   .timeline .tl-badge.candidateNote { background: rgba(155,132,201,0.16); color: var(--stage-purple); }
-  /* "Up Next" (ver confirmNextStepDone()): una vez confirmado el paso actual, un preview de a
-     donde sigue el pipeline — borde punteado a proposito, para que se lea como sugerencia/preview
-     y no como un hecho ya ocurrido (a diferencia de todos los demas badges de esta lista). */
-  .timeline .tl-badge.upnext { background: var(--surface-2); color: var(--text-secondary); border: 1px dashed var(--border); }
   .timeline .tl-text { flex: 1; }
   /* #modalNextStep reusa el mismo <ul class="timeline"><li>...</li></ul> que Activity (mismo
      badge/texto, mismo look) en vez de inventar un layout aparte — solo se salta el <span
@@ -2129,7 +2129,7 @@
                      MISMO cohorte (Kickoff dentro del periodo elegido), asi que "cuantas se
                      asignaron en Q2" ya lo contesta la tarjeta Positions misma — no hace falta una
                      nota aparte (la que existia aca se elimino por redundante). -->
-                <div class="panel-sub" id="positionsSummarySub">Every requisition, broken down by where it stands toward becoming an actual placement. Click any card below to see it as a Gantt Chart.</div>
+                <div class="panel-sub" id="positionsSummarySub">Every requisition, broken down by where it stands toward becoming an actual placement. Click any card below to see it as a Progress Chart.</div>
                 <div class="positions-summary-strip" id="positionsSummaryStrip"></div>
                 <div class="gantt-panel" id="ganttPanel"></div>
               </div>
@@ -3290,8 +3290,7 @@
 // STAGE_COLORS/STAGE_WEIGHT (mismo valor que Intake Pending, representan el mismo punto real del
 // proceso por dos caminos distintos) y el auto-avance en el onSave de "Waive Intake Meeting".
 // CORREGIDO 2026-09-21 (Nicolas): Technical/Hiring Manager/Executive Review NO son 3 statuses
-// separados a nivel de REQ (no hay un orden fijo real entre ellos, ver el comentario mas abajo de
-// UP_NEXT_OVERRIDE) — colapsan en un solo "Client Interview". El detalle de en cual ronda
+// separados a nivel de REQ (no hay un orden fijo real entre ellos) — colapsan en un solo "Client Interview". El detalle de en cual ronda
 // especifica esta cada candidato vive a nivel de CANDIDATO (ver BATCH_CANDIDATE_STATUSES), el req
 // solo refleja "hay al menos un candidato entrevistandose con el cliente" — ver
 // CANDIDATE_STATUS_TO_POSITION_STATUS/updateCandidateStatus() para como se deriva automaticamente.
@@ -3326,13 +3325,6 @@
 // y la columna Offer Request Date, todo eso es una tarea aparte, fuera del alcance de este split.
 // Hasta entonces, el significado de Filled en este archivo sigue siendo el viejo (Fill Date logueado).
 const STATUS_ORDER = ["Kickoff","Intake Meeting Requested","Intake Meeting Waived","Intake Pending","Job Creation","Sourcing","Submitted","Client Interview","Offer Request","Filled","Hired","Placed","Filled (Internal Hire)","On Hold","On Hold — Internal Candidates","Cancelled"];
-// Tramo de STATUS_ORDER que SI tiene un "siguiente" lineal real (Kickoff -> ... -> Placed), el
-// resto (Filled Internal Hire, Fell Through, On Hold, On Hold Internal, Cancelled) son ramas
-// aparte / decisiones de negocio, no el proximo paso de nada. Usado por confirmNextStepDone()
-// para el preview de "Up Next" (ver ahi). 2026-11-30: el final lineal ahora es "Placed" (antes
-// "Hired", que era el terminal disfrazado), Hired ya es un paso intermedio real con su propio
-// "siguiente".
-const PIPELINE_SEQUENCE = STATUS_ORDER.slice(0, STATUS_ORDER.indexOf("Placed")+1);
 // Nicolas: "por que este req sigue en kickoff por tanto tiempo si ya pediste el intake meeting,
 // o por que sigue en intake meeting held si ya pusiste la fecha en la que se tuvo el intake
 // meeting... basado en la logica de negocio" — un chequeo de "los datos ya implican mas progreso
@@ -3943,21 +3935,15 @@ function nextStepRowHtml(p, isView){
   // isView — se veian (y se podian abrir/copiar) incluso en modo solo-lectura. Un entregable es
   // una herramienta de trabajo del reclutador dueño de la req, no algo que Team deba poder tocar.
   const deliverableLinksHtml = isView ? "" : guidanceDeliverableLinksHtml(p);
-  // Nicolas, 2026-10-01: "el up next, sin excepcion, siempre tiene que salir, SIEMPRE" — antes
-  // esto era un preview EFIMERO (showUpNextPreview(), insertado solo justo despues de confirmar
-  // un paso, y borrado en el siguiente render porque esta funcion reconstruye #modalNextStep desde
-  // cero) — se veia bien un instante y luego desaparecia en cualquier recarga/re-render normal del
-  // modal. Ahora es parte permanente de lo que esta funcion devuelve, siempre que exista un
-  // "siguiente" real (ver upNextStatusFor()) — nunca depende de haber hecho click en nada.
-  const nextStatus = upNextStatusFor(p.status);
-  const upNextHtml = nextStatus ? `<li>
-    <span class="tl-badge upnext">Up Next</span>
-    <span class="tl-text"><strong>${escapeHtml(statusLabel(nextStatus))}:</strong> ${escapeHtml(nextStepGuidanceText({...p, status: nextStatus}) || "")}</span>
-  </li>` : "";
+  // Nicolas, 2026-11-30: se quito el "Up Next" (el <li> de preview del status siguiente que iba
+  // aqui debajo, mas UP_NEXT_OVERRIDE/upNextStatusFor()/PIPELINE_SEQUENCE que solo existian para
+  // el). Ocupaba demasiado espacio en el modal y ya no hace falta: el chat de Claude por rol
+  // (sembrado desde el skill de Recruiting Workflows) es quien guia al reclutador por los
+  // siguientes pasos, el tracker solo muestra el paso VIGENTE.
   return `<li>
     <span class="tl-badge guidance">${TL_BADGE_LABELS.guidance}</span>
     <span class="tl-text">${escapeHtml(text)}${deliverableLinksHtml}${ctaHtml}</span>
-  </li>${upNextHtml}`;
+  </li>`;
 }
 // Antes usaba --stage-blue/teal/purple/mauve para las etapas activas: colores sin relacion
 // con la marca, se veian genericos comparado con el naranja monocromatico que usa KeyStone AI
@@ -4163,14 +4149,17 @@ function renderAvgTtsChart(){
       <div style="font-size:11.5px; color:var(--text-muted);">avg vs ${target}d target &middot; ${withTtsPairs.length} position${withTtsPairs.length===1?"":"s"} still waiting on their first batch &middot; business days since the intake meeting, so far</div>
     </div>`;
   el.querySelector(".clickable-stat").addEventListener("click", ()=>{
-    // Ordenado del mas atrasado al menos — y el subLineFn ahora muestra el numero real de CADA
-    // posicion (elapsed/target), no solo su status — antes el popup listaba las mismas posiciones
-    // sin decir por que estaban ahi ni cuanto llevaba cada una, "no daba ninguna informacion".
-    const sorted = withTtsPairs.slice().sort((a,b)=>(b.s.elapsed||0)-(a.s.elapsed||0));
+    // El subLineFn muestra el numero real de CADA posicion (elapsed/target), no solo su status —
+    // antes el popup listaba las mismas posiciones sin decir por que estaban ahi ni cuanto llevaba
+    // cada una, "no daba ninguna informacion".
+    // Nicolas, 2026-11-30: antes se ordenaba del mas atrasado al menos ("oldest first"); la regla
+    // nueva de "req mas nueva arriba, sin excepciones" manda tambien aqui — openQuickList() ya
+    // ordena por Kickoff Date descendente para todos sus llamadores, y el elapsed de cada fila sigue
+    // visible en el subLine, asi que no se pierde la info de cual va mas atrasado.
     openQuickList(
       "Active TTS Clocks",
-      `Positions whose intake already happened but haven't logged a first batch yet — ${withTtsPairs.length} position${withTtsPairs.length===1?"":"s"}, averaging ${avg}d vs the ${target}d target, oldest first.`,
-      sorted.map(x=>x.p),
+      `Positions whose intake already happened but haven't logged a first batch yet — ${withTtsPairs.length} position${withTtsPairs.length===1?"":"s"}, averaging ${avg}d vs the ${target}d target, most recently assigned first.`,
+      withTtsPairs.map(x=>x.p),
       p => {
         const s = slaFor(p, "TTS", p.submit);
         return `${s.elapsed}d elapsed / ${s.target}d target &middot; ${escapeHtml(p.recruiter)}`;
@@ -4190,7 +4179,10 @@ function renderPendingAssignments(){
   if(MY_RECRUITER_NAME && activeDashboardScope === MY_RECRUITER_NAME){
     // Handoffs se excluyen de aqui (tienen su propio banner abajo, con su propio checklist de
     // aceptacion) para no mostrar el mismo req dos veces con dos botones distintos.
-    const pending = POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && p.kickoff && !p.recruiterAcceptedDate && !p.handoffFrom);
+    // Nicolas, 2026-11-30 ("req mas nueva arriba, sin excepciones"): antes salian en el orden crudo
+    // de PositionsTable; sortByKickoffDesc() deja la asignacion mas reciente de primera aqui y en el
+    // banner de handoffs de abajo.
+    const pending = sortByKickoffDesc(POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && p.kickoff && !p.recruiterAcceptedDate && !p.handoffFrom));
     if(pending.length){
       html += `<div class="alert-banner tier-orange" style="flex-direction:column; align-items:stretch;">
         <div><b>You have ${pending.length} new assignment${pending.length===1?"":"s"}</b> waiting on your acceptance.</div>
@@ -4203,7 +4195,7 @@ function renderPendingAssignments(){
     }
     // Handoffs pendientes: req que le llego a este reclutador desde otro (ver openReassignModal),
     // requiere el checklist de contexto de openAcceptHandoffModal, no el Accept simple de arriba.
-    const pendingHandoffs = POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && p.handoffFrom && !p.handoffAcceptedDate);
+    const pendingHandoffs = sortByKickoffDesc(POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && p.handoffFrom && !p.handoffAcceptedDate));
     if(pendingHandoffs.length){
       html += `<div class="alert-banner tier-orange" style="flex-direction:column; align-items:stretch;">
         <div><b>You have ${pendingHandoffs.length} handoff${pendingHandoffs.length===1?"":"s"}</b> waiting on your acceptance.</div>
@@ -4388,8 +4380,10 @@ function renderRecentReqs(){
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - 7);
   const cutoffStr = cutoff.getFullYear() + "-" + String(cutoff.getMonth()+1).padStart(2,"0") + "-" + String(cutoff.getDate()).padStart(2,"0");
-  const recent = dashboardPositions().filter(p=>!TERMINAL.includes(p.status) && p.kickoff && p.kickoff >= cutoffStr).slice()
-    .sort((a,b)=> (b.kickoff||"").localeCompare(a.kickoff||""));
+  // 2026-11-30: ya era Kickoff descendente, pero sin desempate (reqs del mismo dia salian en orden
+  // crudo de PositionsTable) — sortByKickoffDesc() es el criterio compartido de "req mas nueva
+  // arriba" en todo el tracker, mismo desempate que el resto de listas.
+  const recent = sortByKickoffDesc(dashboardPositions().filter(p=>!TERMINAL.includes(p.status) && p.kickoff && p.kickoff >= cutoffStr));
   if(!recent.length){ zone.innerHTML = ""; return; }
   zone.innerHTML = `
     <div class="rail-section-title">Recently Assigned</div>
@@ -5716,7 +5710,12 @@ let ganttStageFilter = null;
 // Osea: SIEMPRE se cargan TODAS las filas reales de la tarjeta (nunca un subconjunto artificial),
 // y el marco visible (ver GANTT_VISIBLE_ROWS abajo) solo limita cuantas se VEN de una sin scrolear.
 // No existe ya un selector "Show" — no hace falta, nunca se recorta la carga.
-const GANTT_VISIBLE_ROWS = 4;
+// Nicolas, 2026-11-30: 4 -> 8. Con 4 filas habia que scrolear para casi cualquier tarjeta con el
+// volumen real de reqs; pidio ver 8 de una antes de scrolear (la leyenda tambien se compacto a una
+// sola fila en la misma ronda, asi que el panel no crece de mas). El unico otro lector de esta
+// constante es el bloque de max-height en renderGanttGroup(), que la lee directo (nunca un 4 fijo),
+// asi que queda consistente solo.
+const GANTT_VISIBLE_ROWS = 8;
 
 function ganttFmtDate(dt){ return dt.toLocaleDateString("en-US", {month:"short", day:"numeric"}); }
 function ganttAddDays(dt,n){ return new Date(dt.getTime()+n*86400000); }
@@ -6135,12 +6134,17 @@ function ganttRowHtml(p, cal){
     // correccion del ultimo tramo en ganttSegments()) arranca en OTRA fecha y no debe decir esto.
     const hireD = parseD(p.hire);
     const isHireConfirmed = seg.key === "Hired" && !!hireD && seg.start.toDateString() === hireD.toDateString();
+    // Nicolas, 2026-11-30: la leyenda de arriba quedo SOLO con los status reales (ver
+    // renderGanttGroup()) — la explicacion de "que es un diamante solido" que antes vivia ahi como
+    // entrada aparte ("Real date — marks exactly when...") se muda a este tooltip, que es justo
+    // donde el reclutador la necesita (encima del diamante mismo). Por eso pasa a .wide: con la
+    // frase extra ya no cabe en una sola linea nowrap.
     const tipHtml = isHireConfirmed
       ? `<b>Hire Date Confirmed (Contract Signed)</b><br><span class="muted">${ganttFmtDate(seg.start)} · real date, ends Time To Hire. Not the candidate's first day.</span>`
-      : `<b>${escapeHtml(seg.boundaryLabel)} started</b><br><span class="muted">${ganttFmtDate(seg.start)}</span>`;
+      : `<b>${escapeHtml(seg.boundaryLabel)} started</b><br><span class="muted">${ganttFmtDate(seg.start)} · solid diamond = the real date this stage actually started, not a projection</span>`;
     milestoneEntries.push({date: seg.start, rank: segIdx, size: 7, html: offsetPx => `<div class="gantt-milestone" style="left:calc(${leftPct.toFixed(3)}% + ${offsetPx}px);">
       <span class="gantt-milestone-shape"></span>
-      <div class="gantt-tooltip${isHireConfirmed ? " wide" : ""}" style="bottom:14px;">${tipHtml}</div>
+      <div class="gantt-tooltip wide" style="bottom:14px;">${tipHtml}</div>
     </div>`});
   });
 
@@ -6160,7 +6164,7 @@ function ganttRowHtml(p, cal){
       : "Assignment accepted";
     milestoneEntries.push({date: acceptedDate, rank: 0.5, size: 7, html: offsetPx => `<div class="gantt-milestone" style="left:calc(${leftPct.toFixed(3)}% + ${offsetPx}px);">
       <span class="gantt-milestone-shape"></span>
-      <div class="gantt-tooltip" style="bottom:14px;"><b>${acceptedLabel}</b><br><span class="muted">${ganttFmtDate(acceptedDate)}${p.handoffFrom ? ` · now with ${escapeHtml(p.recruiter||"this recruiter")}` : ""}</span></div>
+      <div class="gantt-tooltip wide" style="bottom:14px;"><b>${acceptedLabel}</b><br><span class="muted">${ganttFmtDate(acceptedDate)}${p.handoffFrom ? ` · now with ${escapeHtml(p.recruiter||"this recruiter")}` : ""} · solid diamond = the real date the recruiter took this requisition on. Not a pipeline stage, so it has no color of its own.</span></div>
     </div>`});
   }
 
@@ -6175,9 +6179,13 @@ function ganttRowHtml(p, cal){
     // "por que le pones closed - placed y closed - cancelled... no deberia ser solo placed y
     // cancelled" llevo a revisar el resto de la leyenda y encontrar este tambien).
     const outcomeClass = p.status==="Placed" ? "outcome-good" : (p.status==="Cancelled" ? "outcome-critical" : "outcome-neutral");
+    // Nicolas, 2026-11-30: la aclaracion "client filled it internally, not a Cornerstone placement"
+    // vivia en la leyenda como texto inline; la leyenda ahora es solo pills de status, asi que se
+    // repite aqui (y en el title de su pill) para que el diamante se explique solo al pasar el mouse.
+    const outcomeNote = p.status==="Filled (Internal Hire)" ? " · the client filled it internally, not a Cornerstone placement" : "";
     milestoneEntries.push({date: end, rank: Infinity, size: 9, html: offsetPx => `<div class="gantt-milestone ${outcomeClass}" style="left:calc(100% + ${offsetPx}px);">
       <span class="gantt-milestone-shape"></span>
-      <div class="gantt-tooltip" style="bottom:16px;"><b>${escapeHtml(statusLabel(p.status))}</b><br><span class="muted">${ganttFmtDate(end)}</span></div>
+      <div class="gantt-tooltip${outcomeNote ? " wide" : ""}" style="bottom:16px;"><b>${escapeHtml(statusLabel(p.status))}</b><br><span class="muted">${ganttFmtDate(end)}${outcomeNote}</span></div>
     </div>`});
   }
 
@@ -6271,7 +6279,7 @@ function ganttRowHtml(p, cal){
       const ttfLeftPct = projWidthPct>0 ? Math.min(100, (cal.pctOf(clipTTF)-projLeftPct)/projWidthPct*100) : 100;
       innerMilestones += `<div class="gantt-milestone target-ttf" style="left:${ttfLeftPct.toFixed(3)}%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2,1.6"/></svg>
-        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Fill target</b><br><span class="muted">Internal goal, ${ttfInfo.target}d from the intake meeting (business-day start) — ${ganttFmtDate(targetDateTTF)} if pace holds${clipTTF<targetDateTTF ? " · beyond this view" : ""}</span></div>
+        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Fill target</b><br><span class="muted">Internal goal, ${ttfInfo.target}d from the intake meeting (business-day start) — ${ganttFmtDate(targetDateTTF)} if pace holds${clipTTF<targetDateTTF ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
       </div>`;
     }
     // Caso de borde (2026-11-30): Start Date ya conocido pero el contrato todavia sin loguear (dato
@@ -6283,13 +6291,16 @@ function ganttRowHtml(p, cal){
       const tthLeftPct = projWidthPct>0 ? Math.max(0, Math.min(100, (cal.pctOf(clipTTH)-projLeftPct)/projWidthPct*100)) : 100;
       innerMilestones += `<div class="gantt-milestone target-tth" style="left:${tthLeftPct.toFixed(3)}%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2,1.6"/></svg>
-        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Hire target</b><br><span class="muted">Internal goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTH)} if pace holds${clipTTH<targetDateTTH ? " · beyond this view" : ""}</span></div>
+        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Hire target</b><br><span class="muted">Internal goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTH)} if pace holds${clipTTH<targetDateTTH ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
       </div>`;
     }
     if(tthMarkerDate){
+      // Nicolas, 2026-11-30: "Dashed diamond"/"Solid outlined diamond" antes solo se explicaban
+      // en la leyenda (entradas "Projected Time To Hire"/"Start Date Confirmed"); la leyenda ahora es
+      // solo de status, asi que la diferencia punteado vs solido se dice aqui, en el propio diamante.
       const tthTooltip = tthIsConfirmed
-        ? `<b>Start Date Confirmed</b><br><span class="muted">${ganttFmtDate(tthMarkerDate)}${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. The candidate's real first day, from Irth, not a projection. This requisition moves to Placed when it arrives.</span>`
-        : `<b>Projected Time To Hire target</b><br><span class="muted">Internal goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(tthMarkerDate)} if pace holds${clipEnd<tthMarkerDate ? " · beyond this view" : ""}</span>`;
+        ? `<b>Start Date Confirmed</b><br><span class="muted">${ganttFmtDate(tthMarkerDate)}${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. The candidate's real first day, from Irth, not a projection (solid outlined diamond). This requisition moves to Placed when it arrives.</span>`
+        : `<b>Projected Time To Hire target</b><br><span class="muted">Internal goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(tthMarkerDate)} if pace holds${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span>`;
       innerMilestones += `<div class="gantt-milestone target-tth${tthIsConfirmed ? " confirmed" : ""}" style="left:100%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" ${tthIsConfirmed ? "" : `stroke-dasharray="2.2,1.6"`}/></svg>
         <div class="gantt-tooltip wide" style="bottom:16px;">${tthTooltip}</div>
@@ -6477,7 +6488,7 @@ function renderGanttInsights(containerId, positions, key){
     firstTwoChartsHtml = `
       <div class="gantt-mini-chart">
         <div class="gantt-mini-title">SLA Breakdown — This View</div>
-        <div class="gantt-mini-sub">Every position shown in this Gantt session right now, by overall SLA status (the worst of Time To Submit/Fill/Hire) — no active-only filter, so a paused, Offer Request, or Filled-but-not-started position that's already behind still counts.</div>
+        <div class="gantt-mini-sub">Every position shown in this Progress Chart session right now, by overall SLA status (the worst of Time To Submit/Fill/Hire) — no active-only filter, so a paused, Offer Request, or Filled-but-not-started position that's already behind still counts.</div>
         <div class="stackbar" id="ganttSlaBar">${["within","risk","out","none"].map(slaSeg).join("")}</div>
         <div class="stackbar-counts" id="ganttSlaCounts">${slaPartsHtml} out of ${positions.length} shown</div>
       </div>`;
@@ -6518,7 +6529,7 @@ function renderGanttInsights(containerId, positions, key){
       ${firstTwoChartsHtml}
       <div class="gantt-mini-chart">
         <div class="gantt-mini-title">Position By Location/Work Arrangement</div>
-        <div class="gantt-mini-sub">${showLegacyCharts ? "Active positions right now, by country and by work arrangement." : "Every position shown in this Gantt session right now, by country and by work arrangement."}</div>
+        <div class="gantt-mini-sub">${showLegacyCharts ? "Active positions right now, by country and by work arrangement." : "Every position shown in this Progress Chart session right now, by country and by work arrangement."}</div>
         <div style="font-size:10.5px; font-weight:600; color:var(--text-secondary); margin-bottom:6px;">BY COUNTRY</div>
         ${(() => { const countrySum = countryRows.reduce((s,r)=>s+r.value,0); return countrySum > locationSourceSet.length
           ? `<div class="gantt-mini-sub" style="margin:-2px 0 6px;">Adds up to more than ${locationSourceSet.length} — a position covering more than one country counts once in each.</div>`
@@ -6559,6 +6570,35 @@ function renderGanttInsights(containerId, positions, key){
 // tarjeta que se abrio; ganttRecruiterFilter/ganttRoleFilter se aplican encima de eso. La ventana
 // de fecha ya no la recorta un toggle propio del Gantt (ver el comentario mas abajo, junto a
 // summaryScopeWindow()) — viene directo del filtro de tarjetas.
+// Nicolas, 2026-11-30: "la leyenda esta fea, dos filas" — antes eran 16 entradas de texto suelto
+// (una por status MAS 5 diamantes que no son status: "Real date", Projected Time To Fill/Hire,
+// Start Date Confirmed, y aclaraciones largas pegadas a Hired/Filled (Internal Hire)), lo que la
+// partia en 2+ renglones. Ahora es UNA pill por status padre real, reusando exactamente el mismo
+// .gantt-stage-chip de "By Stage" (nada de estilo nuevo, solo sin clickable-stat porque aqui no
+// filtran) con el mismo .gantt-legend-swatch/.gantt-legend-diamond de antes adentro para que el
+// color/forma siga cuadrando con la barra. Las explicaciones de los diamantes que NO son status se
+// mudaron al tooltip de cada diamante (ver ganttRowHtml()), y las aclaraciones largas de cada
+// status quedan en el title de su pill (self-contained-text: se explica sola al pasar el mouse).
+// Intake Requested/Held/Waived y los 2 On Hold van agrupados en una sola pill porque ya comparten
+// un solo color en STAGE_COLORS (ver ahi), igual que en la leyenda anterior.
+function ganttLegendHtml(){
+  const items = [
+    {label: statusLabel("Kickoff"), color: "var(--seq-100)"},
+    {label: "Intake Meeting", color: "var(--seq-300)", title: `Intake Meeting Requested, ${statusLabel("Intake Pending")} or Waived`},
+    {label: statusLabel("Job Creation"), color: "var(--seq-350)"},
+    {label: statusLabel("Sourcing"), color: "var(--seq-400)"},
+    {label: statusLabel("Submitted"), color: "var(--seq-500)"},
+    {label: statusLabel("Client Interview"), color: "var(--seq-600)"},
+    {label: statusLabel("Offer Request"), color: "var(--warning)"},
+    {label: statusLabel("Filled"), color: "var(--stage-blue)"},
+    {label: statusLabel("Hired"), color: "var(--stage-teal)", title: `${statusLabel("Hired")}: contract signed, waiting on the candidate's start date`},
+    {label: statusLabel("Placed"), color: "var(--good)", diamond: true, title: `${statusLabel("Placed")}: the candidate actually started (final outcome, marked with a diamond at the end of the bar)`},
+    {label: statusLabel("Filled (Internal Hire)"), color: "var(--neutral)", diamond: true, title: `${statusLabel("Filled (Internal Hire)")}: the client filled it internally, not a Cornerstone placement (final outcome, marked with a diamond at the end of the bar)`},
+    {label: "Cancelled", color: "var(--critical)", diamond: true, title: "Cancelled: the requisition was closed without a placement (final outcome, marked with a diamond at the end of the bar)"},
+    {label: "On Hold", color: "var(--neutral)", title: "On Hold, or On Hold — Internal Candidates"},
+  ];
+  return items.map(it=>`<span class="gantt-stage-chip"${it.title ? ` title="${escapeHtml(it.title)}"` : ""}><span class="${it.diamond ? "gantt-legend-diamond" : "gantt-legend-swatch"}" style="background:${it.color};"></span>${escapeHtml(it.label)}</span>`).join("");
+}
 function renderGanttGroup(key){
   const group = GANTT_DATA[key];
   const panelEl = document.getElementById("ganttPanel");
@@ -6650,29 +6690,11 @@ function renderGanttGroup(key){
       ${filtersActive ? `<button type="button" class="gantt-filter-clear" id="ganttFilterClearAll">Clear filters</button>` : ""}
       ${showStageChips ? `<div class="gantt-filter-group" style="margin-left:auto;">
         <span class="gantt-filter-label">By Stage</span>
-        <div class="gantt-stage-chips" id="ganttActiveByStage">${stageRows.map((r,i)=>`<span class="gantt-stage-chip clickable-stat${ganttStageFilter===r.label ? " active" : ""}" data-idx="${i}" title="Click to show only ${escapeHtml(r.label)} in the Gantt below">${escapeHtml(r.label)}<b>${r.value}</b></span>`).join("")}</div>
+        <div class="gantt-stage-chips" id="ganttActiveByStage">${stageRows.map((r,i)=>`<span class="gantt-stage-chip clickable-stat${ganttStageFilter===r.label ? " active" : ""}" data-idx="${i}" title="Click to show only ${escapeHtml(r.label)} in the Progress Chart below">${escapeHtml(r.label)}<b>${r.value}</b></span>`).join("")}</div>
       </div>` : ""}
     </div>
     <p class="gantt-quarter-note">Showing <b>${win.label}</b>${summaryScope==="all" ? " — this view opens here by default" : ""}.</p>
-    <div class="gantt-legend">
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:var(--neutral-strong);"></span>Real date — marks exactly when the stage next to it actually started</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--seq-100);"></span>${escapeHtml(statusLabel("Kickoff"))}</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--seq-300);"></span>Intake Meeting (Requested & Held)</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--seq-350);"></span>${escapeHtml(statusLabel("Job Creation"))}</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--seq-400);"></span>${escapeHtml(statusLabel("Sourcing"))}</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--seq-500);"></span>${escapeHtml(statusLabel("Submitted"))}</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--seq-600);"></span>${escapeHtml(statusLabel("Client Interview"))}</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--warning);"></span>${escapeHtml(statusLabel("Offer Request"))}</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--stage-blue);"></span>${escapeHtml(statusLabel("Filled"))}</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:transparent; border:1.5px dashed var(--brand);"></span>Projected Time To Fill (internal goal)</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--stage-teal);"></span>${escapeHtml(statusLabel("Hired"))} (contract signed, waiting on the start date; the diamond where it starts is the real Hire Date)</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:transparent; border:1.5px dashed var(--good);"></span>Projected Time To Hire (internal goal, contract signed)</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:transparent; border:1.5px solid var(--good);"></span>Start Date Confirmed (real first day, not a projection)</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:var(--good);"></span>${escapeHtml(statusLabel("Placed"))}</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:var(--critical);"></span>Cancelled</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:var(--neutral);"></span>${escapeHtml(statusLabel("Filled (Internal Hire)"))} — client filled it internally, not a Cornerstone placement</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--neutral);"></span>On Hold (On Hold & On Hold — Internal Candidates)</div>
-    </div>
+    <div class="gantt-legend gantt-stage-chips">${ganttLegendHtml()}</div>
     <div class="gantt-calendar">
       <div class="gantt-calendar-inner">
         <div class="gantt-cal-gridlines" id="ganttGridlines"></div>
@@ -6686,7 +6708,7 @@ function renderGanttGroup(key){
   renderGanttInsights("ganttInsightsContainer", data, key);
   // El marco de filas mide SIEMPRE lo mismo (GANTT_VISIBLE_ROWS reales, medidos de verdad porque
   // cada fila tiene una altura distinta segun cuanta info real tenga — compensacion, HM, etc — un
-  // numero fijo en px habria quedado mal para unas y sobrado para otras). Con 4 filas o menos no
+  // numero fijo en px habria quedado mal para unas y sobrado para otras). Con GANTT_VISIBLE_ROWS filas o menos no
   // hace falta limite: ya caben todas sin scroll.
   // BUG REAL encontrado 2026-09-26 (el zoom:0.9 de html, ver mas arriba): getBoundingClientRect()
   // devuelve el tamaño YA escalado por el zoom visual, pero max-height (una propiedad CSS normal)
@@ -6925,10 +6947,14 @@ function renderKpis(){
     summaryScopeToggleEl.querySelectorAll("[data-quarter]").forEach(b=> b.addEventListener("click", ()=>{ summaryScope = `q-${b.dataset.year}-${b.dataset.quarter}`; renderKpis(); }));
   }
   const subEl = document.getElementById("positionsSummarySub");
+  // Nicolas, 2026-11-30: "no es un Gantt" — todo texto que el reclutador LEE dice "Progress Chart"
+  // (aqui, el sub de #positionsSummarySub en el HTML, los mini-charts de renderGanttInsights() y el
+  // title de los chips de By Stage). Los identificadores internos (ganttXxx, .gantt-*) se quedan
+  // igual a proposito: renombrarlos es un cambio grande y riesgoso sin ningun beneficio visible.
   if(subEl){
     subEl.textContent = scopeWin
-      ? `${scopeWin.label} — Positions is every req assigned then. Active/Potential/Filled/On Hold always mean right now (never "back then"), so they only show real numbers for the current quarter or All time — a past period always shows 0 there. Placements (and real closures) use their own real date, independent of when the req was assigned. Click any card to see it as a Gantt Chart.`
-      : "Every requisition, broken down by where it stands toward becoming an actual placement. Click any card below to see it as a Gantt Chart.";
+      ? `${scopeWin.label} — Positions is every req assigned then. Active/Potential/Filled/On Hold always mean right now (never "back then"), so they only show real numbers for the current quarter or All time — a past period always shows 0 there. Placements (and real closures) use their own real date, independent of when the req was assigned. Click any card to see it as a Progress Chart.`
+      : "Every requisition, broken down by where it stands toward becoming an actual placement. Click any card below to see it as a Progress Chart.";
   }
   // "Positions & Placements" — REDISEÑADO 2026-09-19, varias rondas. La que se quedo (2026-09-27,
   // round 6, el ejemplo que de verdad la cerro): "si hay una posicion que viene de Q1, si filtro
@@ -6961,19 +6987,17 @@ function renderKpis(){
   // son 3 tarjetas separadas: Potential Placements (Offer Request, "ahora mismo" igual que
   // Active/On Hold), Filled (nueva, tambien "ahora mismo") y Placements (mas abajo, el unico de
   // los 3 anclado a una fecha real de evento en vez de al status actual).
-  // Nicolas, 2026-10-13: a diferencia de Positions/Active Positions (que SI tiene sentido ver
-  // ordenadas por cuando se asignaron, ver el orden natural de POSITIONS mas abajo), estas son
-  // tarjetas de "resultado" — lo util es ver primero lo mas reciente, no lo mas viejo. Cada una
-  // ordena por su propia fecha real de evento (nunca la de asignacion), mas nueva primero.
-  const potentialPlacements = activeSourceSet.filter(p=>p.status === "Offer Request")
-    .sort((a,b)=> (parseD(b.offerRequestDate)||0) - (parseD(a.offerRequestDate)||0));
+  // Nicolas, 2026-10-13 decidio que estas tarjetas de "resultado" se ordenaran cada una por su
+  // propia fecha de evento. REEMPLAZADO 2026-11-30 por la regla general "req mas nueva arriba, sin
+  // excepciones": ya no se ordena aqui, todas las tarjetas se ordenan juntas por Kickoff Date
+  // descendente mas abajo (ver allStats.forEach(...sortByKickoffDesc...)).
+  const potentialPlacements = activeSourceSet.filter(p=>p.status === "Offer Request");
   // 2026-11-30 (split Filled -> Hired -> Placed): "Hired" (contrato firmado, todavia no empieza)
   // cae en esta MISMA tarjeta en vez de una nueva, sigue siendo "ya no es trabajo activo, pero
   // todavia no es un placement", exactamente lo que esta tarjeta ya cuenta. Sin esto, un req en
   // Hired no aparecia en NINGUNA tarjeta (no es Active, no es Placed). Si se quiere separar en su
   // propia tarjeta, es una decision de diseño aparte (ver el restyle pendiente en Figma).
-  const filledNow = activeSourceSet.filter(p=>p.status === "Filled" || p.status === "Hired")
-    .sort((a,b)=> (parseD(b.fill)||0) - (parseD(a.fill)||0));
+  const filledNow = activeSourceSet.filter(p=>p.status === "Filled" || p.status === "Hired");
   // Placements (antes "Actual Placements") — un placement real exige DOS cosas: que el status
   // diga Hired Y que la fecha real de Start Date YA HAYA LLEGADO (hoy >= esa fecha). No basta con
   // que el campo status ya diga "Hired": encontrado en vivo el mismo dia (auditoria pedida por
@@ -6993,7 +7017,7 @@ function renderKpis(){
     if(!h || h > today) return false;
     if(!scopeWin) return true;
     return h >= scopeWin.start && h <= scopeWin.end;
-  }).sort((a,b)=> (parseD(b.startDate)||0) - (parseD(a.startDate)||0));
+  });
   const funnelStats = [
     {key:"positions", label:"Positions", value:positionsForPeriod.length, positions:positionsForPeriod,
       desc: scopeWin
@@ -7022,15 +7046,10 @@ function renderKpis(){
     const close = ganttCloseDate(p);
     return !!close && close >= scopeWin.start && close <= scopeWin.end;
   });
-  // Mezcla On Hold (en curso, se ordena por desde cuando esta pausado, ver computeSlaPauseInfo())
-  // y Cancelled/Filled Internal Hire (cierre real, se ordena por ganttCloseDate()) — ambos tipos
-  // se intercalan por fecha real, mas reciente primero, en vez de agrupar un tipo antes que el
-  // otro sin mas criterio.
-  const otherEventDate = (p)=> (p.status==="On Hold" || p.status==="On Hold — Internal Candidates")
-    ? computeSlaPauseInfo(p).pausedSinceDate
-    : ganttCloseDate(p);
-  const otherPositions = [...onHoldNow, ...closedElsewhere]
-    .sort((a,b)=> (otherEventDate(b)?.getTime()||0) - (otherEventDate(a)?.getTime()||0));
+  // Mezcla On Hold (en curso) y Cancelled/Filled Internal Hire (cierre real). Antes se intercalaban
+  // por su fecha de evento (pausa/cierre); desde 2026-11-30 se ordenan con el resto de tarjetas por
+  // Kickoff Date descendente (regla "req mas nueva arriba, sin excepciones", ver allStats mas abajo).
+  const otherPositions = [...onHoldNow, ...closedElsewhere];
   const otherStat = {key:"other", label:"On Hold & Other Closures", value:otherPositions.length, positions:otherPositions,
     color:"var(--neutral)", desc: scopeWin
       ? `Paused (On Hold) right now (0 if ${scopeWin.label} is a past period — see Active's note), plus any that actually closed without a Cornerstone placement during this period (lost/Cancelled, or filled by the client another way/Filled Internal Hire, wherever they were assigned). Not active.`
@@ -7073,6 +7092,14 @@ function renderKpis(){
   }
   const maxVal = funnelStats[0].value || 1;
   const allStats = [...funnelStats, ...outcomeStats];
+  // Nicolas, 2026-11-30, regla general sin excepciones: "la requisicion mas nueva siempre arriba,
+  // la mas vieja abajo". Positions/Active/Carried Over llegaban aqui en el orden crudo de
+  // PositionsTable (sin ordenar), y las tarjetas de resultado (Potential/Filled/Placements/On Hold
+  // & Other) se ordenaban cada una por su propia fecha de EVENTO (decision del 2026-10-13, ver
+  // arriba) — el popover de hover (statHoverPopoverHtml(), primeras 5) mostraba asi un orden
+  // distinto por tarjeta. Esta regla nueva la reemplaza: todas por Kickoff Date descendente (cuando
+  // se asigno la req), mismo sortByKickoffDesc() que ya usa el Progress Chart para sus filas.
+  allStats.forEach(s=>{ s.positions = sortByKickoffDesc(s.positions); });
   // Nicolas, 2026-09-26: el boton (ver .gantt-hint-btn) se habia quedado sin las clases reales de
   // boton (btn ghost small) y el icono que tenia la version original de una sola fila debajo de
   // las 4 tarjetas — quedo como un rectangulo gris sin estilo ("ese boton esta muy feo"). Se
@@ -7719,13 +7746,14 @@ function buildAttentionRows(positions){
   // oferta (o pausada) ya no es algo que el reclutador pueda accionar. Misma fuente de verdad
   // que Active Positions (NOT_ACTIVELY_WORKED), para que "ya no cuenta como activa" signifique
   // lo mismo en todo el tracker.
-  const active = positions.filter(isActivelyWorkedByUs);
+  // Nicolas, 2026-11-30, regla general sin excepciones: "la requisicion mas nueva siempre arriba,
+  // la mas vieja abajo". Antes slaRows se ordenaba por gravedad (Out Of SLA antes que At Risk) y
+  // luego por dias transcurridos, lo que en la practica dejaba las reqs MAS VIEJAS arriba —
+  // justo lo contrario de la regla. Ahora `active` sale ya ordenado por sortByKickoffDesc() y
+  // tanto slaRows como completionRows heredan ese orden (map/filter lo conservan). La gravedad
+  // no se pierde: el chip de cada fila sigue diciendo Out Of SLA / At Risk con su color.
+  const active = sortByKickoffDesc(positions.filter(isActivelyWorkedByUs));
   const slaRows = active.map(p=>({p, ...attentionInfo(p)})).filter(r=>r.worst==="out"||r.worst==="risk");
-  const order = {out:0, risk:1};
-  slaRows.sort((a,b)=>{
-    if(order[a.worst]!==order[b.worst]) return order[a.worst]-order[b.worst];
-    return (b.s[b.worstKey].elapsed||0) - (a.s[a.worstKey].elapsed||0);
-  });
   // Los problemas de Requisition Completion pasan ANTES del intake, los de SLA pasan DESPUES
   // (TTS/TTF/TTH no arrancan hasta que hay intake) — nunca se solapan en la misma posicion.
   const slaIds = new Set(slaRows.map(r=>r.p.id));
@@ -7737,7 +7765,7 @@ function attentionRowsHtml(slaRows, completionRows){
   // texto de abajo podia listar TTF y TTH a la vez — no se podia saber a cual de los dos se
   // referia el numero grande. Ahora el chip nombra el SLA + su estado (ej. "Time To Fill — Out Of
   // SLA"); los dias exactos ya viven en la frase de abajo (slaFlags), sin duplicar ni repetir.
-  const slaHtml = slaRows.map(({p, s, worstKey, worstKeys})=>{
+  const slaItems = slaRows.map(({p, s, worstKey, worstKeys})=>{
     // worstKeys puede traer 2 o 3 metricas empatadas en el mismo peor rank (ver attentionInfo) —
     // nombrarlas todas en vez de solo la primera, o el chip miente por omision cuando TTF/TTH
     // estan igual de mal que TTS pero no se mencionan.
@@ -7754,13 +7782,13 @@ function attentionRowsHtml(slaRows, completionRows){
     const placedNote = p.placedCandidate
       ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">⇄ ${escapeHtml(p.placedCandidate)} already selected — waiting on Irth to send the Offer Request.</div>`
       : "";
-    return `
+    return {p, html: `
     <div class="pending-offer-row clickable-stat" data-id="${escapeHtml(p.id)}">
       <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px; line-height:1.5;">${slaFlags(p).join("<br>")}</div>${placedNote}</div>
       <span class="sla-chip ${s[worstKey].status}" title="${worstKeys.map(k=>SLA_FULL_NAME[k]).join(", ")}"><span class="dot" style="background:${STATUS_META[s[worstKey].status].color}"></span>${label}</span>
-    </div>`;
-  }).join("");
-  const completionHtml = completionRows.map(p=>{
+    </div>`};
+  });
+  const completionItems = completionRows.map(p=>{
     const c = computeCompletion(p);
     const pivotPending = p.pivotRequestedDate && !isSlaExceptionApproved(p);
     // Igual que completionFlags(): una vez la req paso por Handoff, step1/step2 (la aceptacion y
@@ -7781,13 +7809,18 @@ function attentionRowsHtml(slaRows, completionRows){
     const label = p.handoffFrom
       ? ((c.stepHandoff.overdue || c.step3.overdue) ? "Escalate" : (pivotPending ? "Pivot Pending" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue")))
       : (c.step1.status==="out" ? (p.recruiterAcceptedDate ? "Intake Not Requested" : "Not Accepted") : (c.step2.overdue || c.step3.overdue ? "Escalate" : (pivotPending ? "Pivot Pending" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue"))));
-    return `
+    return {p, html: `
     <div class="pending-offer-row clickable-stat" data-id="${escapeHtml(p.id)}">
       <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px;">${completionFlags(p).join(" · ")}</div></div>
       <span class="sla-chip ${cls}"><span class="dot" style="background:${STATUS_META[cls].color}"></span>${label}</span>
-    </div>`;
-  }).join("");
-  return slaHtml + completionHtml;
+    </div>`};
+  });
+  // Nicolas, 2026-11-30 ("req mas nueva arriba, sin excepciones"): antes era slaHtml + completionHtml,
+  // dos bloques pegados — una req nueva con un problema de Completion quedaba DEBAJO de todas las
+  // de SLA aunque fueran mucho mas viejas. Se intercalan por Kickoff Date descendente con el mismo
+  // criterio de sortByKickoffDesc() (nunca se solapan en la misma req, ver buildAttentionRows()).
+  const byP = new Map([...slaItems, ...completionItems].map(it=>[it.p, it.html]));
+  return sortByKickoffDesc([...byP.keys()]).map(p=>byP.get(p)).join("");
 }
 function renderNeedsAttention(){
   const {slaRows, completionRows} = buildAttentionRows(dashboardPositions());
@@ -8215,6 +8248,13 @@ function renderDetailPlaceholder(){
 // extraChipFn (opcional) deja que cada llamador agregue su propio chip con ese detalle — reusa
 // slaChip() tal cual, mismo chip que ya se ve en Tracking/Needs Attention, nunca uno inventado.
 function openQuickList(title, sub, positions, subLineFn, extraChipFn){
+  // Nicolas, 2026-11-30, regla general sin excepciones: "la requisicion mas nueva siempre arriba,
+  // la mas vieja abajo, en cualquier lista". Cada llamador de esto armaba su lista en el orden que
+  // le saliera (orden crudo de PositionsTable, por pais, por elapsed...), asi que el mismo popup se
+  // veia ordenado distinto segun desde donde se abriera. Se ordena aqui una sola vez, con el mismo
+  // criterio compartido del resto del tracker (sortByKickoffDesc(), Kickoff Date = cuando se asigno
+  // la req), en vez de parchear cada llamador por separado y arriesgar que uno nuevo se olvide.
+  positions = sortByKickoffDesc(positions);
   document.getElementById("quickListTitle").textContent = title;
   document.getElementById("quickListSub").textContent = sub || `${positions.length} position${positions.length===1?"":"s"}`;
   const body = document.getElementById("quickListBody");
@@ -8711,7 +8751,10 @@ function renderDetailModal(){
   // agrandado del Gantt, y en Public Access de solo lectura. Usa POSITIONS (el global completo),
   // no dashboardPositions(), para que las hermanas aparezcan aunque sean de otro reclutador o de
   // otro workspace que el que esta viendo ahora mismo.
-  const groupSiblings = p.headcountGroup ? POSITIONS.filter(x=>x.headcountGroup===p.headcountGroup && x.id!==p.id) : [];
+  // 2026-11-30 ("req mas nueva arriba, sin excepciones"): las hermanas se listan por
+  // sortByKickoffDesc() en vez del orden crudo de PositionsTable. La tarjeta "You're viewing this
+  // one" sigue fija de primera: es el ancla de contexto del modal, no un elemento de la lista.
+  const groupSiblings = p.headcountGroup ? sortByKickoffDesc(POSITIONS.filter(x=>x.headcountGroup===p.headcountGroup && x.id!==p.id)) : [];
   const headcountGroupHtml = p.headcountGroup ? `
     <div class="modal-section-title">Headcount Group — "${escapeHtml(p.headcountGroup)}"</div>
     <p class="panel-sub" style="margin:0 0 10px;">${groupSiblings.length+1} requisitions share this group — a submission batch logged on any one of them counts for all of them.</p>
@@ -12358,41 +12401,6 @@ async function commitStatusChange(p, newStatus, dateField, dateVal){
 // (type "action", igual que "Accepted the assignment.") — a proposito NO toca Last Remark/columna
 // X, eso es una cosa distinta (el ultimo remark libre, ver saveModalRemark()) que esta accion no
 // deberia pisar.
-// El "siguiente" real despues de "Intake Meeting Requested" en PIPELINE_SEQUENCE es "Intake
-// Meeting Waived" (asi quedo ordenado STATUS_ORDER, ver [[project_confirm_and_advance_next_step]])
-// pero esa es la rama de EXCEPCION, no el camino esperado — el "Up Next" honesto ahi es "Intake
-// Pending" (Intake Held). showUpNextPreview() usa este override en vez del indice+1 crudo.
-// "Intake Meeting Waived" no es un predecesor lineal de "Intake Pending" en STATUS_ORDER (son 2
-// caminos paralelos al mismo punto, ver STATUS_ORDER) — sin este override, PIPELINE_SEQUENCE (que
-// solo mira la posicion en el array) diria que "lo siguiente" despues de Waived es Intake Pending,
-// lo cual es falso: un req waived salta directo a Sourcing, nunca pasa por Intake Pending.
-// Nicolas (2026-09-21): el problema real de "no sabemos cual entrevista va primero" se resolvio
-// distinto — Technical/Hiring Manager/Executive Review ya no son 3 statuses de REQ separados,
-// colapsan en un solo "Client Interview" (ver STATUS_ORDER/CANDIDATE_STATUS_TO_POSITION_STATUS).
-// Con eso, "lo siguiente" despues de Client Interview vuelve a ser lineal de verdad (Offer
-// Request), asi que ya no hace falta ningun override ahi.
-// "Intake Meeting Waived" -> "Job Creation" (no "Sourcing"): desde que "Job Creation" existe como
-// status real entre Intake Held/Waived y Sourcing (ver STATUS_ORDER), el camino Waived llega al
-// mismo punto que Held antes de Sourcing, nunca saltandoselo.
-const UP_NEXT_OVERRIDE = { "Intake Meeting Requested": "Intake Pending", "Intake Meeting Waived": "Job Creation" };
-// Nicolas: "que obviamente le explique el siguiente paso... de cuando ya envio el kickoff note
-// por poner un ejemplo" — confirmar/avanzar el paso actual debe decir que sigue despues, no solo
-// registrar que ya paso. PIPELINE_SEQUENCE es el unico tramo con un "siguiente" lineal real; los
-// estados de rama aparte (On Hold, Cancelled, etc) no tienen continuacion obvia, asi que no se
-// agrega preview para esos (indexOf da -1, nextStatus queda null, no-op). Se llama con el status
-// YA ALCANZADO (p.status despues de avanzar, o el status vigente si solo se confirmo el paso sin
-// cambiar de status), nunca con el status anterior.
-// Nicolas, 2026-10-01: "el up next, sin excepcion, siempre tiene que salir, SIEMPRE" — esto antes
-// era showUpNextPreview(), que insertaba el <li> una sola vez justo despues de confirmar un paso,
-// y se perdia en cualquier re-render posterior (nextStepRowHtml() reconstruye #modalNextStep desde
-// cero). Ahora es una funcion PURA (sin tocar el DOM) que nextStepRowHtml() llama en CADA render,
-// asi el Up Next es parte permanente del Next Step, nunca un mensaje que aparece y desaparece.
-function upNextStatusFor(reachedStatus){
-  return UP_NEXT_OVERRIDE[reachedStatus] || (()=>{
-    const curIdx = PIPELINE_SEQUENCE.indexOf(reachedStatus);
-    return curIdx>=0 && curIdx<PIPELINE_SEQUENCE.length-1 ? PIPELINE_SEQUENCE[curIdx+1] : null;
-  })();
-}
 async function confirmNextStepDone(p){
   const text = STATUS_GUIDANCE[p.status];
   if(!text) return;
