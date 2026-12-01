@@ -3440,9 +3440,14 @@ const STATUS_DATE_FIELD = {
   // que ya usa logBatchSave().
   "Submitted": {key:"submit", col:"I", label:"Submission Date"},
   // 2026-09-21, Nicolas: "cómo estamos diferenciando el offer del fill?" — antes no habia forma,
-  // "Offer Request" nunca pedia su propia fecha. Columna nueva ("BI", 61, append-only como
-  // siempre) — elegir este status a mano ahora exige esta fecha, igual que Submitted.
-  "Offer Request": {key:"offerRequestDate", col:"BI", label:"Offer Request Date"},
+  // "Offer Request" nunca pedia su propia fecha. Columna nueva, append-only como siempre —
+  // elegir este status a mano ahora exige esta fecha, igual que Submitted.
+  // BUG REAL 2026-11-30: la columna real que se reservo para esto ("BI", 61) resulto NUNCA
+  // haberse creado en el Excel real — esa letra siempre fue Salary USD Min, asi que cada vez que
+  // un req llegaba a Offer Request, su Offer Request Date se escribia ENCIMA del salario minimo
+  // real (confirmado y limpiado: 5 reqs afectados, ver remark de correccion en cada uno). Columna
+  // real nueva creada hoy mismo ("Offer Request Date", BT, 72) — col ahora apunta ahi.
+  "Offer Request": {key:"offerRequestDate", col:"BT", label:"Offer Request Date"},
 };
 // Mensaje de "que hacer ahora" por status — Nicolas pidio esto para todos los status, no solo
 // Kickoff. El texto vive centralizado aqui para poder ajustarlo facil si el proceso real cambia.
@@ -10421,7 +10426,9 @@ async function advancePositionForCandidateStatus(p, candidateName, newStatus){
   if(isConnected()){
     try {
       await graphUpdatePositionField(p.id, "G", targetPosStatus);
-      if(targetPosStatus === "Offer Request") await graphUpdatePositionField(p.id, "BI", p.offerRequestDate);
+      // BUG REAL 2026-11-30: "BI" nunca fue la columna real de Offer Request Date (ver
+      // STATUS_DATE_FIELD mas arriba) — corregido a "BT", la columna real nueva.
+      if(targetPosStatus === "Offer Request") await graphUpdatePositionField(p.id, "BT", p.offerRequestDate);
       await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "status");
     } catch(err){ console.error("Could not save the req's auto status advance (non-fatal for the candidate change itself):", err); }
   }
@@ -15019,16 +15026,14 @@ function buildNewPositionRow(fields, code, headcountGroup, workableUrl){
     null,
     null,
     null,
-    null, // Intake Waived Date (columna 60, ver slaFor()) — mismo patron: reservado antes de que exista en el Excel real.
-    null, // Offer Request Date (columna 61, "BI") — mismo patron.
-    // Hiring Manager Relationship (columna 62, nueva 2026-09-23) — "New" u "Organic" segun si el
-    // HM se escribio a mano o se eligio de la lista de organicos al crear ESTA req especifica
-    // (ver createPositionBtn/fields.hmRelationship) — a diferencia de las columnas de arriba,
-    // esta SI trae un valor real desde ya, nunca null, porque se decide en el momento mismo de
-    // crear el req. Mismo patron de reserva: falta el header real en el Excel, pero
-    // graphAppendPosition() recorta el array al ancho real de la tabla, asi que no rompe nada
-    // mientras tanto — solo no se guarda hasta que Nicolas agregue la columna.
-    fields.hmRelationship,
+    null, // Intake Waived Date (columna 60) — mismo patron: reservado antes de que exista en el Excel real.
+    // BUG REAL 2026-11-30: columnas 61/62 (Salary USD Min/Salary USD Max) — "Offer Request Date"
+    // y "Hiring Manager Relationship" nunca tuvieron su propia columna real (el Excel real
+    // siempre tuvo Salary USD Min/Max ahi), asi que escribir algo aqui corrompia el salario real
+    // en cada req nueva (confirmado y limpiado: 11 reqs afectadas, ver remark de correccion en
+    // cada una). Estas 2 columnas se dejan en null siempre al crear — Salary USD Min/Max se
+    // llenan despues en Tracking, igual que el resto de Compensation.
+    null, null,
     // Workable URL (columna 63) — 2026-10-01: el valor que antes se guardaba en Irth Careers Page
     // (columna 42, arriba) ahora va aqui en su lugar (ver comentario de newPosWorkableUrlWrap en
     // el HTML del formulario). Job Creation Entered At (columna 64, ver STATUS_ORDER/
@@ -15036,15 +15041,17 @@ function buildNewPositionRow(fields, code, headcountGroup, workableUrl){
     // igual que las demas columnas nuevas de arriba (mismo patron, ver el comentario grande sobre
     // el bug real de 2026-09-14).
     workableUrl, null,
-    // BUG REAL 2026-11-30 (Nicolas agrego 7 columnas nuevas a PositionsTable el mismo dia: Start
-    // Date, Offer Sub-Status, Assigned At, Chat URL, Hiring Manager Location, Intake Extension
-    // Reason, Client Review Sub-Status — columnas 65 a 71). Este array se habia quedado en 64,
-    // exactamente el mismo bug de 2026-09-14 de arriba: graphAppendPosition() recorta un array mas
-    // LARGO que la tabla real, pero uno mas CORTO rompe rows/add (exige coincidencia exacta de
-    // columnas). Sin este null x7, crear cualquier posicion nueva fallaba desde que se agregaron
-    // esas columnas. Ninguna de las 7 se pide en este formulario todavia, mismo patron de reserva
-    // que el resto de columnas nulas de arriba.
+    // Las 7 columnas nuevas de 2026-11-30 (Start Date, Offer Sub-Status, Assigned At, Chat URL,
+    // Hiring Manager Location, Intake Extension Reason, Client Review Sub-Status — columnas 65 a
+    // 71) — ninguna se pide en este formulario todavia, mismo patron de reserva.
     null, null, null, null, null, null, null,
+    // Offer Request Date (columna 72, real, creada 2026-11-30) — null, nunca aplica a una
+    // posicion recien creada (ver STATUS_DATE_FIELD mas arriba, se llena solo al llegar a Offer
+    // Request). Hiring Manager Relationship (columna 73, real, creada 2026-11-30) — a diferencia
+    // de la de arriba, esta SI trae un valor real desde ya ("New" u "Organic", ver
+    // createPositionBtn/fields.hmRelationship), porque se decide en el momento mismo de crear el
+    // req.
+    null, fields.hmRelationship,
   ];
 }
 document.getElementById("createPositionBtn").addEventListener("click", async () => {
