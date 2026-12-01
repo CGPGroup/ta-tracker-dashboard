@@ -3182,53 +3182,12 @@ const STATUS_GUIDANCE = {
 
 // ============================================================
 // Next Step deliverables: cuando el "Next Step" de un status trae un entregable real (un correo
-// que hay que redactar), el texto de guidance en Activity muestra ademas un link clickeable —
-// abre un preview ya pre-llenado con los datos del req, listo para copiar. Primera fase: solo
-// Kickoff (Entregable 1A/1B del Master Prompt, seccion 3) — el resto de los 16 entregables se
-// van agregando aqui mismo, de a poco, por eso esto vive separado de STATUS_GUIDANCE en vez de
-// mezclarse con el texto plano que sí se persiste tal cual en Activity/HistorialTable.
-// Plantillas verbatim del Master Prompt ("Irth Solutions Recruiting Workflows", seccion 3) —
-// nunca reformular el texto, solo los placeholders senalados ahi se resuelven con datos del req.
-function kickoffProcessSectionsHtml(){
-  return `
-    <p><strong>Communication approach:</strong></p>
-    <ul>
-      <li>Candidate submissions and profiles: Workable - Introduction/First Screen stage</li>
-      <li>Pipeline status updates and candidate process communication: Email and Workable</li>
-      <li>Hiring Manager interview feedback: Workable, under the Review tab on each candidate's profile</li>
-      <li>Quick syncs or discussions: Microsoft Teams</li>
-    </ul>
-    <p>If you'd prefer a different approach for any of these, just let me know and we'll adjust.</p>
-    <p><strong>Sourcing:</strong></p>
-    <ul>
-      <li>I handle all sourcing for this role, both passive outreach and active applications.</li>
-      <li>You won't need to manage any of the sourcing details day-to-day.</li>
-    </ul>
-    <p><strong>Submissions:</strong></p>
-    <ul>
-      <li>All candidates are submitted through Workable.</li>
-      <li>Submitted profiles will appear under the "Introduction/First Screen" stage.</li>
-      <li>You'll receive an email confirmation each time a candidate is submitted.</li>
-    </ul>
-    <p><strong>Feedback:</strong></p>
-    <ul>
-      <li>When I submit a batch, please let us know which candidates you'd like to interview — for any you'd rather not move forward with, a quick note on why (based on their CV/profile) helps us fine-tune the next batch.</li>
-      <li>Once you've interviewed someone, please leave your feedback directly in the Review tab of their profile.</li>
-    </ul>
-    <p><strong>SLA:</strong></p>
-    <ul>
-      <li>We ask for a decision on which candidates to interview within 3 business days of a batch submission, and for feedback within 3 business days after an interview.</li>
-      <li>This directly impacts candidate experience and our employer branding, so timely responses make a real difference.</li>
-      <li>We'll walk through this in more detail, along with the full process, during our intake meeting.</li>
-    </ul>
-    <p><strong>Intake alignment:</strong></p>
-    <p>I'd like to schedule a 30-45 minute intake meeting over Teams to align on responsibilities, must-haves vs. nice-to-haves, the ideal candidate profile, timeline, and team dynamics. We'll also use that time to go deeper into everything covered in this email and answer any questions you might have.</p>
-    <p><strong>Timeline and approach:</strong></p>
-    <ul>
-      <li>Initial submission (7-9 business days from our intake meeting): 3-5 pre-screened candidates, prioritizing quality over quantity.</li>
-      <li>Follow-up batches (every 5 business days): 3-5 additional candidates from the pipeline already in progress, without restarting sourcing from scratch.</li>
-    </ul>`;
-}
+// kickoffProcessSectionsHtml()/kickoffNote (DELIVERABLE_TEMPLATES) se eliminaron 2026-12-01:
+// Nicolas, de pie, directo: "la nota de kickoff, eso también quítalo" — el skill
+// irth-solutions-recruiting-workflows v3.0 ya no deja que este tracker redacte el kickoff note
+// (el chat de Claude por rol, con el skill, lo hace ahora), y este texto en particular citaba
+// cosas que el skill ya no usa (batches de seguimiento, intake de 30-45 min, la pestaña
+// "Review" de Workable) — quedarse con el codigo solo para borrarlo despues no tenia sentido.
 // Solo el primer nombre del hiring manager en el saludo de estas notas ("Hi Kyle," no "Hi Kyle
 // Murphy,") — Nicolas lo pidio para el Kickoff Note (hoy una sola nota, ver kickoffNote en
 // DELIVERABLE_TEMPLATES; antes eran 3 variantes lead/recruiter). El resto del cuerpo (donde se nombra el rol/req) sigue usando el nombre completo si
@@ -3254,31 +3213,11 @@ function roleWorkableLinkHtml(p){
 // presento antes de mandar el tuyo"); body es el HTML real (strong/ul/li reales, nunca markdown
 // sin convertir — regla explicita del Master Prompt para que el copiado quede listo para pegar).
 const DELIVERABLE_TEMPLATES = {
-  // BUG REAL 2026-12-01 (Nicolas, skill irth-solutions-recruiting-workflows v3.0, "Lo que ya no
-  // existe (no reintroducir)": "el Lead Kickoff Note (Template 1A), la distincion entre Lead y
-  // reclutador"): aqui vivian leadKickoffA ("Kickoff Note (You're The Recruiter)", solo cuando el
-  // reclutador era el Lead), leadKickoffB (el "Lead Kickoff Note (short)" que el Lead mandaba
-  // PRIMERO presentando al reclutador) y recruiterKickoff (que le decia al reclutador que esperara
-  // a que el Lead mandara la suya antes). Colapsadas en UNA sola nota para todo req, la mande quien
-  // la mande: el skill (02-kickoff-plazos.md) es explicito en que "Es un solo template para todos
-  // los roles, narrado por el Talent Partner que lleva el req", y SKILL.md: "El Lead Talent
-  // Partner tambien trabaja roles como cualquier otro, no hay un flujo distinto para el Lead".
-  // El cuerpo es el de recruiterKickoff tal cual (ya era generico, con el nombre real del
-  // reclutador asignado); solo se quitaron subtitle/note, que asumian una nota previa del Lead.
-  kickoffNote: p => ({
-    title: "Kickoff Note",
-    subtitle: `Sent by ${escapeHtml(p.recruiter || "the assigned recruiter")} as a Reply All on the kickoff email thread, so everyone already copied stays on it.`,
-    note: null,
-    body: `
-      <p>Hi ${escapeHtml(firstName(p.hiringManager) || "[Hiring Manager]")},</p>
-      <p>My name is ${escapeHtml(p.recruiter || "[Recruiter]")}, I'll be your dedicated Talent Partner for the ${escapeHtml(p.title || "[Role]")} (${escapeHtml(p.id || "[Job Code]")}) requisition.</p>
-      <p>As part of the RPO partnership between Cornerstone and Irth Solutions, I wanted to reach out to align on how we'll work together, given this requires your ownership as the hiring manager. We'll keep all process documentation and feedback logged directly in Workable throughout.</p>
-      ${kickoffProcessSectionsHtml()}
-      <p>Looking forward to working together.</p>`
-  }),
-  // recruiterKickoffOrganic se elimino 2026-12-01 junto con el chip Organic/New (ver
-  // knownHiringManagerNames() mas abajo) — Nicolas confirmo que el tracker ya no decide esto,
-  // el chat de Claude por rol (seeded con el skill) guia el kickoff ahora sin esta distincion.
+  // kickoffNote (y antes, leadKickoffA/leadKickoffB/recruiterKickoff/recruiterKickoffOrganic) se
+  // eliminaron del todo 2026-12-01 — Nicolas: "la nota de kickoff, eso también quítalo". El skill
+  // irth-solutions-recruiting-workflows v3.0 mueve el kickoff note al chat de Claude por rol
+  // (seeded con el skill), nunca algo que este tracker redacte o guarde como entregable. Ver
+  // tambien SKILL.md, "Lo que ya no existe": el Lead Kickoff Note y la distincion Lead/reclutador.
   // Template 11 del Master Prompt (seccion 15) — a diferencia de Kickoff, el candidato en si nunca
   // vive en el req a nivel de posicion (solo existe una vez logueado en un batch, ver
   // [[project_batch_candidates]]), asi que su nombre se deja como placeholder literal "[Candidate
@@ -3365,15 +3304,8 @@ const DELIVERABLE_TEMPLATES = {
 // mapeados; agregar aqui el siguiente status cuando se construya su propio entregable, nunca
 // todos de una sola vez.
 function guidanceDeliverablesFor(p){
-  if(p.status === "Kickoff"){
-    // 2026-12-01 (Nicolas, skill v3.0: "la distincion entre Lead y reclutador" ya no existe): aqui
-    // vivia la rama `p.recruiter === LEAD_TALENT_PARTNER` que elegia leadKickoffA para el Lead y
-    // recruiterKickoff para todos los demas (y, antes, la rama Organic/New). Ahora es UNA sola nota
-    // para cualquier req, sin importar quien la lleve ni si el hiring manager ya es conocido — ver
-    // kickoffNote en DELIVERABLE_TEMPLATES. LEAD_TALENT_PARTNER sigue existiendo, pero solo para
-    // permisos de edicion (canEditPosition()), que es otra distincion real y legitima.
-    return [{id:"kickoffNote", label:"Kickoff Note"}];
-  }
+  // Kickoff ya no trae ningun entregable aqui (ver DELIVERABLE_TEMPLATES, "kickoffNote se eliminaron
+  // del todo 2026-12-01") — el kickoff note ahora lo redacta el chat de Claude por rol, no el tracker.
   // Master Prompt, Checkpoint 2a (seccion 1): el Script de Intake Meeting se prepara "listo justo
   // antes de la llamada" una vez el hiring manager confirma fecha/hora — que en este tracker es
   // exactamente lo que se esta esperando durante "Intake Meeting Requested".
@@ -5531,6 +5463,11 @@ async function setCandidateOfferStep(p, c, step){
   // el Fill Date — el sub-estado si se registra igual, que es lo que se supo.
   if(prev === step && !justLoggedFill){ renderDetailModal(); return; }
   c.offerSubStatus = step;
+  // BUG REAL 2026-12-01: esto solo quedaba en el candidato (c.offerSubStatus, solo memoria/
+  // Activity) — la columna real "Offer Sub-Status" de PositionsTable (creada hoy) nunca se
+  // escribia. Se refleja tambien en el req (p.offerSubStatus) y se persiste por header, igual
+  // que el resto de columnas nuevas de hoy.
+  p.offerSubStatus = step;
   // El Fill Date recien logueado ya deja su propia entrada ("Fill Date logged for X"), y "Offer
   // accepted" es exactamente eso: una segunda linea diciendo lo mismo seria ruido en Activity.
   if(!(justLoggedFill && step === "Offer accepted")){
@@ -5541,6 +5478,10 @@ async function setCandidateOfferStep(p, c, step){
       try { await graphAppendHistorial(p.id, p.title, text, currentAuthorName(), "action"); }
       catch(err){ console.error("Could not log this candidate's offer step (non-fatal, kept in this tab):", err); }
     }
+  }
+  if(isConnected()){
+    try { await graphUpdatePositionFieldByHeader(p.id, "Offer Sub-Status", step); }
+    catch(err){ console.error("Could not save this requisition's Offer Sub-Status (non-fatal, kept in this tab):", err); }
   }
   renderDetailModal();
 }
@@ -6492,8 +6433,14 @@ function ganttRowHtml(p, cal){
       ${ganttRowDisclosureHtml(kickoff)}
     </div>
     <div class="gantt-row-canvas">
-      <div class="gantt-track" style="left:${trackLeftPct}%; width:${trackWidthPct}%;">${segsHtml}${milestonesHtml}</div>
-      ${projectedHtml}
+      <!-- 2026-12-01 (Nicolas: "el punto de accepted, todos esos puntos, quítalos... solo deben
+           aparecer los estados, con sus colorcitos" -- ningun diamante/hito en la barra, ni
+           siquiera los de transicion de etapa real de mas arriba: los tramos de color (segsHtml)
+           ya dicen la etapa por si solos. milestonesHtml/projectedHtml (mas arriba en esta misma
+           funcion) se dejan sin usar a proposito en vez de borrar su calculo completo: targetDate/
+           targetDateTTF, calculado ahi mismo, todavia alimenta el texto "TTF target" de la fila de
+           fechas de arriba. -->
+      <div class="gantt-track" style="left:${trackLeftPct}%; width:${trackWidthPct}%;">${segsHtml}</div>
     </div>
     <div class="gantt-row-end">
       <div class="gantt-chip ${chipClass}"${chipTitle ? ` title="${escapeHtml(chipTitle)}"` : ""}><span class="dot"></span>${escapeHtml(chipLabel)}</div>
@@ -13563,6 +13510,12 @@ function parsePositionsTable(posHeaders, posRows){
       // fecha, y llegar aqui via el candidato mas avanzado (ver
       // CANDIDATE_STATUS_TO_POSITION_STATUS/advancePositionForCandidateStatus()) tambien la fija.
       offerRequestDate: excelValToDateStr(r[idx("Offer Request Date")]),
+      // BUG REAL 2026-12-01 (Nicolas: el sub-paso de oferta del candidato -- Offer request/letter
+      // sent/accepted/pre-employment screening/cleared, ver setCandidateOfferStep() -- quedaba
+      // SOLO en el candidato en memoria (c.offerSubStatus) y en Activity, nunca en la columna real
+      // "Offer Sub-Status" de PositionsTable, aunque esa columna ya existia desde hoy mismo). Se
+      // carga aqui para que sobreviva un refresh; setCandidateOfferStep() ahora tambien la escribe.
+      offerSubStatus: r[idx("Offer Sub-Status")] || null,
       // El concepto New/Organic (columna "Hiring Manager Relationship") se elimino 2026-12-01 —
       // ya no se carga en memoria, aunque la columna y los datos viejos se queden en el Excel.
       extra: [],
