@@ -2367,13 +2367,9 @@
                   <button type="button" class="multiselect-trigger" id="newPosCountryTrigger">
                     <span class="ms-trigger-text placeholder">Select countries&hellip;</span><span class="caret">&#9662;</span>
                   </button>
-                  <div class="multiselect-menu" id="newPosCountryMenu">
-                    <label class="multiselect-item"><input type="checkbox" class="newPosCountryCheck" value="United States"> United States</label>
-                    <label class="multiselect-item"><input type="checkbox" class="newPosCountryCheck" value="Canada"> Canada</label>
-                    <label class="multiselect-item"><input type="checkbox" class="newPosCountryCheck" value="Australia"> Australia</label>
-                    <label class="multiselect-item"><input type="checkbox" class="newPosCountryCheck" value="New Zealand"> New Zealand</label>
-                    <label class="multiselect-item"><input type="checkbox" class="newPosCountryCheck" value="India"> India</label>
-                  </div>
+                  <!-- 2026-12-01: las casillas ya no van fijas aqui, las arma renderNewPosCountryMenu()
+                       (lista dinamica compartida + "+ Add New…", ver knownCountryNames()). -->
+                  <div class="multiselect-menu" id="newPosCountryMenu"></div>
                 </div>
               </div>
               <div class="form-field"><label>Work Arrangement</label><select id="newPosWorkArrangement"><option>Remote</option><option>Hybrid</option><option>On-site</option></select></div>
@@ -2652,6 +2648,10 @@
             <option value="AUD">AUD</option>
             <option value="NZD">NZD</option>
             <option value="INR">INR</option>
+            <!-- 2026-12-01: GBP/EUR para los mercados nuevos de MARKET_BASE_LIST (England, Scotland,
+                 Northern Ireland / Ireland, Spain, Germany). -->
+            <option value="GBP">GBP</option>
+            <option value="EUR">EUR</option>
           </select>
           <input type="number" id="reqInfoSalaryMin" placeholder="Min (or flat amount)">
           <input type="number" id="reqInfoSalaryMax" placeholder="Max">
@@ -3860,7 +3860,7 @@ const TERMINAL = ["Placed","Cancelled","Filled (Internal Hire)"];
 // reinventar el filtro localmente.
 // Nicolas, 2026-09-23: "el reclutador ya no tiene que esperar mas... a partir de ahi ya no se
 // deberia tener en cuenta como req activa" — en Offer Request, el trabajo del reclutador ya
-// termino (se le entrego a Immy/Irth: fecha de envio de la oferta, aceptacion/firma, fecha de
+// termino (se le entrego al POC de Irth: fecha de envio de la oferta, aceptacion/firma, fecha de
 // inicio, nada de eso lo hace el reclutador). Sigue contando en Potential Placements/Filled
 // (renderKpis(), sin relacion con esta constante) — solo deja de pesar como carga de trabajo
 // activa.
@@ -4004,7 +4004,8 @@ let HOLIDAYS_SET = new Set(["2026-01-01","2026-01-12","2026-03-23","2026-04-02",
 let RISK_THRESHOLD = 0.85;
 // TTS se mide en dias habiles (target = techo del rango de 7-9 dias habiles del master prompt).
 // TTF y TTH se miden en dias CALENDARIO (no habiles) desde el mismo punto de partida que TTS.
-// Targets = techo de cada rango del master prompt: TTF 30-40 dias calendario, TTH 40-50 dias calendario.
+// Targets = techo de cada rango del master prompt: TTF 30-40 dias calendario, TTH 40-50 dias calendario
+// (historico: desde 2026-12-01 los targets son 35/45, ver SLA_TARGETS justo abajo).
 // RECALIBRADO 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0): el TTS ya no es "dias hasta
 // el primer envio, meta 9". 18-slas.md fila 6: "Empieza el sourcing | ... Objetivo: al menos 3 a 5
 // enviados dentro de 8 dias habiles"; 02-kickoff-plazos.md punto 5: "al menos 3 a 5 enviados dentro de
@@ -4013,12 +4014,17 @@ let RISK_THRESHOLD = 0.85;
 // de una VENTANA fija de 8 dias habiles; target 8 es el largo de esa ventana, no un techo de dias hasta
 // el primer envio. El calculo vive en slaFor() (rama TTS) y la presentacion en slaChip()/slaFlags().
 // TTF y TTH no cambian (siguen terminando en Fill Date = Offer Request y en Hire Date = contrato).
-let SLA_TARGETS = { TTS: 8, TTF: 40, TTH: 50 };
+// CORREGIDO 2026-12-01 (Nicolas: "estoy seguro que ya te habia dado esos numeros y nunca se
+// actualizaron"): TTF 40 -> 35 y TTH 50 -> 45 dias calendario. Los 40/50 de arriba (techo del rango
+// del master prompt) eran los viejos. Todo lo que muestra o compara estos targets (slaFor(), los
+// chips, el Progress Chart, las proyecciones) lee SLA_TARGETS, ninguno tiene el numero escrito a
+// mano, asi que este es el unico lugar que habia que cambiar.
+let SLA_TARGETS = { TTS: 8, TTF: 35, TTH: 45 };
 // Metas del tramo previo al sourcing (Kickoff -> Intake), en dias habiles, confirmadas por
 // Nicolas (no vienen del master prompt, ese solo cubre TTS/TTF/TTH desde el intake en
 // adelante). Solo "acceptRequest" es 100% responsabilidad del reclutador (aceptar + pedir el
 // intake); intakeHeld depende del hiring manager, asi que no cuenta como falla del reclutador,
-// solo genera un recordatorio para que le haga push o escale con Immy Nader. Antes habia un
+// solo genera un recordatorio para que le haga push o escale con el POC de Irth. Antes habia un
 // paso aparte ("hmResponse", 3 dias) y otro para la reunion en si (5 dias) — Nicolas confirmo
 // que en la practica son el mismo evento (si el HM responde con fecha, esa fecha ES la reunion),
 // asi que se fusionaron en un solo target de 3 dias.
@@ -4033,7 +4039,12 @@ let SLA_TARGETS = { TTS: 8, TTF: 40, TTH: 50 };
 // intakeHeldExtended (5) aplica solo con una razon registrada ("Se puede extender hasta 5 dias habiles
 // solo si el usuario registra por que no se pudo en los 3", columna "Intake Extension Reason").
 const COMPLETION_TARGETS = { acceptRequest: 1, kickoffNote: 1, intakeHeld: 3, intakeHeldExtended: 5, handoffConfirmed: 1 };
-const ESCALATION_CONTACT = "Immy Nader";
+// 2026-12-01 (Nicolas, SKILL.md regla 7: "Sin nombres de personas en la logica del skill... usar
+// roles"): antes aqui iba el nombre real de la persona (la ex People and Culture Coordinator de Irth),
+// que salia en los tooltips/avisos de escalamiento. Ahora el rol, nunca un nombre: la persona puede
+// cambiar, el rol no. ESCALATION_CONTACT_SHORT para los espacios apretados (banderas de una linea).
+const ESCALATION_CONTACT = "Irth's POC (People and Culture Coordinator)";
+const ESCALATION_CONTACT_SHORT = "Irth's POC";
 // Nicolas, 2026-10-08: 2 reglas nuevas que arrancan "a partir de hoy" (el minimo de 3 candidatos
 // por batch, y el SLA de "sin ningun remark" de Requisition Completion) — nunca retroactivas a
 // reqs que ya estaban en curso bajo las reglas viejas. Una sola fecha compartida (nunca un string
@@ -4050,11 +4061,11 @@ const REMARK_CADENCE_TARGET_DAYS = 3;
 // lote completo)"): aqui vivia PIVOT_SLA_ALLOWANCE_DAYS (+12 dias calendario sumados al target de
 // TTF/TTH cuando el Pivot SLA estaba aprobado). Eliminado junto con todo el flujo de Request/
 // Approve Pivot SLA. Las columnas del Excel (Pivot SLA Approved?, Pivot Justification, Pivot
-// Requested/Approved By Lead/Confirmed By Immy Date) siguen existiendo, pero el tracker ya no las
+// Requested/Approved By Lead/Confirmed By [POC de Irth] Date) siguen existiendo, pero el tracker ya no las
 // lee, no las escribe y no las muestra.
 // Margen (en dias, sobre el target ya con allowance incluido) que separa "At risk" de "Out of
-// SLA" para TTF/TTH, tomado de los buckets de salud del master prompt (ej. target 40: 41-45 en
-// riesgo, 46+ fuera de rango).
+// SLA" para TTF/TTH, tomado de los buckets de salud del master prompt (ej. target 35: 36-40 en
+// riesgo, 41+ fuera de rango; 2026-12-01, antes el ejemplo decia target 40, ver SLA_TARGETS).
 const CALENDAR_RISK_MARGIN_DAYS = 5;
 // Fila (indice, 0-based dentro de la Tabla de Excel) donde vive cada posicion, para poder
 // hacer PATCH directo cuando esta conectado a Microsoft Graph. Se llena en loadFromGraph().
@@ -4117,7 +4128,7 @@ function calendarDaysBetween(start,end){
   const ms = end.getTime() - start.getTime();
   return Math.max(0, Math.round(ms / 86400000));
 }
-// 2026-12-01: aqui vivia isSlaExceptionApproved() (Pivot SLA aprobado por Lead + Immy, o la
+// 2026-12-01: aqui vivia isSlaExceptionApproved() (Pivot SLA aprobado por Lead + POC de Irth, o la
 // columna vieja "Pivot SLA Approved?"). Eliminada: el Pivot SLA ya no existe, ver arriba.
 // Statuses donde el reloj de TTF/TTH se PAUSA (se congela, pero sigue mostrando el numero
 // acumulado hasta ese punto, y retoma si se reactiva) — 2026-09-21, Nicolas: "si un req se pone
@@ -4524,7 +4535,7 @@ function completionFlags(p){
   if(!p.handoffFrom && c.stepAccept.overdue) flags.push(`🚩 Accept Requisition: assigned on ${assignedDateStr(p) || p.kickoff || "an unknown date"} and not accepted yet, ${c.stepAccept.elapsed} business day${c.stepAccept.elapsed===1?"":"s"} (target ${c.stepAccept.target})`);
   if(!p.handoffFrom && c.step1.overdue) flags.push(`🚩 Kickoff Note: not logged yet, the Kickoff Email arrived on ${p.kickoff}, ${c.step1.elapsed} business day${c.step1.elapsed===1?"":"s"} ago (target ${c.step1.target})`);
   if(p.handoffFrom){
-    if(c.stepHandoff.overdue) flags.push(`⛔ Escalate To ${ESCALATION_CONTACT}: Handoff context hasn't been confirmed, ${c.stepHandoff.elapsed} business days since the handoff (target ${c.stepHandoff.target})`);
+    if(c.stepHandoff.overdue) flags.push(`⛔ Escalate To ${ESCALATION_CONTACT_SHORT}: Handoff context hasn't been confirmed, ${c.stepHandoff.elapsed} business days since the handoff (target ${c.stepHandoff.target})`);
   } else if(c.step2.needsExtensionReason){
     flags.push(`⛔ Intake Meeting: not held yet and ${c.step2.elapsed} business days have passed since the Kickoff Email (target 3). A reason is required to extend to 5 business days; if the hiring manager's calendar has no slot, flag it in the role's Teams group`);
   } else if(c.step2.overdue){
@@ -4546,6 +4557,8 @@ const STATUS_META = {
 // Health, las tarjetas de SLA/Requisition Completion del detalle) — mismo texto exacto que vivia
 // en Process & SLA Guide (eliminada 2026-12-01), asi que cada chip se sigue explicando solo
 // pasando el mouse encima, sin depender de ninguna guia aparte.
+// 2026-12-01: "Internal Goal" ya no lo usa ninguna tarjeta (TTF/TTH pasaron a "Official SLA", ver
+// slaCards en renderDetailModal()); se deja la entrada por si algun chip futuro la necesita.
 const TAG_EXPLANATIONS = {
   "Official SLA": "A real, contractual KPI agreed with Irth.",
   "Internal Goal": "An internal health metric Cornerstone tracks, not a contractual KPI with the client.",
@@ -4694,7 +4707,9 @@ function locationOnly(p){
 // todo el mundo habla de sueldo en "LPA" (Lakhs Per Annum). No es una moneda aparte, es solo
 // como se AGRUPAN los digitos de la rupia — toLocaleString("en-IN") ya hace esa agrupacion
 // nativa, sin libreria aparte que mantener.
-const SALARY_CURRENCY_SYMBOLS = { USD:"$", CAD:"$", AUD:"$", NZD:"$", INR:"₹" };
+// 2026-12-01: GBP y EUR agregadas junto con los mercados nuevos de MARKET_BASE_LIST (England, Scotland,
+// Northern Ireland / Ireland, Spain, Germany).
+const SALARY_CURRENCY_SYMBOLS = { USD:"$", CAD:"$", AUD:"$", NZD:"$", INR:"₹", GBP:"£", EUR:"€" };
 function fmtSalaryNumber(n, currency){
   return Number(n).toLocaleString(currency === "INR" ? "en-IN" : "en-US");
 }
@@ -4862,9 +4877,9 @@ function candidateFeedbackChipHtml(p, c){
   // feedback 3 / decision 5).
   return `<span class="status-chip" style="background:rgba(var(--critical-rgb),0.16); color:var(--critical);" title="The hiring manager is expected to leave feedback and a decision in the Evaluation tab of Workable within 3 business days (not a recruiter SLA). When that doesn't happen, follow up in the role's Teams group, and again every 3 business days while nothing changes. This tracker isn't connected to Workable, so it uses your own candidate remarks (above) as a stand-in signal: no remark has been logged for this candidate in ${f.elapsed} business days since they entered ${statusLabel(c.status)} (target ${f.target}). This may not reflect the real Workable status.">⏳ No feedback note in ${f.elapsed}d</span>`;
 }
-// Fill Date/Start Date por candidato — Nicolas, 2026-09-23/24: "el fill date es cuando Immy nos
+// Fill Date/Start Date por candidato — Nicolas, 2026-09-23/24: "el fill date es cuando [el POC de Irth] nos
 // confirma que ya le envio el offer letter al candidato y que el candidato acepto... una vez que
-// el start date es confirmado por Immy... llega esa fecha... es cuando se pone como placed, y eso
+// el start date es confirmado por [el POC de Irth]... llega esa fecha... es cuando se pone como placed, y eso
 // deberia ser automatico." Progressive disclosure (mismo patron que Spott/LinkedIn URL — nunca
 // mostrar un campo antes de que sea relevante): Fill Date solo aparece una vez el candidato llega
 // a Offer Request; Start Date solo una vez Fill Date ya esta confirmado. El disparo real a
@@ -4892,9 +4907,37 @@ function candidateFeedbackChipHtml(p, c){
 // guardaba el Start Date (se leia de la columna "Start Date"), ahora c.hireDate es el contrato y
 // c.startDate es el primer dia, cada uno de su propia columna (ver mergeBatchCandidates()). Mismo
 // progressive disclosure de siempre: cada fecha aparece solo una vez la anterior ya esta logueada.
+// 2026-12-01 (Nicolas: "no quiero que si ya pusiste una fecha, que entonces no la puedas cambiar", ver
+// el BUG REAL de timelineFieldHtml()): Fill Date, Hire Date y Start Date, una vez guardadas, quedaban
+// como texto fijo sin forma de corregirlas. Ahora cada una lleva un "Edit" que la vuelve a mostrar como
+// el MISMO input + Save de siempre (mismas clases, mismos listeners de wireCandidateEvents(), mismas
+// validaciones de saveCandidate*Date()), ya con la fecha guardada adentro. Las llaves
+// "<candidateId>|<fill|hire|start>" en edicion viven aqui; cada save exitoso borra la suya.
+const editingOfferDateKeys = new Set();
+const OFFER_DATE_INPUT_CLASS = {fill:"candidateFillDateInput", hire:"candidateHireDateInput", start:"candidateStartDateInput"};
+const OFFER_DATE_SAVE_CLASS = {fill:"candidateSaveFillDateBtn", hire:"candidateSaveHireDateBtn", start:"candidateSaveStartDateBtn"};
+// En edicion: el input ya con su valor + Save + Cancel. Si no: el texto de siempre + "Edit" (nunca en
+// isView). capToday: Fill y Hire registran algo que ya paso; Start Date puede ser futura.
+function editableOfferDateHtml(c, field, value, label, factHtml, title, capToday, isView){
+  if(!isView && editingOfferDateKeys.has(`${c.id}|${field}`)){
+    return `<span class="offer-date-field">
+        <span class="offer-date-label" title="${escapeHtml(title)}">${label}</span>
+        <input type="date" class="${OFFER_DATE_INPUT_CLASS[field]}" data-candidate-id="${escapeHtml(c.id)}" value="${escapeHtml(value)}"${capToday ? ` max="${localTodayStr()}"` : ""}>
+        <button type="button" class="fact-edit-link ${OFFER_DATE_SAVE_CLASS[field]}" data-candidate-id="${escapeHtml(c.id)}">Save</button>
+        <button type="button" class="fact-edit-link candidateCancelOfferDateBtn" data-candidate-id="${escapeHtml(c.id)}" data-field="${field}">Cancel</button>
+      </span>`;
+  }
+  return factHtml + (isView ? "" : ` <button type="button" class="fact-edit-link candidateEditOfferDateBtn" data-candidate-id="${escapeHtml(c.id)}" data-field="${field}" title="Change this date if it was logged wrong.">Edit</button>`);
+}
 function candidateOfferDatesHtml(c, isView){
   if(c.status === "Placed"){
-    return `<div class="batch-candidate-offer-dates placed">🎉 Placed${c.startDate ? ` (started ${escapeHtml(c.startDate)})` : ""}</div>`;
+    // 2026-12-01: el Start Date de un candidato ya Placed tambien se puede corregir (ver arriba). Solo
+    // corrige la fecha guardada; el status Placed no se deshace (mismo criterio forward-only de siempre).
+    const placedText = `🎉 Placed${c.startDate ? ` (started ${escapeHtml(c.startDate)})` : ""}`;
+    const startHtml = c.startDate
+      ? editableOfferDateHtml(c, "start", c.startDate, "Start Date", placedText, "The candidate's confirmed first day.", false, isView)
+      : placedText;
+    return `<div class="batch-candidate-offer-dates placed">${startHtml}</div>`;
   }
   // 2026-12-01 (Fill Date = Offer Request, ver STATUS_ORDER/saveCandidateFillDate()): antes la puerta era
   // c.status === "Offer Request" (un estado que ya no existe). Ahora un candidato en Filled sin Fill Date
@@ -4928,7 +4971,9 @@ function candidateOfferDatesHtml(c, isView){
         <button type="button" class="fact-edit-link candidateSaveFillDateBtn" data-candidate-id="${escapeHtml(c.id)}">Save</button>
       </span>`);
   } else {
-    parts.push(`<span class="offer-date-fact" title="The day the hiring manager requested the offer (Offer Request). It ended Time To Fill.">Fill Date <b>${escapeHtml(c.fillDate)}</b></span>`);
+    parts.push(editableOfferDateHtml(c, "fill", c.fillDate, "Fill Date",
+      `<span class="offer-date-fact" title="The day the hiring manager requested the offer (Offer Request). It ended Time To Fill.">Fill Date <b>${escapeHtml(c.fillDate)}</b></span>`,
+      "The day the hiring manager requested the offer for this candidate (the Offer Request). It ends Time To Fill. It can't be a future date.", true, isView));
     if(!c.hireDate){
       parts.push(isView
         ? `<span class="offer-date-fact" style="color:var(--text-muted);">Hire Date (contract signed) not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
@@ -4938,13 +4983,17 @@ function candidateOfferDatesHtml(c, isView){
           <button type="button" class="fact-edit-link candidateSaveHireDateBtn" data-candidate-id="${escapeHtml(c.id)}">Save</button>
         </span>`);
     } else {
-      parts.push(`<span class="offer-date-fact" title="The date the candidate signed the contract.">Contract Signed <b>${escapeHtml(c.hireDate)}</b></span>`);
+      parts.push(editableOfferDateHtml(c, "hire", c.hireDate, "Hire Date",
+        `<span class="offer-date-fact" title="The date the candidate signed the contract.">Contract Signed <b>${escapeHtml(c.hireDate)}</b></span>`,
+        "The date the candidate signed the contract, from Irth. It can't be a future date.", true, isView));
     }
     // Start Date se muestra una vez hay Hire Date (orden normal), o si ya existia de antes (dato
     // capturado con el modelo viejo, cuando el Start Date se pedia justo despues del Fill Date ,
     // caso real RD-014/Mariam Gaafar) para no esconder una fecha real que ya esta guardada.
     if(c.startDate){
-      parts.push(`<span class="offer-date-fact" title="The candidate's confirmed first day. This requisition moves to Placed automatically once this date arrives, as long as the contract signature (Hire Date) is logged.">Starts <b>${escapeHtml(c.startDate)}</b></span>`);
+      parts.push(editableOfferDateHtml(c, "start", c.startDate, "Start Date",
+        `<span class="offer-date-fact" title="The candidate's confirmed first day. This requisition moves to Placed automatically once this date arrives, as long as the contract signature (Hire Date) is logged.">Starts <b>${escapeHtml(c.startDate)}</b></span>`,
+        "The candidate's real confirmed first day, from Irth. This requisition moves to Placed automatically once this date arrives.", false, isView));
     } else if(c.hireDate){
       parts.push(isView
         ? `<span class="offer-date-fact" style="color:var(--text-muted);">Start Date not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
@@ -4957,7 +5006,7 @@ function candidateOfferDatesHtml(c, isView){
   }
   return `<div class="batch-candidate-offer-dates">${parts.join("")}</div>`;
 }
-// 2026-12-01 (Fill Date de arriba): el tooltip decia "When Immy confirms..." — el skill nunca nombra
+// 2026-12-01 (Fill Date de arriba): el tooltip decia "When [nombre de la persona] confirms..." — el skill nunca nombra
 // personas en su logica, solo roles (SKILL.md regla 7: "Sin nombres de personas... Usar roles:
 // coordinador de Irth..."); ahora dice "Irth's People and Culture Coordinator". Mas tarde el mismo
 // dia (fusion de Offer Request dentro de Filled): ese tooltip ya describe el Offer Request, no la
@@ -5787,6 +5836,29 @@ function sourcingBizDay(p){
   const ref = pauseInfo.pausedSinceDate || new Date();
   return Math.max(0, bizDaysBetween(intake, ref) - pauseInfo.totalPausedBizDays);
 }
+// 2026-12-01 (Nicolas: campo nuevo "Sourcing Starts / Sourcing Started" en Timeline, y el On Hold
+// automatico por compensacion faltante, ver checkMissingCompensationAutoHold()): la FECHA en que empieza
+// el sourcing, YYYY-MM-DD, o null si todavia no hay Intake Meeting (ni cuestionario/handoff). Es
+// exactamente el mismo ancla que ya usan TTS/TTF/TTH en slaFor() (nextBizDay(resolveEffectiveIntakeDate)),
+// 18-slas.md punto 5 / 02-kickoff-plazos.md: "el sourcing empieza el dia habil siguiente al intake".
+// Nunca una fecha inventada: sin intake real, no hay fecha.
+function sourcingStartDateStr(p){
+  const intake = parseD(resolveEffectiveIntakeDate(p));
+  return intake ? localDateStr(nextBizDay(intake)) : null;
+}
+// Celda de solo lectura del Timeline (entre Post Intake Meeting Notes Sent y First Submission Date).
+// Cambia de tiempo verbal segun la fecha, mismo criterio que otras fechas proyectadas vs confirmadas del
+// tracker: "Sourcing Starts" mientras la fecha es futura, "Sourcing Started" desde el mismo dia en que
+// llega (ese dia el sourcing ya empezo). Se calcula sola, no hay nada que capturar.
+function sourcingStartCellHtml(p){
+  const d = sourcingStartDateStr(p);
+  const started = !!d && d <= localTodayStr();
+  const label = started ? "Sourcing Started" : "Sourcing Starts";
+  const tip = d
+    ? `Calculated automatically, not typed in: sourcing starts the business day after the Intake Meeting (${p.intake ? escapeHtml(p.intake) : "or the written questionnaire"}). It's day 1 of the ${SUBMISSION_GOAL.withinBizDays} business day window to submit ${SUBMISSION_GOAL.min} to ${SUBMISSION_GOAL.ideal} candidates, and the start of Time To Fill and Time To Hire.`
+    : "Calculated automatically once the Intake Meeting Date is logged: sourcing starts the business day after the Intake Meeting.";
+  return `<div><div class="fact-label" title="${tip}">${label}</div><div class="fact-value" style="padding:6px 0;" title="${tip}">${d ? escapeHtml(d) : "-"}</div></div>`;
+}
 // Una linea autoexplicativa del progreso contra la meta (ver [[feedback_self_contained_text]]).
 function submissionGoalText(p){
   const n = submittedCandidatesCount(p);
@@ -6409,7 +6481,7 @@ function ganttRowHtml(p, cal){
 
   // Nicolas, 2026-10-02: "el card de Filled no muestra las proyecciones" — 2 causas reales
   // encontradas en la data (CE-020/RD-011): (1) el Start Date YA estaba CONFIRMADO (p.hire, una
-  // fecha real que Immy ya dio, no una suposicion) pero el diamante de abajo solo sabia dibujar la
+  // fecha real que el POC de Irth ya dio, no una suposicion) pero el diamante de abajo solo sabia dibujar la
   // version "si el ritmo se mantiene" (targetDateTTH, calculada desde el intake) — y esa cuenta
   // calculada ya habia quedado en el pasado (el ritmo real NO se mantuvo), asi que showProjection
   // la escondia por completo, aunque hubiera una fecha real y futura que SI vale la pena mostrar.
@@ -6449,12 +6521,15 @@ function ganttRowHtml(p, cal){
     const projLeftPct = cal.pctOf(end);
     const projWidthPct = Math.max(0, cal.pctOf(clipEnd) - projLeftPct);
     let innerMilestones = "";
+    // 2026-12-01 (Nicolas): los tooltips de los diamantes proyectados de TTF/TTH decian "Internal
+    // goal"; ahora dicen "Official SLA" (TTF/TTH dependen del hiring manager, no solo del reclutador,
+    // ver slaCards en renderDetailModal()). Se aprovecho para quitar la raya larga del de TTF.
     if(drawTTF){
       const clipTTF = targetDateTTF > cal.rangeEnd ? cal.rangeEnd : targetDateTTF;
       const ttfLeftPct = projWidthPct>0 ? Math.min(100, (cal.pctOf(clipTTF)-projLeftPct)/projWidthPct*100) : 100;
       innerMilestones += `<div class="gantt-milestone target-ttf" style="left:${ttfLeftPct.toFixed(3)}%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2,1.6"/></svg>
-        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Fill target</b><br><span class="muted">Internal goal, ${ttfInfo.target}d from the intake meeting (business-day start) — ${ganttFmtDate(targetDateTTF)} if pace holds${clipTTF<targetDateTTF ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
+        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Fill target</b><br><span class="muted">Official SLA, ${ttfInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTF)} if pace holds${clipTTF<targetDateTTF ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
       </div>`;
     }
     // Caso de borde (2026-11-30): Start Date ya conocido pero el contrato todavia sin loguear (dato
@@ -6466,7 +6541,7 @@ function ganttRowHtml(p, cal){
       const tthLeftPct = projWidthPct>0 ? Math.max(0, Math.min(100, (cal.pctOf(clipTTH)-projLeftPct)/projWidthPct*100)) : 100;
       innerMilestones += `<div class="gantt-milestone target-tth" style="left:${tthLeftPct.toFixed(3)}%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2,1.6"/></svg>
-        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Hire target</b><br><span class="muted">Internal goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTH)} if pace holds${clipTTH<targetDateTTH ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
+        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Hire target</b><br><span class="muted">Official SLA (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTH)} if pace holds${clipTTH<targetDateTTH ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
       </div>`;
     }
     if(tthMarkerDate){
@@ -6475,7 +6550,7 @@ function ganttRowHtml(p, cal){
       // solo de status, asi que la diferencia punteado vs solido se dice aqui, en el propio diamante.
       const tthTooltip = tthIsConfirmed
         ? `<b>Start Date Confirmed</b><br><span class="muted">${ganttFmtDate(tthMarkerDate)}${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. The candidate's real first day, from Irth, not a projection (solid outlined diamond). This requisition moves to Placed when it arrives.</span>`
-        : `<b>Projected Time To Hire target</b><br><span class="muted">Internal goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(tthMarkerDate)} if pace holds${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span>`;
+        : `<b>Projected Time To Hire target</b><br><span class="muted">Official SLA (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(tthMarkerDate)} if pace holds${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span>`;
       innerMilestones += `<div class="gantt-milestone target-tth${tthIsConfirmed ? " confirmed" : ""}" style="left:100%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" ${tthIsConfirmed ? "" : `stroke-dasharray="2.2,1.6"`}/></svg>
         <div class="gantt-tooltip wide" style="bottom:16px;">${tthTooltip}</div>
@@ -7652,7 +7727,7 @@ function renderDonut(elId, rows, colors, totalLabel, size, centerOverride, onCli
 // On Hold/On Hold Internal ya NO aparecen aqui — estan en NOT_ACTIVELY_WORKED, asi que se filtran
 // ANTES de llegar a este mapa (nunca pesan nada, no un peso bajo). Nicolas, 2026-09-23, sobre
 // Offer Request especificamente: "el reclutador ya no tiene que esperar mas... a partir de ahi ya
-// no se deberia tener en cuenta como req activa" — el trabajo real ya se le entrego a Immy/Irth en
+// no se deberia tener en cuenta como req activa" — el trabajo real ya se le entrego al POC de Irth en
 // ese punto.
 // Recalibrado 2026-09-26 (Nicolas, viendo sus propios numeros reales: "tener 7 reales, pero que
 // solo pesen lo de 3... me parece un poco irreal"; pidio explicitamente Intake Held > Requested y
@@ -8138,10 +8213,10 @@ function buildTimeline(p){
   // entre "Accepted the assignment" y el guidance en el mismo dia.
   // 2026-09-18, Nicolas: Kickoff Date (el que se pone al crear el req en SSOT Management) no es
   // solo "la fecha en que se asigno" — es la fecha real de un kickoff meeting que YA paso entre
-  // Cornerstone e Immy Nader (Irth's Talent Acquisition Coordinator), distinto del Kickoff Note
+  // Cornerstone y el POC de Irth (People and Culture Coordinator), distinto del Kickoff Note
   // que el reclutador asignado le manda despues al hiring manager. El milestone ahora lo dice
   // explicito, en vez de sonar como si "kickoff" fuera solo una etiqueta de estado.
-  // Nicolas (2026-09-21), corrigiendo mi primer intento: la mencion de Immy/su rol aqui era
+  // Nicolas (2026-09-21), corrigiendo mi primer intento: la mencion del POC de Irth/su rol aqui era
   // detalle de contexto que sobra (se quita por completo, ni nombre ni rol) — pero el reclutador
   // SI debe aparecer con su nombre real, porque esta frase es literalmente sobre a quien esta
   // asignado el req y quien falta por aceptar; un generico "the recruiter" no dice nada util ahi
@@ -8172,7 +8247,7 @@ function buildTimeline(p){
   // BUG REAL encontrado 2026-09-11 (auditoria pre-deploy): esto comparaba con IGUALDAD EXACTA
   // contra el texto por defecto — varias reqs reales (GA-033, CE-022, SM-111, CE-020, GA-030,
   // CE-016, RD-071) tienen su "Accepted the assignment." real logueado CON detalle adicional
-  // pegado (ej. "Accepted the assignment. Kickoff came via Immy Nader..."), asi que la igualdad
+  // pegado (ej. "Accepted the assignment. Kickoff came via [POC de Irth]..."), asi que la igualdad
   // exacta fallaba, hasAcceptedAction daba false, y el fallback agregaba un SEGUNDO "Accepted
   // the assignment." duplicado en Activity para las 7 reqs. Cambiado a startsWith() para
   // reconocer cualquier variante real del mismo hecho, sin importar el detalle agregado.
@@ -8329,14 +8404,53 @@ async function logFieldEdit(p, text){
 // 2026-12-01: aqui vivia pivotSlaFactHtml(), el campo "Pivot SLA" del Timeline del modal
 // (Request Pivot SLA / Pending approval / Active (+12d)). Eliminado con el Pivot SLA (skill v3.0,
 // "Lo que ya no existe (no reintroducir)").
+// BUG REAL 2026-12-01 (Nicolas, CE-034 Account Manager (EMEA): "no quiero que si ya pusiste una fecha,
+// que entonces no la puedas cambiar... quiero que ellos puedan libremente equivocarse y arreglarlo si es
+// necesario"). Reproducido contra el dato real: CE-034 tenia Intake Meeting Date 2026-11-05 guardada pero
+// Kickoff Note Sent vacio, y el Kickoff Email Received se movio despues a 2026-11-30 (cambio de status
+// On Hold -> Kickoff). El candado de cada fecha dependia SOLO de que la fecha anterior estuviera
+// guardada, sin mirar si esta misma ya tenia valor: Intake Meeting Date quedaba deshabilitada (sin
+// Kickoff Note Sent) pero con su 2026-11-05 adentro, y saveModalDates() la seguia leyendo para validar
+// el orden. Cualquier Kickoff Note Sent valido (>= 2026-11-30) chocaba con esa fecha que nadie podia
+// tocar: "Intake Meeting Date can't be before Kickoff Note Sent", sin salida. Regla nueva: el candado
+// solo aplica a una fecha VACIA. Una fecha que ya tiene valor siempre se puede cambiar o borrar, sin
+// importar las demas (la validacion de orden de saveModalDates() se queda, pero ya nunca puede trabar
+// porque toda fecha que participa en ella es editable). Ademas, el candado de una fecha vacia se
+// levanta en vivo apenas se llena la anterior (ver wireTimelineLiveUnlock()), sin tener que darle Save
+// Dates primero: antes, llenar Kickoff Note Sent no habilitaba Intake Meeting Date hasta guardar.
 function timelineFieldHtml(label, id, value, locked, unlockHint, capToday, extraHtml){
   const max = capToday ? ` max="${localTodayStr()}"` : "";
+  const isLocked = locked && !value;
   return `
     <div>
-      <div class="fact-label">${escapeHtml(label)}${locked ? ` <span class="tl-lock" title="${escapeHtml(unlockHint)}">&#128274;</span>` : ""}</div>
-      <input type="date" class="fact-date-input" id="${id}" value="${escapeHtml(value)}"${max} ${locked ? `disabled title="${escapeHtml(unlockHint)}"` : ""}>
+      <div class="fact-label">${escapeHtml(label)}${isLocked ? ` <span class="tl-lock" title="${escapeHtml(unlockHint)}">&#128274;</span>` : ""}</div>
+      <input type="date" class="fact-date-input" id="${id}" value="${escapeHtml(value)}"${max} ${isLocked ? `disabled title="${escapeHtml(unlockHint)}"` : ""}>
       ${extraHtml || ""}
     </div>`;
+}
+// Ver el BUG REAL de timelineFieldHtml() arriba: cada fecha vacia del Timeline se desbloquea en cuanto
+// la anterior tiene un valor en pantalla (aunque todavia no se haya guardado), y se vuelve a bloquear
+// si la anterior se borra y esta sigue vacia. Una fecha que ya tiene valor nunca se bloquea aqui.
+// Pares [anterior, siguiente], el mismo orden de PIPELINE_ORDER en saveModalDates().
+const TIMELINE_UNLOCK_CHAIN = [["editKickoff","editIntakeRequested"], ["editIntakeRequested","editIntake"], ["editIntake","editSubmit"]];
+function wireTimelineLiveUnlock(){
+  TIMELINE_UNLOCK_CHAIN.forEach(([prevId, nextId])=>{
+    const prev = document.getElementById(prevId);
+    const next = document.getElementById(nextId);
+    if(!prev || !next) return;
+    const sync = ()=>{
+      const shouldLock = !prev.value && !next.value;
+      next.disabled = shouldLock;
+      const lock = next.parentElement.querySelector(".tl-lock");
+      if(lock) lock.style.display = shouldLock ? "" : "none";
+      if(!shouldLock) next.removeAttribute("title");
+      // En cadena: desbloquear esta puede desbloquear la siguiente, si ya tiene valor.
+      next.dispatchEvent(new Event("timeline-lock-sync"));
+    };
+    prev.addEventListener("input", sync);
+    prev.addEventListener("change", sync);
+    prev.addEventListener("timeline-lock-sync", sync);
+  });
 }
 // 2026-11-30: aqui vivia renderTrackingSelectedActivity() (Activity de la req seleccionada en el
 // panel izquierdo de Tracking). Eliminada con Tracking — la Activity de cada req se ve siempre
@@ -9051,6 +9165,14 @@ function renderDetailModal(){
   const intakeNotesSentCellHtml = (()=>{
     const label = "Post Intake Meeting Notes Sent";
     const tip = "The Post Intake Meeting Notes go to the hiring manager the same day as the Intake Meeting or by the end of the next business day. Confirming them moves this requisition to Job Creation.";
+    // 2026-12-01 (BUG REAL de CE-034, ver timelineFieldHtml()): una vez confirmada, esta fecha quedaba
+    // como texto fijo, sin ninguna forma de corregirla desde el tracker. Ahora, en edicion, es un
+    // input de fecha como las demas (se guarda con Save Dates, ver saveModalDates()); el boton
+    // "Confirm Sent Today" de abajo sigue siendo la forma de registrarla la primera vez, porque es el
+    // que mueve el req a Job Creation.
+    if(p.intakeSummarySentDate && !isView){
+      return `<div><div class="fact-label" title="${escapeHtml(tip)}">${label}</div><input type="date" class="fact-date-input" id="editIntakeNotesSent" value="${escapeHtml(p.intakeSummarySentDate)}" max="${localTodayStr()}" title="${escapeHtml(tip)}"><span class="panel-sub" id="intakeNotesSentMsg" style="display:block; font-size:11px;"></span></div>`;
+    }
     if(p.intakeSummarySentDate || isView){
       // El span de mensaje tambien aqui: confirmIntakeSummarySent() re-renderiza ANTES de escribir
       // en Graph, y para entonces la celda ya muestra la fecha; asi "Saving…"/"Saved." sigue visible.
@@ -9073,6 +9195,8 @@ function renderDetailModal(){
         {label:"Kickoff Note Sent", value:(escapeHtml(p.intakeRequestedDate) || "-") + intakeWaivedNote},
         {label:"Intake Meeting Date", value:escapeHtml(p.intake) || "-"},
         {label:"Post Intake Meeting Notes Sent", value:escapeHtml(p.intakeSummarySentDate) || "-"},
+        // 2026-12-01: Sourcing Starts/Started (calculada, ver sourcingStartCellHtml()).
+        {label:(sourcingStartDateStr(p) && sourcingStartDateStr(p) <= localTodayStr()) ? "Sourcing Started" : "Sourcing Starts", value:escapeHtml(sourcingStartDateStr(p)) || "-"},
         {label:"First Submission Date", value:escapeHtml(p.submit) || "-"},
       ])
     : `<div class="modal-section-title">Timeline</div>
@@ -9081,6 +9205,7 @@ function renderDetailModal(){
       ${timelineFieldHtml("Kickoff Note Sent", "editIntakeRequested", p.intakeRequestedDate, !p.kickoff, "Fill in Kickoff Email Received first.", true, intakeWaivedExtraHtml)}
       ${timelineFieldHtml("Intake Meeting Date", "editIntake", p.intake, !p.intakeRequestedDate, "Fill in Kickoff Note Sent first (the Kickoff Note is what requests the Intake Meeting).", true)}
       ${intakeNotesSentCellHtml}
+      ${sourcingStartCellHtml(p)}
       ${hasAnySubmission(p)
         ? timelineFieldHtml("First Submission Date", "editSubmit", p.submit, !p.intake, "Fill in Intake Meeting Date first.", true)
         : `<div>
@@ -9325,6 +9450,8 @@ function renderDetailModal(){
     // confirmIntakeSummarySent() que antes disparaba el boton del Next Step eliminado.
     document.getElementById("intakeNotesSentBtn")?.addEventListener("click", ()=> confirmIntakeSummarySent(p));
     document.getElementById("modalDatesSave").addEventListener("click", saveModalDates);
+    // 2026-12-01 (BUG REAL de CE-034, ver timelineFieldHtml()): desbloqueo en vivo de la fecha siguiente.
+    wireTimelineLiveUnlock();
     document.getElementById("editReqInfoBtn").addEventListener("click", openEditReqInfoModal);
     // "Edit" junto al Hiring Manager en el recuadro People (2026-11-30): mismo modal, solo otro
     // punto de entrada, porque el Hiring Manager ya no vive en la misma caja que "Edit Basic Info".
@@ -9421,7 +9548,9 @@ function renderDetailModal(){
       openEditFieldModal({
         title: "Edit Placed Candidate",
         label: "Placed Candidate",
-        placeholder: "e.g. Mel Ladner",
+        // 2026-12-01 (SKILL.md regla 7, sin nombres de personas reales en texto de guia): el ejemplo
+        // era el nombre de un candidato real; ahora un nombre generico.
+        placeholder: "e.g. Jane Doe",
         value: p.placedCandidate,
         onSave: async (newVal)=>{
           p.placedCandidate = newVal;
@@ -9437,10 +9566,17 @@ function renderDetailModal(){
   const s = computeSla(p);
   // 2026-12-01: aqui se llenaba #pivotSlaBadge ("Pivot SLA active (+12d)"). Eliminado con el
   // Pivot SLA.
+  // 2026-12-01 (Nicolas): TTF y TTH pasan de "Internal Goal" a "Official SLA". Su razon: el TTS es
+  // la unica metrica que depende solo del reclutador; TTF y TTH dependen mucho del hiring manager
+  // (vacaciones, que no este disponible, que se demore en decidir), asi que no son una "meta interna"
+  // del reclutador sino el SLA oficial del rol. BUG REAL (encontrado en la revision de esta misma
+  // tarea): TTS ya decia "Official SLA" desde antes de este cambio, lo que borra justo la
+  // distincion que Nicolas pidio (si los 3 dicen lo mismo, no se ve cual es la diferencia) -- TTS
+  // vuelve a "Internal Goal", el unico que se queda asi.
   const slaCards = [
-    {key:"TTS", label:"Time To Submit (TTS)", tag:"Official SLA"},
-    {key:"TTF", label:"Time To Fill (TTF)", tag:"Internal Goal"},
-    {key:"TTH", label:"Time To Hire (TTH)", tag:"Internal Goal"},
+    {key:"TTS", label:"Time To Submit (TTS)", tag:"Internal Goal"},
+    {key:"TTF", label:"Time To Fill (TTF)", tag:"Official SLA"},
+    {key:"TTH", label:"Time To Hire (TTH)", tag:"Official SLA"},
   ];
   document.getElementById("modalSlaGrid").innerHTML = slaCards.map(c=>`
     <div class="sla-card">
@@ -9716,6 +9852,12 @@ async function saveModalDates(){
     {key:"intakeRequestedDate", inputId:"editIntakeRequested", col:"AN", label:"Kickoff Note Sent", capToday:true},
     {key:"intake", inputId:"editIntake", col:"H", label:"Intake Meeting Date", capToday:true},
     {key:"submit", inputId:"editSubmit", col:"I", label:"First Submission Date", capToday:true},
+    // 2026-12-01 (BUG REAL de CE-034, ver timelineFieldHtml()): Post Intake Meeting Notes Sent ya
+    // confirmada ahora tambien se puede corregir aqui (antes quedaba como texto fijo). Columna por
+    // header (no tiene letra fija conocida, mismo criterio que confirmIntakeSummarySent()). El input
+    // solo existe cuando la fecha ya estaba confirmada, asi que el .filter() de abajo la deja fuera
+    // en cualquier otro caso.
+    {key:"intakeSummarySentDate", inputId:"editIntakeNotesSent", header:"Intake Summary Sent Date", label:"Post Intake Meeting Notes Sent", capToday:true},
     // Fill Date/Start Date YA NO VIVEN AQUI (2026-09-23/24, ver el comentario junto a timelineHtml
     // en renderDetailModal()) — se quitaron de Timeline por completo, ahora se capturan por
     // candidato en Candidates Submitted (saveCandidateFillDate()/saveCandidateHireDate()).
@@ -9756,13 +9898,24 @@ async function saveModalDates(){
     }
     lastSet = {label: of.label, value: val};
   }
+  // 2026-12-01: las notas post intake salen el mismo dia del Intake Meeting o despues (03-intake.md),
+  // nunca antes. Chequeo aparte (no dentro de PIPELINE_ORDER) y solo si ESTA fecha cambio, para no
+  // trabar el guardado de otra fecha por un dato viejo que nadie esta tocando.
+  if(rawByKey.intakeSummarySentDate && rawByKey.intake && rawByKey.intakeSummarySentDate !== (p.intakeSummarySentDate || null) && rawByKey.intakeSummarySentDate < rawByKey.intake){
+    const m = document.getElementById("modalDatesMsg");
+    m.textContent = `Post Intake Meeting Notes Sent (${rawByKey.intakeSummarySentDate}) can't be before Intake Meeting Date (${rawByKey.intake}). Check the order of these dates.`;
+    m.style.color = "var(--critical)";
+    return;
+  }
   const changed = [];
   fields.forEach(f=>{
     const raw = document.getElementById(f.inputId).value;
     const newVal = raw || null;
     if(newVal !== (p[f.key] || null)){
+      // oldValue (2026-12-01): para corregir la MISMA fecha en las hermanas del Headcount Group que
+      // todavia tienen el valor viejo (ver siblingWrites mas abajo).
+      changed.push({...f, value: newVal, oldValue: p[f.key] || null});
       p[f.key] = newVal;
-      changed.push({...f, value: newVal});
     }
   });
   if(!changed.length){
@@ -9838,7 +9991,10 @@ async function saveModalDates(){
     // terminaron con fecha de intake Y razon de waived al mismo tiempo, contradictorio). El campo
     // "intake" especificamente ahora respeta ese waiver; kickoff/intakeRequestedDate siguen
     // sincronizando igual que antes (esos no tienen un concepto de "waived").
-    const fieldWrites = siblingSyncChanges.filter(f => !s[f.key] && !(f.key === "intake" && s.intakeWaivedReason));
+    // 2026-12-01 (fechas siempre editables, ver timelineFieldHtml()): una CORRECCION tambien viaja a
+    // las hermanas que todavia tienen exactamente el valor viejo (lo heredaron de esta misma
+    // conversacion con el hiring manager); una hermana con su propia fecha distinta no se toca.
+    const fieldWrites = siblingSyncChanges.filter(f => (!s[f.key] || (f.oldValue && s[f.key] === f.oldValue)) && !(f.key === "intake" && s.intakeWaivedReason));
     if(!fieldWrites.length) return null;
     fieldWrites.forEach(f => { s[f.key] = f.value; });
     let targetStatus = null;
@@ -9870,7 +10026,9 @@ async function saveModalDates(){
     msg.style.color = "var(--text-muted)";
     try {
       for(const f of changed){
-        await graphUpdatePositionField(p.id, f.col, f.value || "");
+        // f.header (2026-12-01): Post Intake Meeting Notes Sent se escribe por nombre de columna.
+        if(f.header) await graphUpdatePositionFieldByHeader(p.id, f.header, f.value || "");
+        else await graphUpdatePositionField(p.id, f.col, f.value || "");
       }
       if(autoStatusChange){
         await graphUpdatePositionField(p.id, "G", autoStatusChange.to);
@@ -10391,7 +10549,27 @@ wireAddNewSelect("newPosHMSelect", "newPosHMInput", null);
 // un set fijo de checkboxes en vez del patron select/"add new" que usan Hiring Manager y demas
 // campos de texto libre. countryList()/countryToStoredValue() abajo son las unicas dos
 // funciones que conocen el formato de almacenamiento (string separado por comas).
-const COUNTRY_OPTIONS = ["United States","Canada","Australia","New Zealand","India"];
+// LISTA BASE DE MERCADOS, UNA SOLA (2026-12-01, Nicolas: "una lista solida de los mercados de habla
+// inglesa o francesa mas comunes", para no tener que usar "+ Add New" en los obvios). Pais + su moneda
+// real juntos, en un solo lugar: de aqui salen COUNTRY_OPTIONS (la base de los pickers de Country,
+// ver knownCountryNames()) y COUNTRY_CURRENCY (la moneda que se autoselecciona en el modal de
+// compensacion al marcar un solo pais). Antes eran dos listas sueltas que habia que mantener a mano
+// sincronizadas. Nuevos hoy: England, Scotland y Northern Ireland (GBP), Ireland, Spain y Germany (EUR).
+// Revisado: New Zealand (NZD), Australia (AUD) e India (INR) ya estaban.
+const MARKET_BASE_LIST = [
+  {country:"United States", currency:"USD"},
+  {country:"Canada", currency:"CAD"},
+  {country:"Australia", currency:"AUD"},
+  {country:"New Zealand", currency:"NZD"},
+  {country:"India", currency:"INR"},
+  {country:"England", currency:"GBP"},
+  {country:"Scotland", currency:"GBP"},
+  {country:"Northern Ireland", currency:"GBP"},
+  {country:"Ireland", currency:"EUR"},
+  {country:"Spain", currency:"EUR"},
+  {country:"Germany", currency:"EUR"},
+];
+const COUNTRY_OPTIONS = MARKET_BASE_LIST.map(m=>m.country);
 function splitCountries(str){
   // Datos historicos de antes de que Country fuera multi-select real usaban "/" a mano (ej.
   // "Canada / United States", a veces con una anotacion como "(APAC)" pegada al final) — se
@@ -10405,6 +10583,114 @@ function splitCountries(str){
 }
 function countryList(p){
   return splitCountries(p.country);
+}
+// LISTA DE PAISES DINAMICA, COMPARTIDA POR TODO EL TRACKER (2026-12-01, Nicolas: "que esa opcion ya se
+// actualice en todo el tracker para que a David tambien le salga ese mercado despues en la lista").
+// Mismo concepto que knownHiringManagerNames() para Hiring Manager: lo conocido sale de los datos reales,
+// no de una columna/tabla aparte del Excel. Base fija (MARKET_BASE_LIST, en su orden) + cualquier pais
+// distinto que ya exista en cualquier req de POSITIONS (en orden alfabetico), sin repetir mayusculas/
+// minusculas. Asi, un pais que alguien escribe con "+ Add New" y guarda en un req queda en el Excel
+// como parte de ese req, y le aparece a todos en su proxima carga, sin ningun paso extra.
+function knownCountryNames(){
+  const seen = new Set(COUNTRY_OPTIONS.map(c=>c.toLowerCase()));
+  const extra = [];
+  POSITIONS.forEach(x=> splitCountries(x.country).forEach(c=>{
+    const k = c.toLowerCase();
+    if(seen.has(k)) return;
+    seen.add(k);
+    extra.push(c);
+  }));
+  return [...COUNTRY_OPTIONS, ...extra.sort((a,b)=> a.localeCompare(b))];
+}
+// Las casillas de un picker de Country (multiselect) + al final el "+ Add New…" para escribir uno que no
+// este. Los paises ya marcados en este req siempre salen (aunque, por algun dato raro, no esten en la
+// lista), para que guardar nunca borre uno sin querer.
+function countryMenuHtml(checkClass, selected){
+  const names = knownCountryNames();
+  (selected||[]).forEach(s=>{ if(!names.some(n=>n.toLowerCase()===s.toLowerCase())) names.push(s); });
+  return names.map(c=>`
+    <label class="multiselect-item">
+      <input type="checkbox" class="${checkClass}" value="${escapeHtml(c)}" ${(selected||[]).includes(c)?"checked":""}> ${escapeHtml(c)}
+    </label>`).join("") + countryAddNewHtml();
+}
+// "+ Add New…" dentro del menu de paises. Mismo patron de UI que setupAddNewSelect()/wireAddNewSelect()
+// (Hiring Manager): una opcion "+ Add New…" que cambia a un campo de texto, con "← Choose From The List
+// Instead" para volver. Adaptado a que Country es multiselect con casillas (algunas busquedas cubren
+// mas de un pais, ej. "United States, Canada"), no un <select> de un solo valor: lo que se escribe se
+// agrega como una casilla mas, ya marcada, junto a las que ya estuvieran marcadas.
+function countryAddNewHtml(){
+  return `
+    <div class="ms-country-addnew" style="padding:6px 8px 2px; border-top:1px solid var(--border); margin-top:4px;">
+      <button type="button" class="fact-edit-link ms-country-addnew-open">+ Add New&hellip;</button>
+      <div class="ms-country-addnew-form" style="display:none;">
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input type="text" class="ms-country-addnew-input" placeholder="Type a country or market, e.g. France" style="flex:1; min-width:0;">
+          <button type="button" class="btn small ms-country-addnew-add">Add</button>
+        </div>
+        <span class="ms-country-addnew-msg" style="display:block; font-size:11px; color:var(--critical); margin-top:3px;"></span>
+        <button type="button" class="fact-edit-link ms-country-addnew-back" style="margin-top:4px;">&larr; Choose From The List Instead</button>
+      </div>
+    </div>`;
+}
+// Se cablea UNA vez por menu (delegado en el contenedor, que nunca se destruye; el contenido interno si
+// se regenera con innerHTML, mismo criterio que wireMultiselectDropdown()). refreshFn = el
+// refreshTriggerText() de ese dropdown, para que el texto del boton muestre el pais nuevo de una vez.
+function wireCountryAddNew(menuId, checkClass, refreshFn){
+  const menu = document.getElementById(menuId);
+  const showForm = (open)=>{
+    const box = menu.querySelector(".ms-country-addnew");
+    if(!box) return;
+    box.querySelector(".ms-country-addnew-open").style.display = open ? "none" : "";
+    box.querySelector(".ms-country-addnew-form").style.display = open ? "" : "none";
+    box.querySelector(".ms-country-addnew-msg").textContent = "";
+    const input = box.querySelector(".ms-country-addnew-input");
+    input.value = "";
+    if(open) input.focus();
+  };
+  const addTyped = ()=>{
+    const box = menu.querySelector(".ms-country-addnew");
+    const input = box.querySelector(".ms-country-addnew-input");
+    const msg = box.querySelector(".ms-country-addnew-msg");
+    const value = input.value.trim().replace(/\s+/g, " ");
+    if(!value){ msg.textContent = "Type the country or market name first."; return; }
+    // Coma, barra y parentesis son los separadores del formato guardado (ver splitCountries()): un
+    // nombre con alguno de ellos se partiria en dos al leerlo de vuelta.
+    if(/[,/()]/.test(value)){ msg.textContent = "Type one country or market at a time, without commas, slashes or parentheses."; return; }
+    // Si ya existe (sin importar mayusculas), se marca esa misma en vez de crear un duplicado.
+    let box2 = [...menu.querySelectorAll(`.${checkClass}`)].find(el=> el.value.toLowerCase() === value.toLowerCase());
+    if(!box2){
+      const label = document.createElement("label");
+      label.className = "multiselect-item";
+      label.innerHTML = `<input type="checkbox" class="${checkClass}" value="${escapeHtml(value)}"> ${escapeHtml(value)}`;
+      menu.insertBefore(label, box);
+      box2 = label.querySelector("input");
+    }
+    box2.checked = true;
+    // change burbujea al menu: refresca el texto del trigger y corre la autoseleccion de moneda.
+    box2.dispatchEvent(new Event("change", {bubbles:true}));
+    if(refreshFn) refreshFn();
+    showForm(false);
+  };
+  menu.addEventListener("click", (e)=>{
+    if(e.target.closest(".ms-country-addnew-open")){ e.preventDefault(); showForm(true); }
+    else if(e.target.closest(".ms-country-addnew-back")){ e.preventDefault(); showForm(false); }
+    else if(e.target.closest(".ms-country-addnew-add")){ e.preventDefault(); addTyped(); }
+  });
+  menu.addEventListener("keydown", (e)=>{
+    if(e.key === "Enter" && e.target.classList.contains("ms-country-addnew-input")){ e.preventDefault(); addTyped(); }
+  });
+}
+// Add Position: el menu de paises ya no es una lista fija en el HTML, se arma con knownCountryNames()
+// (ver arriba), igual que renderNewPosHmSelect() hace con los hiring managers. Preserva lo marcado, y no
+// se regenera mientras alguien esta escribiendo un pais nuevo (renderAll() puede correr a mitad).
+function renderNewPosCountryMenu(){
+  const menu = document.getElementById("newPosCountryMenu");
+  if(!menu) return;
+  const form = menu.querySelector(".ms-country-addnew-form");
+  if(form && form.style.display !== "none") return;
+  const checked = [...menu.querySelectorAll(".newPosCountryCheck:checked")].map(el=>el.value);
+  menu.innerHTML = countryMenuHtml("newPosCountryCheck", checked);
+  refreshNewPosCountryTrigger();
 }
 
 // Dropdown desplegable con checkboxes adentro (ver .multiselect-dropdown en el CSS) — se abre
@@ -10439,6 +10725,11 @@ function wireMultiselectDropdown(dropdownId, triggerId, menuId, checkboxClass, p
 }
 const refreshNewPosCountryTrigger = wireMultiselectDropdown("newPosCountryDropdown", "newPosCountryTrigger", "newPosCountryMenu", "newPosCountryCheck", "Select countries…");
 const refreshReqInfoCountryTrigger = wireMultiselectDropdown("reqInfoCountryDropdown", "reqInfoCountryTrigger", "reqInfoCountryChecks", "reqInfoCountryCheck", "Select countries…");
+// 2026-12-01: "+ Add New…" de Country en los dos pickers (Add Position y Edit Basic Info), ver
+// wireCountryAddNew()/knownCountryNames().
+wireCountryAddNew("newPosCountryMenu", "newPosCountryCheck", refreshNewPosCountryTrigger);
+wireCountryAddNew("reqInfoCountryChecks", "reqInfoCountryCheck", refreshReqInfoCountryTrigger);
+renderNewPosCountryMenu();
 // Nicolas: "dependiendo del market... se debe automaticamente elegir el currency" — marcar un
 // pais en Country deberia autoseleccionar su moneda, para no depender de que alguien lo recuerde
 // a mano. Solo dispara con EXACTAMENTE 1 pais marcado (con 2+ la moneda real es ambigua — un rol
@@ -10447,7 +10738,9 @@ const refreshReqInfoCountryTrigger = wireMultiselectDropdown("reqInfoCountryDrop
 // nunca en las casillas — openEditReqInfoModal() reemplaza su innerHTML cada vez que abre, asi
 // que atado al hijo se perderia; el evento change de una casilla igual burbujea hasta aqui).
 // Nunca corre solo por abrir el modal, para no pisar una moneda ya guardada a proposito.
-const COUNTRY_CURRENCY = { "United States":"USD", "Canada":"CAD", "Australia":"AUD", "New Zealand":"NZD", "India":"INR" };
+// 2026-12-01: sale de MARKET_BASE_LIST (ver arriba), ya no es una lista aparte. Un pais nuevo que alguien
+// escriba con "+ Add New" no tiene moneda conocida aqui, asi que no autoselecciona nada (se elige a mano).
+const COUNTRY_CURRENCY = Object.fromEntries(MARKET_BASE_LIST.map(m=>[m.country, m.currency]));
 document.getElementById("reqInfoCountryChecks").addEventListener("change", ()=>{
   const checked = [...document.querySelectorAll(".reqInfoCountryCheck:checked")].map(el=>el.value);
   if(checked.length !== 1) return;
@@ -10465,10 +10758,9 @@ function openEditReqInfoModal(){
   const hmOptions = [...new Set(POSITIONS.map(x=>x.hiringManager).filter(Boolean))].sort();
   setupAddNewSelect("reqInfoHmSelect", "reqInfoHmInput", "reqInfoHmBackToList", hmOptions, p.hiringManager);
   const selectedCountries = countryList(p);
-  document.getElementById("reqInfoCountryChecks").innerHTML = COUNTRY_OPTIONS.map(c=>`
-    <label class="multiselect-item">
-      <input type="checkbox" class="reqInfoCountryCheck" value="${escapeHtml(c)}" ${selectedCountries.includes(c)?"checked":""}> ${escapeHtml(c)}
-    </label>`).join("");
+  // 2026-12-01: lista dinamica (base + todo pais ya usado en cualquier req) + "+ Add New…", ver
+  // knownCountryNames()/countryMenuHtml(). Antes: solo COUNTRY_OPTIONS fijo.
+  document.getElementById("reqInfoCountryChecks").innerHTML = countryMenuHtml("reqInfoCountryCheck", selectedCountries);
   refreshReqInfoCountryTrigger();
   document.getElementById("reqInfoCity").value = p.city || "";
   document.getElementById("reqInfoWorkArrangement").innerHTML = ["Remote","Hybrid","On-site"]
@@ -10585,7 +10877,7 @@ document.getElementById("reqInfoSave").addEventListener("click", async ()=>{
 });
 
 // 2026-12-01: aqui vivian renderPivotPendingState() y markPivotApproval() (la pantalla "Pivot SLA
-// Pending Approval" de Log Batch, con "Mark Approved" del Lead y "Mark Confirmed" de Immy, y el
+// Pending Approval" de Log Batch, con "Mark Approved" del Lead y "Mark Confirmed" del POC de Irth, y el
 // campo de Calibration Call Date que desbloqueaba el batch #3+). Eliminadas con el Pivot SLA (skill
 // irth-solutions-recruiting-workflows v3.0, "Lo que ya no existe (no reintroducir)").
 // Vuelve a enganchar los listeners de la lista de candidatos cada vez que se re-renderiza el
@@ -10633,6 +10925,16 @@ function wireCandidateEvents(p){
   // listeners blur+click y el mismo fix de foco de abajo, por las mismas razones.
   document.querySelectorAll(".candidateSaveStartDateBtn").forEach(btn=>{
     btn.addEventListener("click", ()=> saveCandidateStartDate(p, btn.dataset.candidateId));
+  });
+  // 2026-12-01 (fechas siempre editables, ver editableOfferDateHtml()): "Edit" abre el input de esa
+  // fecha ya guardada; "Cancel" lo cierra sin guardar nada.
+  document.querySelectorAll(".candidateEditOfferDateBtn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{ editingOfferDateKeys.add(`${btn.dataset.candidateId}|${btn.dataset.field}`); renderDetailModal(); });
+  });
+  document.querySelectorAll(".candidateCancelOfferDateBtn").forEach(btn=>{
+    // mousedown + preventDefault: que el blur del input (que guarda solo) no se dispare antes del Cancel.
+    btn.addEventListener("mousedown", (e)=> e.preventDefault());
+    btn.addEventListener("click", ()=>{ editingOfferDateKeys.delete(`${btn.dataset.candidateId}|${btn.dataset.field}`); renderDetailModal(); });
   });
   // Nicolas, 2026-10-09: "hay que darle dos veces a save en los fill y start date" — el picker
   // nativo de <input type="date"> se come el primer click en el boton de al lado (solo cierra el
@@ -11085,7 +11387,7 @@ async function closeFilledCandidateInHeadcountSiblings(p, c){
     }
   }
 }
-// Fill Date: "Immy nos confirma que ya le envio el offer letter al candidato y que el candidato
+// Fill Date: "[El POC de Irth] nos confirma que ya le envio el offer letter al candidato y que el candidato
 // acepto" (Nicolas, 2026-09-23/24) — se captura por candidato (ver candidateOfferDatesHtml()), no
 // en Timeline (ese campo se quito de ahi). Avanza el req a "Filled" — Filled/Hired ya no estan en
 // CANDIDATE_STATUS_TO_POSITION_STATUS (no son un status de candidato), asi que este avance vive
@@ -11137,10 +11439,17 @@ async function saveCandidateFillDate(p, candidateId, dateOverride){
   if(dateStr > today){ alert("Fill Date can't be in the future. It logs something that already happened: the hiring manager requesting the offer."); return; }
   const submittedOn = candidateSubmittedDate(c);
   if(submittedOn && dateStr < submittedOn){ alert(`Fill Date can't be before ${c.name} was submitted (${submittedOn}). Check the dates.`); return; }
+  // 2026-12-01 (Fill Date editable despues de guardada, ver editableOfferDateHtml()): una correccion no
+  // puede quedar despues del contrato firmado ya logueado.
+  if(c.hireDate && dateStr > c.hireDate){ alert(`Fill Date can't be after the Hire Date (contract signed, ${c.hireDate}). Check the dates.`); return; }
+  const prevFill = c.fillDate || null;
   const tp = offerTargetPosition(p, c);
   c.fillDate = dateStr;
-  if(!tp.fill) tp.fill = dateStr;
+  // Antes: if(!tp.fill). Una correccion tambien mueve la fecha del req si venia de este mismo candidato
+  // (mismo valor viejo); si el req tiene la de otro candidato, no se toca.
+  if(!tp.fill || tp.fill === prevFill) tp.fill = dateStr;
   tp.offerRequestDate = tp.fill;
+  editingOfferDateKeys.delete(`${c.id}|fill`);
   // Nunca DEGRADA un candidato que ya llego a Hired/Placed (datos migrados o un Fill Date corregido
   // despues), mismo criterio de siempre.
   const prevCandidateStatus = c.status;
@@ -11157,7 +11466,9 @@ async function saveCandidateFillDate(p, candidateId, dateOverride){
   p.extra = p.extra || [];
   const candStatusRemark = enteredOffer ? `${c.name}'s status changed from ${prevCandidateStatus} to Filled.` : null;
   if(candStatusRemark) p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: candStatusRemark});
-  const fillRemarkText = `Fill Date logged for ${c.name} (${dateStr}): the hiring manager requested the offer${tp.id !== p.id ? ` for ${tp.id}` : ""}.`;
+  const fillRemarkText = prevFill
+    ? `Fill Date for ${c.name} corrected from ${prevFill} to ${dateStr}${tp.id !== p.id ? ` (offer for ${tp.id})` : ""}.`
+    : `Fill Date logged for ${c.name} (${dateStr}): the hiring manager requested the offer${tp.id !== p.id ? ` for ${tp.id}` : ""}.`;
   tp.extra = tp.extra || [];
   tp.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: fillRemarkText});
   let statusChanged = false;
@@ -11274,14 +11585,21 @@ async function saveCandidateHireDate(p, candidateId, dateOverride){
   // 2026-12-01: desde aqui, "p" es el req que recibio la oferta (offerTargetPosition(), el mismo que
   // paso a Filled con la Fill Date), no necesariamente el req donde vive la tarjeta del candidato. Sin
   // esto, en un Headcount Group la Fill Date caia en un headcount y el contrato en otro.
+  // 2026-12-01 (Hire Date editable despues de guardada, ver editableOfferDateHtml()): mismo criterio que
+  // la Fill Date, una correccion no puede quedar despues del Start Date ya logueado.
+  if(c.startDate && dateStr > c.startDate){ alert(`Hire Date (contract signed) can't be after the Start Date (${c.startDate}). Check the dates.`); return; }
+  const prevHire = c.hireDate || null;
   p = offerTargetPosition(p, c);
   c.hireDate = dateStr;
-  if(!p.hire) p.hire = dateStr;
+  if(!p.hire || p.hire === prevHire) p.hire = dateStr;
+  editingOfferDateKeys.delete(`${c.id}|hire`);
   // Mismo patron que "Filled" en saveCandidateFillDate(): el status del CANDIDATO tambien avanza
   // solo, nunca degradando a uno que ya llego a Placed.
   const alreadyPlaced = c.status === "Placed";
   if(!alreadyPlaced) c.status = "Hired";
-  const hireRemarkText = `Hire Date (contract signed) logged for ${c.name} (${dateStr}).`;
+  const hireRemarkText = prevHire
+    ? `Hire Date (contract signed) for ${c.name} corrected from ${prevHire} to ${dateStr}.`
+    : `Hire Date (contract signed) logged for ${c.name} (${dateStr}).`;
   p.extra = p.extra || [];
   p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: hireRemarkText});
   // Mismo formato canonico de cambio automatico que saveCandidateFillDate() (type "status"),
@@ -11336,7 +11654,7 @@ async function saveCandidateHireDate(p, candidateId, dateOverride){
   renderPositions();
   renderKpis();
 }
-// Start Date: la fecha real de inicio confirmada por Irth (Immy), guardarla NO mueve el status
+// Start Date: la fecha real de inicio confirmada por Irth (su POC), guardarla NO mueve el status
 // todavia. El req se queda en "Hired" hasta que esa fecha efectivamente llegue (ver
 // checkArrivedStartDates()), "una vez que llega esa fecha... es cuando se pone como placed, y eso
 // deberia ser automatico" (Nicolas). Por eso puede ser una fecha futura (a diferencia de Fill Date
@@ -11365,12 +11683,18 @@ async function saveCandidateStartDate(p, candidateId){
   if(c.fillDate && dateStr < c.fillDate){ alert("Start Date can't be before the Fill Date (the hiring manager's Offer Request). Check the dates."); return; }
   // 2026-12-01: mismo criterio que saveCandidateHireDate(), el req que recibio la oferta.
   p = offerTargetPosition(p, c);
+  // 2026-12-01 (Start Date editable despues de guardada, ver editableOfferDateHtml()): misma regla que
+  // Fill/Hire, una correccion mueve tambien la del req si venia de este mismo candidato.
+  const prevStart = c.startDate || null;
   c.startDate = dateStr;
-  if(!p.startDate) p.startDate = dateStr;
+  if(!p.startDate || p.startDate === prevStart) p.startDate = dateStr;
+  editingOfferDateKeys.delete(`${c.id}|start`);
   // Nicolas, 2026-09-30 audit: el Start Date nunca habia logueado nada en Activity, podia quedar
   // guardado sin dejar ningun rastro hasta que, en el mejor de los casos, llegara la fecha y
   // checkArrivedStartDates() logueara el avance por separado.
-  const startRemarkText = `Start Date logged for ${c.name} (${dateStr}).`;
+  const startRemarkText = prevStart
+    ? `Start Date for ${c.name} corrected from ${prevStart} to ${dateStr}.`
+    : `Start Date logged for ${c.name} (${dateStr}).`;
   p.extra = p.extra || [];
   p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: startRemarkText});
   renderDetailModal();
@@ -11461,6 +11785,49 @@ async function checkArrivedStartDates(){
       } catch(err){ console.error("Could not save the automatic Placed transition (non-fatal, will retry next refresh):", err); }
     }
     if(c) await applyPlacedCandidate(p, c, p);
+  }
+}
+// ON HOLD AUTOMATICO POR COMPENSACION FALTANTE (2026-12-01, pedido explicito de Nicolas para el
+// TRACKER). SKILL.md regla 5: si falta la compensacion, el sourcing no puede empezar y el rol va On
+// Hold. 18-slas.md ("El hold: siempre manual, y se puede levantar") dice que en el chat del skill el
+// hold se PROPONE y se espera confirmacion; Nicolas pidio que en el tracker este caso especifico pase
+// solo: cuando llega el dia en que empieza el sourcing (sourcingStartDateStr(), el dia habil siguiente
+// al intake) y todavia no hay compensacion (hasSalaryConfirmed(): moneda + minimo), el req pasa a On
+// Hold automaticamente. Cuando dispara:
+//  - Solo en los estados en que el sourcing esta por empezar o ya deberia haber empezado sin envios
+//    (Intake Held, cuestionario escrito, Job Creation, Sourcing) y sin ningun candidato enviado: un req
+//    en Kickoff con un intake viejo raro (caso real CE-034) o uno que ya tiene envios no se toca.
+//  - UNA sola vez por req: si el Activity ya tiene este mismo hold automatico, no vuelve a disparar.
+//    Asi, levantar el hold (cambiar el status a mano, como cualquier On Hold) funciona sin friccion
+//    extra, se haya confirmado la compensacion o haya sido un disparo por error: el tracker no lo
+//    vuelve a poner en la siguiente recarga.
+//  - Mismo resultado que un On Hold manual: p.status = "On Hold" y una entrada "Status changed from X
+//    to On Hold (...)" en Activity (formato canonico que computeSlaPauseInfo() ya lee para congelar
+//    los SLA, igual que el chip/la tarjeta de On Hold, el orden y los filtros, que solo miran p.status).
+//    El texto lleva "(automatic", asi que lastRealActivityDate() no lo cuenta como actividad humana.
+//  - Sin nombres de personas (SKILL.md regla 7): "Irth's POC", el rol.
+// Corre en cada carga real de datos (login y auto-refresh), igual que checkArrivedStartDates().
+const AUTO_HOLD_NO_COMP_MARKER = "automatic, compensation still missing";
+const AUTO_HOLD_NO_COMP_STATUSES = ["Intake Pending", "Intake Meeting Waived", "Job Creation", "Sourcing"];
+async function checkMissingCompensationAutoHold(){
+  const today = localTodayStr();
+  for(const p of POSITIONS){
+    if(!AUTO_HOLD_NO_COMP_STATUSES.includes(p.status)) continue;
+    if(hasSalaryConfirmed(p) || hasAnySubmission(p)) continue;
+    const startStr = sourcingStartDateStr(p);
+    if(!startStr || startStr > today) continue;
+    if(positionActivityEntries(p).some(e=> typeof e.text === "string" && e.text.includes(AUTO_HOLD_NO_COMP_MARKER))) continue;
+    const fromStatus = p.status;
+    const remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("On Hold")} (${AUTO_HOLD_NO_COMP_MARKER} on ${startStr}, the day sourcing was due to start). This role was automatically placed On Hold because compensation is still missing. This protects your SLAs. Please contact ${ESCALATION_CONTACT_SHORT} to confirm the compensation, then lift the hold by changing the status back.`;
+    p.status = "On Hold";
+    p.extra = p.extra || [];
+    p.extra.push({date: today, time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remarkText});
+    if(isConnected()){
+      try {
+        await graphUpdatePositionField(p.id, "G", "On Hold");
+        await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "status");
+      } catch(err){ console.error("Could not save the automatic On Hold for missing compensation (non-fatal, will retry next refresh):", err); }
+    }
   }
 }
 // ============================================================
@@ -12962,6 +13329,9 @@ function renderNewPosHmSelect(){
 function renderAll(){
   renderNewPosRecruiterSelect();
   renderNewPosHmSelect();
+  // 2026-12-01: la lista de paises de Add Position se rearma con cada carga, igual que la de hiring
+  // managers, para que un pais que otro reclutador agrego aparezca aqui tambien.
+  renderNewPosCountryMenu();
   renderEditRecruiterSelect();
   updateDangerZoneVisibility();
   updateManageNavVisibility();
@@ -13579,6 +13949,7 @@ async function loadDemoModeAndRender(){
   LOCATIONS = [...new Set(POSITIONS.flatMap(p => splitCountries(p.country)))];
   MY_RECRUITER_NAME = DEMO_RECRUITER_NAME;
   await checkArrivedStartDates();
+  await checkMissingCompensationAutoHold();
   renderAll();
   setConnectionUi(false);
   document.getElementById("demoBanner").innerHTML =
@@ -13779,7 +14150,7 @@ function parsePositionsTable(posHeaders, posRows){
       startDate: excelValToDateStr(r[idx("Start Date")]),
       lastRemark: r[idx("Last Remark")],
       // 2026-12-01: aqui se leian slaException ("Pivot SLA Approved?") y pivotJustification/
-      // pivotRequestedDate/pivotApprovedByLeadDate/pivotConfirmedByImmyDate. Ya no se leen: el
+      // pivotRequestedDate/pivotApprovedByLeadDate/pivotConfirmedBy[POC]Date. Ya no se leen: el
       // Pivot SLA no existe (skill v3.0, "Lo que ya no existe"). Las columnas del Excel se quedan
       // tal cual (no se borran), simplemente el tracker las ignora.
       calibrationCallDate: excelValToDateStr(r[idx("Calibration Call Date")]),
@@ -13982,8 +14353,8 @@ function mergeBatchCandidates(positions, bcHeaders, bcRows){
       // -1 si el Excel real todavia no tiene la columna, degrada a null.
       closedForPositionId: row[bIdx("Filled Position ID")] || null,
       // Columnas nuevas/opcionales 2026-09-24 (ver candidateOfferDatesHtml()): Fill Date = cuando
-      // Immy confirma que el candidato acepto la oferta; Start Date = fecha real de inicio
-      // confirmada por Immy. Placed ahora se dispara SOLO cuando Start Date ya llego (ver
+      // el POC de Irth confirma que el candidato acepto la oferta; Start Date = fecha real de inicio
+      // confirmada por el POC de Irth. Placed ahora se dispara SOLO cuando Start Date ya llego (ver
       // checkArrivedStartDates()), nunca eligiendolo a mano.
       fillDate: excelValToDateStr(row[bIdx("Fill Date")]),
       // SPLIT 2026-11-30 (Filled -> Hired -> Placed, ver STATUS_ORDER): hasta hoy c.hireDate se leia
@@ -14096,6 +14467,8 @@ async function loadFromGraph(){
   // Y el auto-refresh de 2 min, ver ese setInterval mas abajo), asi que nunca pasan mas de 2
   // minutos entre que la fecha real llega y el tracker lo refleja.
   await checkArrivedStartDates();
+  // 2026-12-01: On Hold automatico si llega el dia de sourcing sin compensacion (ver la funcion).
+  await checkMissingCompensationAutoHold();
   await reconcileHeadcountGroups();
   renderAll();
   // 2026-11-30 (Workspace switcher y Tracking eliminados): antes aqui aterrizabas directo en TU
@@ -14106,7 +14479,7 @@ async function loadFromGraph(){
   applyViewerGanttDefault();
 }
 // Proxy publico de solo lectura (Cloudflare Worker), para gente que solo necesita VER el
-// tracker sin loguearse (Nicole, Immy, Sara, Chris Watkins...): el Worker guarda su propia
+// tracker sin loguearse (gente de Irth y de Cornerstone que solo consulta): el Worker guarda su propia
 // credencial de Graph de forma segura y solo expone los datos ya armados, nunca el archivo
 // completo ni ninguna credencial. Vacio hasta que Nicolas lo despliegue y me pase la URL.
 const PUBLIC_READ_URL = "https://ta-tracker-public-read.nicolaspatarroyoramirez.workers.dev";
