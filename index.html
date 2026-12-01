@@ -2179,7 +2179,12 @@
               <thead><tr>
                 <th id="positionsSelectAllHeader" style="display:none;"><input type="checkbox" id="positionsSelectAllCheckbox"></th>
                 <th>Position</th><th>Code</th><th>Client</th><th>Hiring Manager</th><th>Recruiter</th><th>Market Location</th><th>Arrangement</th><th>Compensation</th><th>Status</th><th title="The day the Kickoff Email from Irth's coordinator arrived. It starts the SLA clocks.">Kickoff Email Received</th>
-                <th title="Time To Submit">TTS</th><th title="Time To Fill">TTF</th><th title="Time To Hire">TTH</th><th title="When the hiring manager asked to move forward with an offer">Offer Request Date</th><th>Fill Date</th><th title="The date the candidate signed the contract. Logging it moves this requisition to Hired.">Hire Date</th><th title="The candidate's actual first day. This requisition moves to Placed automatically once it arrives.">Start Date</th><th>Placement</th>
+                <!-- 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0, 18-slas.md: "fillDate (Offer
+                     Request)... el TTF termina en el Offer Request (Filled)"): la columna aparte "Offer
+                     Request Date" se quita, porque desde hoy ES la Fill Date (mismo dato, el skill no tiene
+                     dos fechas para esto). TTS ahora es un conteo: enviados vs la meta de 3 a 5 en 8 dias
+                     habiles de sourcing (18-slas.md fila 6). -->
+                <th title="Time To Submit: candidates submitted within the first 8 business days of sourcing (which starts the business day after the Intake Meeting), against the goal of at least 3 to 5.">TTS</th><th title="Time To Fill: calendar days from the business day after the Intake Meeting until the hiring manager's Offer Request (Fill Date).">TTF</th><th title="Time To Hire: calendar days from the business day after the Intake Meeting until the contract is signed (Hire Date).">TTH</th><th title="The day the hiring manager requested the offer (Offer Request). It ends Time To Fill and moves this requisition to Filled.">Fill Date</th><th title="The date the candidate signed the contract. Logging it moves this requisition to Hired.">Hire Date</th><th title="The candidate's actual first day. This requisition moves to Placed automatically once it arrives.">Start Date</th><th>Placement</th>
               </tr></thead>
               <tbody></tbody>
             </table>
@@ -2949,13 +2954,59 @@
 // los dos sean valores distintos. Ver STATUS_DISPLAY (historia completa) y la migracion de una
 // sola vez migrateLegacyHiredToPlaced_20261130() (las filas viejas guardadas como "Hired" en
 // realidad significan Placed).
-// "Offer Request" se QUEDA aqui a proposito, aunque en v3.0 se funde dentro de Filled (pasa a ser
-// el primer sub-estado de la oferta, offerSubStatus): quitarlo exige tocar el arbol de estados del
-// CANDIDATO (BATCH_CANDIDATE_STATUSES/CANDIDATE_STATUS_TO_POSITION_STATUS, donde "Offer Request"
-// tambien es un estado de candidato), el fallback de oferta declinada (fallbackStatusFromOwnCandidates)
-// y la columna Offer Request Date, todo eso es una tarea aparte, fuera del alcance de este split.
-// Hasta entonces, el significado de Filled en este archivo sigue siendo el viejo (Fill Date logueado).
-const STATUS_ORDER = ["Kickoff","Intake Meeting Requested","Intake Meeting Waived","Intake Pending","Job Creation","Sourcing","Submitted","Client Interview","Offer Request","Filled","Hired","Placed","Filled (Internal Hire)","On Hold","On Hold — Internal Candidates","Cancelled"];
+// MODELO DE ESTADOS RECONSTRUIDO DESDE EL SKILL, 2026-12-01 (Nicolas: "remueve toda la logica de
+// negocio del codigo que estaba antes y trabaja unicamente con la nueva, que es la que esta en el
+// skill... actualiza los modales, las recs, todo"). Fuente unica: irth-solutions-recruiting-workflows
+// v3.0. Cada estado, en este orden, con su linea del skill:
+//   1. Assigned (NUEVO): 02-kickoff-plazos.md, "La asignacion tiene dos momentos" (preliminar: grupo
+//      de Teams y reclutador asignado en el tracker; oficial: el kickoff email). 18-slas.md fila 1: "Se
+//      asigna un req en el tracker | El Talent Partner lo acepta en maximo 1 dia habil, contado desde el
+//      momento de la asignacion (no desde que abre el tracker)". 06-tracker.md: "Estado inicial:
+//      Assigned (Pending Kickoff)" y "Accept escribe la fecha de aceptacion (recruiterAcceptedDate) y
+//      pasa el rol a Kickoff". El reloj sale de la columna "Assigned At" (p.assignedAt, ver
+//      assignedDateStr()), creada el 2026-11-30 pero que nada leia ni escribia hasta hoy.
+//   2. Kickoff: llego el kickoff EMAIL (02-kickoff-plazos.md: "su fecha es la que arranca los SLA").
+//   3. Intake Meeting Requested: kickoff note enviado (el kickoff note pide el intake meeting).
+//   4. Intake Pending (se muestra "Intake Held"): el intake meeting en vivo ya paso.
+//   5. Intake Meeting Waived (se muestra "Intake Via Written Questionnaire"): 03-intake.md,
+//      "Cuestionario escrito (ultimo recurso): Solo para un caso urgente o especial en que no haya
+//      intake meeting en vivo... Siempre se asume que habra intake meeting". Antes iba ANTES de Intake
+//      Pending en esta lista; ahora va despues, porque es la excepcion al camino normal, no un paso
+//      previo a el (ver STATUS_DISPLAY y openWaiveIntakeModal()). Valor guardado sin cambios.
+//   6. Job Creation: 05-keystone-sourcing-y-lanzamiento.md (el wizard de KeyStone hasta "Add to ATS").
+//      Es real, se queda.
+//   7. Sourcing. 8. Submitted (lo pone el primer candidato enviado).
+//   9. Client Interview (se muestra "Client Review", 06-tracker.md).
+//  10. Filled: 18-slas.md, "Seguimiento de la oferta": "Filled | El hiring manager pide la oferta
+//      (Offer Request) | El candidato firma el contrato". "Offer Request" YA NO es un estado del rol:
+//      se fundio aqui (registro de cambios 3.7: "Se reemplaza Offer Request, Offer Accepted y
+//      Pre-employment Screening como etapas del tracker"), y vive solo como el primer sub-estado de la
+//      oferta (CANDIDATE_OFFER_STEPS, offerSubStatus). Las filas viejas guardadas como "Offer Request"
+//      se leen como "Filled" (ver normalizeLegacyOfferStage()) y se pueden persistir con
+//      migrateOfferRequestIntoFilled_20261201(). CAMBIA TAMBIEN EL SIGNIFICADO DE FILL DATE: 18-slas.md,
+//      "Fechas que guarda el tracker: fillDate (Offer Request), hireDate (contrato firmado)... el TTF
+//      termina en el Offer Request (Filled)". Antes de hoy Fill Date era "Irth confirmo que el candidato
+//      acepto la oferta"; ahora es el dia en que el hiring manager pidio la oferta (ver
+//      saveCandidateFillDate()).
+//  11. Hired (contrato firmado). 12. Placed (llego la fecha de inicio, terminal).
+//  13. Filled (Internal Hire). 14. On Hold. 15. On Hold — Internal Candidates (se muestra sin raya).
+//  16. Cancelled.
+const STATUS_ORDER = ["Assigned","Kickoff","Intake Meeting Requested","Intake Pending","Intake Meeting Waived","Job Creation","Sourcing","Submitted","Client Interview","Filled","Hired","Placed","Filled (Internal Hire)","On Hold","On Hold — Internal Candidates","Cancelled"];
+// Fecha (YYYY-MM-DD) del momento de la asignacion (p.assignedAt, fecha+hora real guardada en "Assigned
+// At"). Excel a veces devuelve la fecha+hora como serial numerico (mismo caso que excelValToDateStr()),
+// por eso se normaliza aqui y no en cada lugar que la usa.
+function assignedDateStr(p){
+  const v = p && p.assignedAt;
+  if(v === null || v === undefined || v === "") return null;
+  if(typeof v === "number") return excelValToDateStr(v);
+  return String(v).slice(0,10);
+}
+// La fecha mas temprana real de la vida de un req, para ordenar "mas nueva arriba" y para anclar el
+// Progress Chart: el kickoff email si ya llego, si no el momento de la asignacion (un req en Assigned
+// todavia no tiene kickoff email, y sin esto se iba al fondo de cada lista o desaparecia del Gantt).
+function positionStartDateStr(p){
+  return p.kickoff || assignedDateStr(p) || null;
+}
 // Nicolas: "por que este req sigue en kickoff por tanto tiempo si ya pediste el intake meeting,
 // o por que sigue en intake meeting held si ya pusiste la fecha en la que se tuvo el intake
 // meeting... basado en la logica de negocio" — un chequeo de "los datos ya implican mas progreso
@@ -2968,6 +3019,11 @@ const STATUS_ORDER = ["Kickoff","Intake Meeting Requested","Intake Meeting Waive
 // Devuelve null si el status actual ya va acorde a los datos, o {nextStatus, reason} si no.
 function staleStatusHint(p){
   if(p.handoffFrom) return null;
+  // 2026-12-01 (Assigned, ver STATUS_ORDER): un req ya aceptado no puede seguir en Assigned
+  // (06-tracker.md: "Accept... pasa el rol a Kickoff"). Solo pasa si la escritura del status se perdio.
+  if(p.status==="Assigned" && p.recruiterAcceptedDate){
+    return {nextStatus:"Kickoff", reason:"the assignment was already accepted"};
+  }
   if(p.status==="Kickoff" && p.intakeRequestedDate){
     return {nextStatus:"Intake Meeting Requested", reason:"the Kickoff Note Sent date (the Kickoff Note is what requests the Intake Meeting) is already logged in Timeline"};
   }
@@ -2975,7 +3031,8 @@ function staleStatusHint(p){
     return {nextStatus:"Intake Pending", reason:"the Intake Meeting Date is already logged in Timeline"};
   }
   if(p.status==="Intake Meeting Requested" && p.intakeWaivedReason){
-    return {nextStatus:"Intake Meeting Waived", reason:"an Intake Waived reason is already on file"};
+    // 2026-12-01: texto con el nombre del skill (Intake Via Written Questionnaire, ver STATUS_DISPLAY).
+    return {nextStatus:"Intake Meeting Waived", reason:"a written questionnaire (no live Intake Meeting) is already on file"};
   }
   // Nuevo (2026-10-01): reqs reales que ya tenian intakeSummarySentDate confirmado ANTES de que
   // "Job Creation" existiera como status (ej. SE-014/017/018/019) se quedaban atascados en Intake
@@ -3000,10 +3057,21 @@ function staleStatusHint(p){
 // 02-kickoff-plazos.md: el kickoff email "es la documentacion formal de que el rol entro al RPO...
 // y su fecha es la que arranca los SLA"). "Intake Meeting Requested" = "Kickoff Note Sent" ya
 // coincidia con el skill (el kickoff note es el correo que pide el intake meeting).
+// 2026-12-01 (modelo de estados del skill, ver STATUS_ORDER): 3 aclaraciones nuevas, cada una con su
+// linea del skill. Assigned: 18-slas.md fila 1 (aceptar en 1 dia habil desde la asignacion). Intake
+// Meeting Waived: 03-intake.md, "Cuestionario escrito (ultimo recurso)... Solo para un caso urgente o
+// especial". Filled: 18-slas.md, "Filled | El hiring manager pide la oferta (Offer Request) | El
+// candidato firma el contrato".
 const STATUS_SUBTITLE = {
+  "Assigned": "Waiting on the Talent Partner to accept it, within 1 business day of being assigned. Accepting moves it to Kickoff.",
   "Kickoff": "Kickoff Email Received",
   "Intake Meeting Requested": "Kickoff Note Sent",
+  "Intake Meeting Waived": "Last resort only: no live Intake Meeting was possible, the hiring manager answered the Intake Guide questions in writing.",
+  "Filled": "Offer stage: from the hiring manager's Offer Request (the Fill Date) until the contract is signed.",
 };
+// Solo estos 2 son de verdad otro nombre del mismo estado ("Also Known As: ..."); los 3 nuevos de
+// 2026-12-01 son una explicacion de una linea y se muestran tal cual, sin ese prefijo.
+const STATUS_SUBTITLE_IS_ALIAS = new Set(["Kickoff", "Intake Meeting Requested"]);
 // Nombre que se MUESTRA para un status, cuando es distinto del valor real guardado — Nicolas
 // senalo que "Hired" suena a que ya esta trabajando ahi, cuando en realidad es el termino de
 // reclutamiento para una colocacion confirmada (lo que el resto del tracker ya llama "Placement",
@@ -3059,14 +3127,18 @@ const STATUS_DISPLAY = {
   // Candidates"), que ademas va contra la regla de estilo de Nicolas y del skill (SKILL.md regla 8:
   // "Sin rayas largas (em dash) en ningun texto"). Display-only, el valor guardado no se toca.
   "On Hold — Internal Candidates": "On Hold Internal Candidates",
-  // Nicolas, 2026-10-01: "offer request no deberia llamarse mas asi, sino solo Offer" — mismo
-  // patron display-only de siempre (valor guardado sigue siendo literal "Offer Request", tanto a
-  // nivel de REQ como de CANDIDATO — BATCH_CANDIDATE_STATUSES comparte el mismo string, ver
-  // candidateCardHtml(), que tambien pasa por statusLabel()). 2026-12-01: revisado contra el skill
-  // y SE DEJA a proposito: en v3.0 "Offer Request" deja de ser un estado del rol y pasa a ser el
-  // primer sub-estado de Filled, una fusion estructural que sigue pendiente (ver el comentario junto
-  // a STATUS_ORDER); mientras exista como estado, "Offer" es el nombre que Nicolas pidio.
-  "Offer Request": "Offer",
+  // 2026-12-01 (modelo de estados del skill, ver STATUS_ORDER): "Intake Meeting Waived" se leia como
+  // una opcion casual de "saltarse" el intake. El skill la nombra y la acota: "Cuestionario escrito
+  // (ultimo recurso): Solo para un caso urgente o especial en que no haya intake meeting en vivo...
+  // Siempre se asume que habra intake meeting" (03-intake.md). Display-only, mismo criterio que
+  // Intake Pending/Client Interview arriba: el valor guardado en el Excel sigue siendo "Intake Meeting
+  // Waived" (las entradas viejas de Activity con ese texto se siguen reconociendo, ver
+  // statusTextAliases(), que siempre incluye el valor guardado).
+  "Intake Meeting Waived": "Intake Via Written Questionnaire",
+  // 2026-12-01: aqui vivia "Offer Request": "Offer" (Nicolas, 2026-10-01). Se quita: "Offer Request"
+  // ya no es un estado del rol ni del candidato, se fundio en Filled (18-slas.md, ver STATUS_ORDER). Las
+  // entradas viejas de Activity que dicen "to Offer"/"to Offer Request" se reconocen como Filled via
+  // STATUS_LEGACY_LABELS justo abajo.
 };
 function statusLabel(status){
   return STATUS_DISPLAY[status] || status;
@@ -3079,6 +3151,12 @@ function statusLabel(status){
 // historial anterior al cambio. 2026-12-01: agregado junto con los renombres de arriba.
 const STATUS_LEGACY_LABELS = {
   "Sourcing": ["Sourcing/Screening"],
+  // 2026-12-01 (fusion de Offer Request dentro de Filled, ver STATUS_ORDER): el req entraba a "Offer
+  // Request" (mostrado "Offer") justo cuando el hiring manager pedia la oferta, que es EXACTAMENTE el
+  // momento en que el skill dice que empieza Filled (18-slas.md). Asi que esos textos viejos de
+  // Activity son, con el significado nuevo, la entrada a Filled: daysInCurrentStage(), el Gantt y el
+  // Requisition Flow los leen como tal.
+  "Filled": ["Offer", "Offer Request"],
 };
 // Todos los textos que significan el MISMO estado: el valor guardado, su nombre en pantalla y sus
 // nombres viejos. Acepta indistintamente el valor guardado o un nombre en pantalla (los llamadores
@@ -3123,15 +3201,13 @@ const STATUS_DATE_FIELD = {
   // "Submitted" (nuevo status, ver STATUS_ORDER) — elegirlo a mano exige la misma First Submission
   // Date que ya fija el primer candidato enviado (ver el save de #submitCandModal).
   "Submitted": {key:"submit", col:"I", label:"First Submission Date"},
-  // 2026-09-21, Nicolas: "cómo estamos diferenciando el offer del fill?" — antes no habia forma,
-  // "Offer Request" nunca pedia su propia fecha. Columna nueva, append-only como siempre —
-  // elegir este status a mano ahora exige esta fecha, igual que Submitted.
-  // BUG REAL 2026-11-30: la columna real que se reservo para esto ("BI", 61) resulto NUNCA
-  // haberse creado en el Excel real — esa letra siempre fue Salary USD Min, asi que cada vez que
-  // un req llegaba a Offer Request, su Offer Request Date se escribia ENCIMA del salario minimo
-  // real (confirmado y limpiado: 5 reqs afectados, ver remark de correccion en cada uno). Columna
-  // real nueva creada hoy mismo ("Offer Request Date", BT, 72) — col ahora apunta ahi.
-  "Offer Request": {key:"offerRequestDate", col:"BT", label:"Offer Request Date"},
+  // 2026-12-01: aqui vivia "Offer Request": {key:"offerRequestDate", col:"BT"} (2026-09-21, Nicolas:
+  // "como estamos diferenciando el offer del fill?"). Se quita con la fusion de Offer Request dentro
+  // de Filled (ver STATUS_ORDER): el skill ya no tiene dos fechas para eso, Fill Date ES la fecha del
+  // Offer Request (18-slas.md: "fillDate (Offer Request)"). La columna BT ("Offer Request Date") se
+  // sigue escribiendo con el mismo valor que Fill Date (ver saveCandidateFillDate()) para que nada que
+  // la lea quede desfasado, pero ya no hay un estado del rol que la pida aparte. Filled sigue sin
+  // elegirse a mano en el dropdown (ver onStatusOptionClick()): entra por el candidato.
 };
 // ============================================================
 // NEXT STEP ELIMINADO DEL MODAL (2026-12-01)
@@ -3177,6 +3253,11 @@ const STATUS_DATE_FIELD = {
 // estados terminales rompen la rampa, y solo para los que de verdad son semanticamente
 // distintos (exito real vs. no-progreso), nunca por variedad visual sola.
 const STAGE_COLORS = {
+  // 2026-12-01 (Assigned, ver STATUS_ORDER): mismo tono que Kickoff a proposito, mismo criterio que
+  // Intake Meeting Requested/Held/Questionnaire (un solo color por etapa general): en el Progress
+  // Chart los dos van en la misma pill "Kickoff" (ver ganttParentStages()), y el tooltip de cada
+  // tramo dice cual de los dos es.
+  "Assigned": "var(--seq-100)",
   "Kickoff": "var(--seq-100)",
   // Nicolas, 2026-09-28, viendo la leyenda real: "el overview del Gantt solo dejemoslo con los
   // estados... mas generales" — quito "Intake Meeting Requested" como color propio (era
@@ -3199,7 +3280,8 @@ const STAGE_COLORS = {
   // Screening) ahora lo usa directo, sin necesidad de mezclar dos rampas.
   "Submitted": "var(--seq-500)",
   "Client Interview": "var(--seq-600)",
-  "Offer Request": "var(--warning)",
+  // 2026-12-01: aqui vivia "Offer Request": "var(--warning)". Ya no es un estado (se fundio en Filled,
+  // ver STATUS_ORDER).
   // Nicolas: "no entiendo por que si el card es Filled, las barras no muestran el periodo de
   // Filled" — reusaba var(--good), el MISMO color que Hired, asi que aunque el tramo si se
   // recoloreaba (ver ganttSegments()), era visualmente identico a un placement ya confirmado, y
@@ -3228,7 +3310,9 @@ function updateStatusDateUI(prefix, status, prefillValue){
   const wrap = document.getElementById(prefix+"StatusDateWrap");
   const label = document.getElementById(prefix+"StatusDateLabel");
   const input = document.getElementById(prefix+"StatusDateInput");
-  if(subtitleEl) subtitleEl.textContent = STATUS_SUBTITLE[status] ? `Also Known As: ${STATUS_SUBTITLE[status]}` : "";
+  if(subtitleEl) subtitleEl.textContent = STATUS_SUBTITLE[status]
+    ? (STATUS_SUBTITLE_IS_ALIAS.has(status) ? `Also Known As: ${STATUS_SUBTITLE[status]}` : STATUS_SUBTITLE[status])
+    : "";
   const field = STATUS_DATE_FIELD[status];
   if(field){
     wrap.style.display = "";
@@ -3423,15 +3507,28 @@ function renderPendingAssignments(){
     // Nicolas, 2026-11-30 ("req mas nueva arriba, sin excepciones"): antes salian en el orden crudo
     // de PositionsTable; sortByKickoffDesc() deja la asignacion mas reciente de primera aqui y en el
     // banner de handoffs de abajo.
-    const pending = sortByKickoffDesc(POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && p.kickoff && !p.recruiterAcceptedDate && !p.handoffFrom));
+    // 2026-12-01 (Assigned, ver STATUS_ORDER): antes exigia p.kickoff, porque la asignacion y el
+    // kickoff se registraban como la misma fecha. Con el estado Assigned el req nace sin kickoff email
+    // (02-kickoff-plazos.md: la asignacion preliminar llega ANTES del kickoff email), asi que basta con
+    // tener una fecha de asignacion o de kickoff. El texto ahora es el del skill (06-tracker.md,
+    // "Asignacion, aceptacion": "[Role] ([Code]) was assigned to you on [date]. Please accept it
+    // within 1 business day."), y dice si la ventana ya paso (18-slas.md fila 1: el reloj corre desde
+    // la asignacion, "no desde que abre el tracker").
+    const pending = sortByKickoffDesc(POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && positionStartDateStr(p) && !p.recruiterAcceptedDate && !p.handoffFrom));
     if(pending.length){
       html += `<div class="alert-banner tier-orange" style="flex-direction:column; align-items:stretch;">
         <div><b>You have ${pending.length} new assignment${pending.length===1?"":"s"}</b> waiting on your acceptance.</div>
-        ${pending.map(p=>`
+        ${pending.map(p=>{
+          const assignedOn = assignedDateStr(p) || p.kickoff;
+          const acc = computeCompletion(p).stepAccept;
+          const windowNote = acc.overdue
+            ? ` The 1-business-day window to accept has passed (${acc.elapsed} business days so far).`
+            : " Please accept it within 1 business day.";
+          return `
           <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-            <span>${posLabel(p)} <span style="color:var(--text-muted);">— assigned ${escapeHtml(p.kickoff)}</span></span>
-            <button class="btn primary small" type="button" data-accept-id="${escapeHtml(p.id)}">Accept</button>
-          </div>`).join("")}
+            <span>${posLabel(p)} <span style="color:var(--text-muted);">— assigned to you on ${escapeHtml(assignedOn)}.${windowNote}</span></span>
+            <button class="btn primary small" type="button" data-accept-id="${escapeHtml(p.id)}" title="Accepting moves this requisition from Assigned to Kickoff.">Accept</button>
+          </div>`;}).join("")}
       </div>`;
     }
     // Handoffs pendientes: req que le llego a este reclutador desde otro (ver openReassignModal),
@@ -3454,9 +3551,15 @@ function renderPendingAssignments(){
   // respondido primero presentando al reclutador, el flujo viejo de dos notas. Ahora hay una sola
   // Kickoff Note, que manda el propio Talent Partner como Reply All en el hilo del kickoff email
   // (02-kickoff-plazos.md), y el Intake Meeting va dentro de los 3 dias habiles del kickoff email.
+  // 2026-12-01: decia "(it's in this requisition's Next Step)", pero el Next Step se elimino del modal
+  // ese mismo dia (ver "NEXT STEP ELIMINADO DEL MODAL"): apuntaba a algo que ya no existe. Ahora el
+  // texto es el del skill (06-tracker.md, paso 3 de "Asignacion, aceptacion": "You accepted this
+  // requisition. It is managed through a skill in Claude.") mas el orden real de los plazos de
+  // 02-kickoff-plazos.md (kickoff note a mas tardar el dia 2 desde el kickoff email; intake dentro de
+  // los 3 dias habiles del kickoff email).
   acceptedConfirmations.forEach(c=>{
     html += `<div class="alert-banner tier-good" style="flex-direction:column; align-items:stretch;">
-      <div>${c.title} — accepted. Next, send your Kickoff Note as a Reply All on the kickoff email thread (it's in this requisition's Next Step), then book the Intake Meeting within 3 business days of the kickoff email.</div>
+      <div>${c.title} — you accepted this requisition, it moved to Kickoff. It is managed through a skill in Claude. Once the Kickoff Email arrives, log its date in this requisition's Timeline, send your Kickoff Note as a Reply All on that thread by the next business day, and book the Intake Meeting within 3 business days of the Kickoff Email.</div>
       <div style="text-align:right;"><button class="btn ghost small" type="button" data-dismiss-id="${escapeHtml(c.id)}">Got It</button></div>
     </div>`;
   });
@@ -3515,12 +3618,27 @@ async function acceptAssignment(positionId){
   const remarkText = "Accepted the assignment.";
   p.extra = p.extra || [];
   p.extra.push({date: today, time: nowTimeStr(), type:"action", author:currentAuthorName(), text:remarkText});
+  // 2026-12-01 (Assigned, ver STATUS_ORDER): 06-tracker.md, "Accept escribe la fecha de aceptacion
+  // (recruiterAcceptedDate) y pasa el rol a Kickoff". Solo desde Assigned: un req viejo creado
+  // directamente en Kickoff (antes de que Assigned existiera) ya esta ahi, y uno que alguien adelanto
+  // mas lejos nunca se devuelve.
+  let statusRemarkText = null;
+  if(p.status === "Assigned"){
+    p.status = "Kickoff";
+    statusRemarkText = `Status changed from ${statusLabel("Assigned")} to ${statusLabel("Kickoff")} (automatic — assignment accepted).`;
+    p.extra.push({date: today, time: nowTimeStr(), type:"status", author:currentAuthorName(), text:statusRemarkText});
+  }
   acceptedConfirmations.push({id:p.id, title:posLabel(p)});
   renderPendingAssignments();
+  if(typeof renderPositions === "function") renderPositions();
   if(isConnected()){
     try {
       await graphUpdatePositionFieldByHeader(p.id, "Recruiter Accepted Date", today);
       await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "action");
+      if(statusRemarkText){
+        await graphUpdatePositionField(p.id, "G", "Kickoff");
+        await graphAppendHistorial(p.id, p.title, statusRemarkText, currentAuthorName(), "status");
+      }
     } catch(err){
       console.error(err);
       alert("Could not save your acceptance. It's kept in this browser tab, please retry once reconnected.\n\n"+err.message);
@@ -3596,7 +3714,9 @@ function renderRecentReqs(){
   // asi que "Recently Assigned" tiene que filtrar aqui mismo para seguir siendo "lo mio", no todo
   // el equipo. Deliberadamente solo lo asignado a esta persona (p.recruiter), nunca lo que ayuda a
   // cubrir por invitacion — esta seccion es un atajo a "lo que es mio", no a "en lo que colaboro".
-  const recent = sortByKickoffDesc(POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && !TERMINAL.includes(p.status) && p.kickoff && p.kickoff >= cutoffStr));
+  // 2026-12-01: positionStartDateStr() en vez de p.kickoff, para que un req recien asignado (Assigned,
+  // todavia sin kickoff email) aparezca aqui, que es justo lo que esta lista promete.
+  const recent = sortByKickoffDesc(POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && !TERMINAL.includes(p.status) && positionStartDateStr(p) && positionStartDateStr(p) >= cutoffStr));
   if(!recent.length){ zone.innerHTML = ""; return; }
   zone.innerHTML = `
     <div class="rail-section-title">Recently Assigned</div>
@@ -3634,7 +3754,10 @@ const TERMINAL = ["Placed","Cancelled","Filled (Internal Hire)"];
 // 2026-11-30: "Hired" (etapa nueva real, contrato firmado esperando la fecha de inicio) entra aqui
 // por la misma razon que Filled, no queda trabajo de reclutamiento activo, solo esperar el primer
 // dia y loguearlo. Antes no hacia falta: "Hired" era terminal y ya lo excluia TERMINAL.
-const NOT_ACTIVELY_WORKED = ["Filled","Hired","On Hold","On Hold — Internal Candidates","Offer Request"];
+// 2026-12-01: "Offer Request" sale de esta lista, ya no es un estado (se fundio en Filled, ver
+// STATUS_ORDER), y Filled ya esta aqui con el mismo criterio: desde el Offer Request el trabajo de
+// reclutamiento activo termino, queda el seguimiento al coordinador cada 5 dias (18-slas.md punto 9).
+const NOT_ACTIVELY_WORKED = ["Filled","Hired","On Hold","On Hold — Internal Candidates"];
 // Nicolas, 2026-11-11: una req cuyo Recruiter no es nadie de Cornerstone (ver pos-client-badge en
 // posLabel()) quedo con el dia a dia del lado del cliente -- como RPO, nosotros no la tenemos
 // activa, sin importar que tan avanzado vaya su status real. Hoisted aqui para que CADA lugar que
@@ -3669,8 +3792,11 @@ function sortByKickoffDesc(positions){
   // Fallback "0000-00-00" (no "9999-99-99"): en descendente, el valor MAS CHICO es el que termina
   // de ULTIMO — una req sin Kickoff Date todavia sigue yendo al final de la lista, nunca al
   // principio, sin importar que la direccion del sort se haya invertido.
+  // 2026-12-01 (Assigned, ver STATUS_ORDER): positionStartDateStr() = kickoff, o el momento de la
+  // asignacion si el kickoff email todavia no llego. Sin esto, un req recien asignado (el mas nuevo de
+  // todos) caia al FONDO de cada lista por no tener Kickoff Date, lo contrario de la regla.
   return [...positions].sort((a,b)=>
-    (b.kickoff || "0000-00-00").localeCompare(a.kickoff || "0000-00-00")
+    (positionStartDateStr(b) || "0000-00-00").localeCompare(positionStartDateStr(a) || "0000-00-00")
     || (a.headcountGroup || a.id).localeCompare(b.headcountGroup || b.id)
     || a.id.localeCompare(b.id));
 }
@@ -3766,7 +3892,15 @@ let RISK_THRESHOLD = 0.85;
 // TTS se mide en dias habiles (target = techo del rango de 7-9 dias habiles del master prompt).
 // TTF y TTH se miden en dias CALENDARIO (no habiles) desde el mismo punto de partida que TTS.
 // Targets = techo de cada rango del master prompt: TTF 30-40 dias calendario, TTH 40-50 dias calendario.
-let SLA_TARGETS = { TTS: 9, TTF: 40, TTH: 50 };
+// RECALIBRADO 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0): el TTS ya no es "dias hasta
+// el primer envio, meta 9". 18-slas.md fila 6: "Empieza el sourcing | ... Objetivo: al menos 3 a 5
+// enviados dentro de 8 dias habiles"; 02-kickoff-plazos.md punto 5: "al menos 3 a 5 enviados dentro de
+// 8 dias habiles desde que empieza el sourcing (el dia habil siguiente al intake)"; 06-tracker.md: "La
+// meta de 9 en el TTS ya no es la vigente". Ahora TTS = un CONTEO (enviados vs la meta de 3 a 5) dentro
+// de una VENTANA fija de 8 dias habiles; target 8 es el largo de esa ventana, no un techo de dias hasta
+// el primer envio. El calculo vive en slaFor() (rama TTS) y la presentacion en slaChip()/slaFlags().
+// TTF y TTH no cambian (siguen terminando en Fill Date = Offer Request y en Hire Date = contrato).
+let SLA_TARGETS = { TTS: 8, TTF: 40, TTH: 50 };
 // Metas del tramo previo al sourcing (Kickoff -> Intake), en dias habiles, confirmadas por
 // Nicolas (no vienen del master prompt, ese solo cubre TTS/TTF/TTH desde el intake en
 // adelante). Solo "acceptRequest" es 100% responsabilidad del reclutador (aceptar + pedir el
@@ -3777,14 +3911,24 @@ let SLA_TARGETS = { TTS: 9, TTF: 40, TTH: 50 };
 // asi que se fusionaron en un solo target de 3 dias.
 // 2026-12-01: aqui vivia tambien calibrationCallHeld (3 dias habiles desde que se pedia el Pivot
 // SLA hasta la calibration call, el "step3" de computeCompletion()). Eliminado con el Pivot SLA.
-const COMPLETION_TARGETS = { acceptRequest: 1, intakeHeld: 3, handoffConfirmed: 1 };
+// 2026-12-01 (modelo del skill, 18-slas.md filas 1 a 3): acceptRequest (1) ahora es SOLO aceptar,
+// contado desde el momento de la asignacion (p.assignedAt; reqs viejos sin esa fecha, desde el
+// kickoff como antes). kickoffNote (1): "El kickoff note se envia a mas tardar el dia 2" con el dia del
+// kickoff email como dia 1, o sea 1 dia habil despues. intakeHeld (3) se cuenta desde el KICKOFF EMAIL,
+// no desde el kickoff note ("la reunion misma cae dentro de los 3 dias habiles siguientes a la fecha en
+// que se recibio el kickoff email (no a la del kickoff note)", 02-kickoff-plazos.md), y
+// intakeHeldExtended (5) aplica solo con una razon registrada ("Se puede extender hasta 5 dias habiles
+// solo si el usuario registra por que no se pudo en los 3", columna "Intake Extension Reason").
+const COMPLETION_TARGETS = { acceptRequest: 1, kickoffNote: 1, intakeHeld: 3, intakeHeldExtended: 5, handoffConfirmed: 1 };
 const ESCALATION_CONTACT = "Immy Nader";
 // Nicolas, 2026-10-08: 2 reglas nuevas que arrancan "a partir de hoy" (el minimo de 3 candidatos
 // por batch, y el SLA de "sin ningun remark" de Requisition Completion) — nunca retroactivas a
 // reqs que ya estaban en curso bajo las reglas viejas. Una sola fecha compartida (nunca un string
 // repetido en cada sitio) para que las dos reglas se muevan juntas si algun dia cambia.
 const RULES_CUTOVER_DATE = "2026-10-08";
-function reqIsPostCutover(p){ return !!(p.kickoff && p.kickoff >= RULES_CUTOVER_DATE); }
+// 2026-12-01: positionStartDateStr() (Kickoff Email, o la asignacion si todavia no llego) en vez de solo
+// p.kickoff, para que un req nuevo en Assigned no quede fuera de las reglas de hoy en adelante.
+function reqIsPostCutover(p){ const d = positionStartDateStr(p); return !!(d && d >= RULES_CUTOVER_DATE); }
 // Target de la regla "sin remarks" de Requisition Completion (ver stepRemarkCadence en
 // computeCompletion mas abajo) — 3 dias habiles sin ninguna actividad REAL logueada.
 const REMARK_CADENCE_TARGET_DAYS = 3;
@@ -3834,6 +3978,26 @@ function nextBizDay(d){
   const r = new Date(d);
   do { r.setDate(r.getDate()+1); } while(!isBizDay(r));
   return r;
+}
+// 2026-12-01 (TTS por conteo, ver slaFor()): el dia habil numero n despues de d (n=8 desde el intake =
+// el ultimo dia de la ventana de envios de 18-slas.md, contando el primer dia de sourcing como dia 1).
+function addBizDaysAfter(d, n){
+  let r = new Date(d);
+  for(let i=0; i<n; i++) r = nextBizDay(r);
+  return r;
+}
+// Fecha local YYYY-MM-DD (mismo formato que localTodayStr(), para cualquier Date).
+function localDateStr(d){
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+}
+// Cuantos candidatos se enviaron hasta una fecha (incluida): los que tienen nombre, por su propia fecha
+// de envio, mas los envios viejos de solo conteo (ver legacyCountOnlySubmissions()). Un candidato sin
+// fecha de envio guardada cuenta igual (fue un envio real, solo que no sabemos el dia), mismo criterio
+// que submittedCandidatesCount().
+function submissionsUpTo(p, dateStr){
+  const named = (p.batchCandidates||[]).filter(c=>{ const d = candidateSubmittedDate(c); return !d || d <= dateStr; }).length;
+  const legacy = legacyCountOnlySubmissions(p).filter(b=> b.date <= dateStr).reduce((sum,b)=> sum + b.count, 0);
+  return named + legacy;
 }
 function calendarDaysBetween(start,end){
   if(!start||!end) return null;
@@ -4013,24 +4177,40 @@ function slaFor(p, key, closeDateStr){
   const ref = close || pauseInfo.pausedSinceDate || new Date();
 
   if(key === "TTS"){
-    // Dias habiles, umbral de riesgo como % del target (comportamiento ya validado).
-    // bizDaysBetween(start,end) YA cuenta desde start+1 (ese es su contrato: excluye start,
-    // incluye end) — pasarle "start" (que ya es nextBizDay(intake)) lo desplazaba una segunda
-    // vez, saltandose por completo el primer dia habil real del reloj de TTS y subcontando
-    // siempre en exactamente 1 dia habil. Pasando el intake crudo, el propio +1 interno de
-    // bizDaysBetween produce el arranque correcto (el dia habil siguiente al intake).
-    const elapsed = Math.max(0, bizDaysBetween(intake, ref) - (close ? 0 : pauseInfo.totalPausedBizDays));
-    const target = baseTarget;
+    // RECALIBRADO 2026-12-01 (ver SLA_TARGETS): ya no "dias habiles hasta el primer envio vs 9", sino
+    // "cuantos candidatos se enviaron dentro de la ventana de 8 dias habiles de sourcing, contra la
+    // meta de 3 a 5" (18-slas.md fila 6; 02-kickoff-plazos.md punto 5). Lo que se conserva del calculo
+    // de antes, por las mismas razones de siempre:
+    //  - El ancla: el dia habil siguiente al Intake Meeting es el dia 1 (bizDaysBetween() excluye el
+    //    dia del evento, asi que se le pasa el intake crudo, nunca nextBizDay(intake)).
+    //  - La pausa de On Hold congela el conteo y corre la ventana tantos dias habiles como duro la
+    //    pausa (18-slas.md: el hold "se puede levantar en cualquier momento, y el trabajo sigue desde
+    //    donde estaba").
+    //  - Los feriados de Colombia ya no cuentan como dias habiles (isBizDay()), y holidaysInWindow
+    //    sigue alimentando la marca "+Nh" del chip.
+    // Estados: "within" si la meta minima (3) ya se cumplio, o si la ventana sigue abierta con margen;
+    // "risk" si quedan 2 dias habiles o menos y todavia no hay 3; "out" si la ventana de 8 dias ya se
+    // cerro con menos de 3 (el aviso del skill, 06-tracker.md: "Sourcing y pasaron 8 dias habiles con
+    // menos de 3 enviados | [n] submitted so far, the goal is 3 to 5."). `close` (p.submit) ya no
+    // cierra nada: el primer envio es solo 1 de los 3 a 5.
+    const windowDays = SUBMISSION_GOAL.withinBizDays;
+    const pausedBiz = pauseInfo.totalPausedBizDays;
+    const nowRef = pauseInfo.pausedSinceDate || new Date();
+    const dayNow = Math.max(0, bizDaysBetween(intake, nowRef) - pausedBiz);
+    const windowEnd = addBizDaysAfter(intake, windowDays + pausedBiz);
+    const windowEndStr = localDateStr(windowEnd);
+    const submitted = submissionsUpTo(p, windowEndStr);
+    const windowOpen = dayNow <= windowDays;
+    const daysLeft = Math.max(0, windowDays - dayNow);
+    const elapsed = Math.min(dayNow, windowDays);
     let status;
-    if(close){ status = elapsed<=target ? "within" : "out"; }
-    else if(elapsed>target) status="out";
-    else if(elapsed>=target*RISK_THRESHOLD) status="risk";
-    else status="within";
-    // Cuantos feriados entre semana cayeron dentro de la ventana contada — Nicolas pidio que
-    // esto se vea en el chip (ver slaChip()) para que un TTS mas bajo de lo esperado no se
-    // sienta como un error de conteo cuando en realidad es un feriado real descontado.
-    const holidaysInWindow = holidaysBetween(intake, ref);
-    return {status, elapsed, target, holidaysInWindow, handoffInfo};
+    if(submitted >= SUBMISSION_GOAL.min) status = "within";
+    else if(!windowOpen) status = "out";
+    else if(daysLeft <= 2) status = "risk";
+    else status = "within";
+    const holidaysInWindow = holidaysBetween(intake, nowRef < windowEnd ? nowRef : windowEnd);
+    return {metric:"TTS", status, elapsed, target:windowDays, submitted, goalMin:SUBMISSION_GOAL.min, goalMax:SUBMISSION_GOAL.ideal,
+      daysLeft, windowOpen, windowEndStr, dayNow, holidaysInWindow, handoffInfo};
   }
 
   // TTF / TTH: dias calendario desde el mismo start, y estatus por margen fijo de dias (buckets
@@ -4062,8 +4242,12 @@ function tthCloseDate(p){
   if(p.status === "Placed" && p.startDate) return p.startDate;
   return null;
 }
+// 2026-12-01: TTS ya no se cierra con p.submit (el primer envio), ver la rama TTS de slaFor(). TTF
+// cierra con p.fill, que desde hoy significa el Offer Request (18-slas.md: "el TTF termina en el
+// Offer Request (Filled)"); en los reqs viejos, normalizeLegacyOfferStage() ya dejo p.fill en la
+// fecha del Offer Request cuando se conoce.
 function computeSla(p){
-  return { TTS: slaFor(p,"TTS",p.submit), TTF: slaFor(p,"TTF",p.fill), TTH: slaFor(p,"TTH",tthCloseDate(p)) };
+  return { TTS: slaFor(p,"TTS",null), TTF: slaFor(p,"TTF",p.fill), TTH: slaFor(p,"TTH",tthCloseDate(p)) };
 }
 
 // Checklist del tramo Kickoff -> Intake (ver COMPLETION_TARGETS arriba). step1 es la unica
@@ -4075,7 +4259,11 @@ function computeCompletion(p){
   const held = parseD(p.intake);
   const today = new Date();
 
-  let step1 = {status:"none", elapsed:null, target:COMPLETION_TARGETS.acceptRequest, overdue:false};
+  // 2026-12-01 (modelo del skill, ver COMPLETION_TARGETS): step1 ahora es SOLO el Kickoff Note (18-slas.md
+  // fila 2: "Llega el kickoff email (dia 1) | El kickoff note se envia a mas tardar el dia 2"). Antes
+  // fusionaba "aceptar + pedir el intake" contra el kickoff, porque la asignacion y el kickoff eran la
+  // misma fecha; con Assigned, aceptar tiene su propio reloj desde la asignacion (stepAccept, abajo).
+  let step1 = {status:"none", elapsed:null, target:COMPLETION_TARGETS.kickoffNote, overdue:false};
   if(kickoff){
     // Si el intake quedo waived, nunca iba a existir un "Intake Requested Date" real — pedirlo
     // no aplicaba. En ese caso el paso se completa con solo aceptar la asignacion
@@ -4092,7 +4280,7 @@ function computeCompletion(p){
     // step2/step3/stepHandoff: !done && fuera de target) es lo que de verdad significa "todavia
     // accionable" — status se deja intacto para Requisition Completion, que SI debe seguir
     // mostrando el miss historico real, incluso ya resuelto.
-    step1 = {status: elapsed<=COMPLETION_TARGETS.acceptRequest ? "within" : "out", elapsed, target:COMPLETION_TARGETS.acceptRequest, overdue: !step1Done && elapsed>COMPLETION_TARGETS.acceptRequest};
+    step1 = {status: elapsed<=COMPLETION_TARGETS.kickoffNote ? "within" : "out", elapsed, target:COMPLETION_TARGETS.kickoffNote, overdue: !step1Done && elapsed>COMPLETION_TARGETS.kickoffNote};
   }
 
   // stepAccept / stepIntakeRequest: la misma ventana de 1 dia habil de step1 arriba, pero
@@ -4104,21 +4292,28 @@ function computeCompletion(p){
   // dos son solo para mostrar cada chip por separado en la tarjeta de Requisition Completion
   // (ver completionCards mas abajo) — Nicolas señalo que fusionarlos en un solo numero no deja
   // ver cual de las dos cosas realmente esta atrasada.
-  let stepAccept = {status:"none", elapsed:null, target:COMPLETION_TARGETS.acceptRequest};
-  if(kickoff){
+  // 2026-12-01 (Assigned, ver STATUS_ORDER): el reloj de aceptar corre desde el MOMENTO DE LA
+  // ASIGNACION (18-slas.md fila 1: "contado desde el momento de la asignacion (no desde que abre el
+  // tracker)"; 06-tracker.md: "el tracker guarda esa fecha y hora, assignedAt"). Solo los reqs viejos,
+  // creados antes de que existiera Assigned (sin assignedAt), siguen contando desde el kickoff como
+  // antes, porque ahi la asignacion y el kickoff se registraban como la misma fecha. `overdue` (mismo
+  // patron que step1/step2): todavia sin aceptar y fuera del dia habil.
+  let stepAccept = {status:"none", elapsed:null, target:COMPLETION_TARGETS.acceptRequest, overdue:false};
+  const acceptAnchor = parseD(assignedDateStr(p)) || kickoff;
+  if(acceptAnchor && !p.handoffFrom){
     const acceptedD = parseD(p.recruiterAcceptedDate);
-    const elapsed = bizDaysBetween(kickoff, acceptedD || today);
-    stepAccept = {status: elapsed<=COMPLETION_TARGETS.acceptRequest ? "within" : "out", elapsed, target:COMPLETION_TARGETS.acceptRequest};
+    const elapsed = bizDaysBetween(acceptAnchor, acceptedD || today);
+    stepAccept = {status: elapsed<=COMPLETION_TARGETS.acceptRequest ? "within" : "out", elapsed, target:COMPLETION_TARGETS.acceptRequest, overdue: !acceptedD && elapsed>COMPLETION_TARGETS.acceptRequest};
   }
   // Waived: igual que step2 mas abajo, nunca iba a pedirse un intake propio — se marca "done" +
   // waived, sin fingir una metrica de dias que nunca existio.
-  let stepIntakeRequest = {status:"none", elapsed:null, target:COMPLETION_TARGETS.acceptRequest, waived:false};
+  let stepIntakeRequest = {status:"none", elapsed:null, target:COMPLETION_TARGETS.kickoffNote, waived:false};
   if(kickoff){
     if(p.intakeWaivedReason){
-      stepIntakeRequest = {status:"done", elapsed:null, target:COMPLETION_TARGETS.acceptRequest, waived:true};
+      stepIntakeRequest = {status:"done", elapsed:null, target:COMPLETION_TARGETS.kickoffNote, waived:true};
     } else {
       const elapsed = bizDaysBetween(kickoff, requested || today);
-      stepIntakeRequest = {status: elapsed<=COMPLETION_TARGETS.acceptRequest ? "within" : "out", elapsed, target:COMPLETION_TARGETS.acceptRequest, waived:false};
+      stepIntakeRequest = {status: elapsed<=COMPLETION_TARGETS.kickoffNote ? "within" : "out", elapsed, target:COMPLETION_TARGETS.kickoffNote, waived:false};
     }
   }
 
@@ -4140,12 +4335,26 @@ function computeCompletion(p){
   // ignora held) seguia mostrando "Intake Meeting Waived" en Requisition Completion, dejando la
   // razon visible solo ahi, no donde el reclutador la busca primero. Igual que stepIntakeRequest:
   // si hay una razon guardada, esta waived, sin importar si `held` tambien tiene algo.
+  // 2026-12-01 (02-kickoff-plazos.md punto 2 y 18-slas.md fila 3): el reloj del Intake Meeting se
+  // cuenta desde el KICKOFF EMAIL ("la reunion misma cae dentro de los 3 dias habiles siguientes a la
+  // fecha en que se recibio el kickoff email (no a la del kickoff note)"). Antes contaba desde
+  // `requested` (el kickoff note), lo que le regalaba al reclutador los dias que tardara en mandar el
+  // kickoff note. Sigue arrancando solo una vez el kickoff note salio (antes de eso el pendiente es
+  // step1, no este). Target 3, o 5 si hay una razon registrada (intakeExtensionReason, columna "Intake
+  // Extension Reason": "Se puede extender hasta 5 dias habiles solo si el usuario registra por que no
+  // se pudo en los 3"). needsExtensionReason marca el momento del aviso del skill (06-tracker.md):
+  // pasaron los 3 dias, sin reunion y sin razon todavia.
   if(p.intakeWaivedReason){
     const elapsed = requested ? bizDaysBetween(requested, today) : (kickoff ? bizDaysBetween(kickoff, today) : null);
     step2 = {status:"done", elapsed, target:COMPLETION_TARGETS.intakeHeld, overdue:false, waived:true};
   } else if(requested){
-    const elapsed = bizDaysBetween(requested, held || today);
-    step2 = {status: held ? "done" : (elapsed>COMPLETION_TARGETS.intakeHeld ? "overdue" : "waiting"), elapsed, target:COMPLETION_TARGETS.intakeHeld, overdue: !held && elapsed>COMPLETION_TARGETS.intakeHeld, waived:false};
+    const anchor = kickoff || requested;
+    const target = p.intakeExtensionReason ? COMPLETION_TARGETS.intakeHeldExtended : COMPLETION_TARGETS.intakeHeld;
+    const elapsed = bizDaysBetween(anchor, held || today);
+    const overdue = !held && elapsed>target;
+    step2 = {status: held ? "done" : (overdue ? "overdue" : "waiting"), elapsed, target, overdue, waived:false,
+      extended: !!p.intakeExtensionReason,
+      needsExtensionReason: !held && !p.intakeExtensionReason && elapsed>COMPLETION_TARGETS.intakeHeld};
   }
 
   // Si esta req le llego a este reclutador por Handoff (no fue una asignacion nueva desde Irth),
@@ -4193,11 +4402,20 @@ function completionFlags(p){
   // Igual que en la tarjeta de Requisition Completion: una vez la req paso por Handoff, la
   // aceptacion ORIGINAL (step1) ya no es lo que hay que vigilar — stepHandoff la reemplaza por
   // completo, no se muestran los dos.
-  if(!p.handoffFrom && c.step1.overdue) flags.push(`🚩 ${p.recruiterAcceptedDate ? "Request Intake Meeting" : "Accept Requisition & Request Intake"}: ${c.step1.elapsed} business day${c.step1.elapsed===1?"":"s"} (target ${c.step1.target})`);
+  // 2026-12-01 (modelo del skill, ver COMPLETION_TARGETS): textos de los avisos de 06-tracker.md ("Avisos
+  // dentro del tracker"), con los nombres como se deben usar (Kickoff Email, Kickoff Note, Intake
+  // Meeting). Aceptar y mandar el Kickoff Note son 2 relojes distintos ahora (asignacion vs kickoff
+  // email), asi que son 2 banderas. El Intake Meeting ya no dice "Escalate To <persona>": el skill no
+  // nombra personas (SKILL.md regla 7) y lo que pide es la razon para extender a 5 dias, y si no hay
+  // hueco, flaguearlo en el grupo de Teams del rol (18-slas.md fila 3).
+  if(!p.handoffFrom && c.stepAccept.overdue) flags.push(`🚩 Accept Requisition: assigned on ${assignedDateStr(p) || p.kickoff || "an unknown date"} and not accepted yet, ${c.stepAccept.elapsed} business day${c.stepAccept.elapsed===1?"":"s"} (target ${c.stepAccept.target})`);
+  if(!p.handoffFrom && c.step1.overdue) flags.push(`🚩 Kickoff Note: not logged yet, the Kickoff Email arrived on ${p.kickoff}, ${c.step1.elapsed} business day${c.step1.elapsed===1?"":"s"} ago (target ${c.step1.target})`);
   if(p.handoffFrom){
     if(c.stepHandoff.overdue) flags.push(`⛔ Escalate To ${ESCALATION_CONTACT}: Handoff context hasn't been confirmed, ${c.stepHandoff.elapsed} business days since the handoff (target ${c.stepHandoff.target})`);
-  } else {
-    if(c.step2.overdue) flags.push(`⛔ Escalate To ${ESCALATION_CONTACT}: Intake meeting hasn't happened, ${c.step2.elapsed} business days since requested (target ${c.step2.target})`);
+  } else if(c.step2.needsExtensionReason){
+    flags.push(`⛔ Intake Meeting: not held yet and ${c.step2.elapsed} business days have passed since the Kickoff Email (target 3). A reason is required to extend to 5 business days; if the hiring manager's calendar has no slot, flag it in the role's Teams group`);
+  } else if(c.step2.overdue){
+    flags.push(`⛔ Intake Meeting: overdue, ${c.step2.elapsed} business days since the Kickoff Email (target ${c.step2.target}${c.step2.extended ? ", extended with a reason" : ""})`);
   }
   // 2026-12-01: aqui vivian las banderas "Calibration call hasn't happened... since the Pivot SLA
   // was requested" y "Pivot SLA pending: waiting on...". Eliminadas con el Pivot SLA.
@@ -4233,6 +4451,14 @@ function slaFlags(p){
   const s = computeSla(p);
   return ["TTS","TTF","TTH"].filter(k=>s[k].status==="risk"||s[k].status==="out").map(k=>{
     const row = s[k];
+    // 2026-12-01 (TTS por conteo, ver slaFor()): "Nd elapsed — Nd past the 9d target" ya no describe
+    // el TTS real. Frase del aviso del skill (06-tracker.md: "[n] submitted so far, the goal is 3 to
+    // 5.") con la ventana de 8 dias habiles de sourcing.
+    if(row.metric === "TTS"){
+      return row.windowOpen
+        ? `🚩 ${SLA_FULL_NAME[k]}: ${row.submitted} submitted so far, the goal is ${row.goalMin} to ${row.goalMax} within ${row.target} business days of sourcing, ${row.daysLeft} business day${row.daysLeft===1?"":"s"} left`
+        : `🚩 ${SLA_FULL_NAME[k]}: ${row.submitted} submitted in the first ${row.target} business days of sourcing, the goal was ${row.goalMin} to ${row.goalMax}`;
+    }
     const diff = row.status==="out" ? `${row.elapsed-row.target}d past` : `${Math.max(0,row.target-row.elapsed)}d left before`;
     return `🚩 ${SLA_FULL_NAME[k]}: ${row.elapsed}d elapsed — ${diff} the ${row.target}d target`;
   });
@@ -4444,10 +4670,16 @@ function canStartSourcing(p){
 // Review)", 06-tracker.md; y es uno de los tipos de reunion de 08-invitaciones-teams.md, "se agrega
 // el HR Review" en el registro de cambios 1.4). Colapsa en Client Interview a nivel de req igual que
 // las otras 3 (ver CANDIDATE_STATUS_TO_POSITION_STATUS). Valor nuevo, no reemplaza a ninguno.
-const BATCH_CANDIDATE_STATUSES = ["Hiring Manager Review","Technical Interview","Hiring Manager Interview","Executive Review","HR Review","Offer Request","Rejected","Withdrawn","Keep Warm / Hold"];
+// 2026-12-01 (fusion de Offer Request dentro de Filled, ver STATUS_ORDER): "Offer Request" sale de esta
+// lista (la del cambio masivo de status, #candBulkStatusSelect). En el skill la oferta del candidato es
+// la etapa Filled, y entrar ahi exige la Fill Date (el dia en que el hiring manager pidio la oferta,
+// 18-slas.md: "fillDate (Offer Request)"), que se pide candidato por candidato en el arbol de estados
+// (ver enterCandidateOfferStage()). Un cambio masivo no tiene como pedir esa fecha, asi que Filled no se
+// ofrece aqui, igual que Hired/Placed nunca se ofrecieron.
+const BATCH_CANDIDATE_STATUSES = ["Hiring Manager Review","Technical Interview","Hiring Manager Interview","Executive Review","HR Review","Rejected","Withdrawn","Keep Warm / Hold"];
 const BATCH_CANDIDATE_STATUS_TONE = {
   "Hiring Manager Review": "within", "Technical Interview": "within",
-  "Hiring Manager Interview": "within", "Executive Review": "within", "HR Review": "within", "Offer Request": "within",
+  "Hiring Manager Interview": "within", "Executive Review": "within", "HR Review": "within",
   // "Hired" (2026-11-30): valor automatico nuevo de candidato, contrato firmado (ver
   // saveCandidateHireDate()), mismo tono que Filled/Placed, nunca seleccionable a mano.
   "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Keep Warm / Hold": "risk",
@@ -4457,12 +4689,15 @@ const BATCH_CANDIDATE_STATUS_TONE = {
 // a nivel de req (no hay un orden fijo real entre esas 3, ver STATUS_ORDER), Offer Request es 1:1.
 // Hiring Manager Review/Rejected/Withdrawn/Keep Warm no empujan nada (no representan progreso
 // hacia una etapa nueva del req).
+// 2026-12-01: aqui vivia "Offer Request": "Offer Request". Se quita: la entrada del candidato a la
+// oferta (Filled) mueve el req a Filled desde saveCandidateFillDate(), junto con la Fill Date que lo
+// justifica (18-slas.md: Filled empieza en el Offer Request), nunca por este mapa, que solo avanza el
+// status sin ninguna fecha detras.
 const CANDIDATE_STATUS_TO_POSITION_STATUS = {
   "Technical Interview": "Client Interview",
   "Hiring Manager Interview": "Client Interview",
   "Executive Review": "Client Interview",
   "HR Review": "Client Interview",
-  "Offer Request": "Offer Request",
 };
 // SLA de feedback por candidato (Nicolas, 2026-10-08: reusar el mismo texto ya escrito en
 // STATUS_GUIDANCE/Process & SLA Guide — "Feedback SLA: 1-3 dias habiles, logueado en la pestaña
@@ -4506,7 +4741,13 @@ function candidateFeedbackCadence(p, c){
 function candidateFeedbackChipHtml(p, c){
   const f = candidateFeedbackCadence(p, c);
   if(!f.overdue) return "";
-  return `<span class="status-chip" style="background:rgba(var(--critical-rgb),0.16); color:var(--critical);" title="Irth's Feedback SLA: the hiring manager should log feedback in Workable's Review tab within 1-3 business days of a candidate entering an interview round. This tracker isn't connected to Workable, so it can't see that directly — it's using your own candidate notes (above) as a stand-in signal instead. No note has been logged for this candidate in ${f.elapsed} business days since they entered ${statusLabel(c.status)} (target ${f.target}). This may not reflect the real Workable status.">⏳ No feedback note in ${f.elapsed}d</span>`;
+  // 2026-12-01 (auditoria contra el skill): decia "Irth's Feedback SLA... Workable's Review tab within
+  // 1-3 business days". El skill: la pestaña se llama Evaluation (no Review), es una sola ventana de 3
+  // dias habiles (no 1-3), y NO es un SLA del reclutador sino una expectativa para el hiring manager;
+  // lo del reclutador es el seguimiento en el grupo de Teams, repetido cada 3 dias habiles (18-slas.md
+  // punto 7 y "Seguimiento cuando falta el feedback"; SKILL.md, "Lo que ya no existe": la distincion
+  // feedback 3 / decision 5).
+  return `<span class="status-chip" style="background:rgba(var(--critical-rgb),0.16); color:var(--critical);" title="The hiring manager is expected to leave feedback and a decision in the Evaluation tab of Workable within 3 business days (not a recruiter SLA). When that doesn't happen, follow up in the role's Teams group, and again every 3 business days while nothing changes. This tracker isn't connected to Workable, so it uses your own candidate remarks (above) as a stand-in signal: no remark has been logged for this candidate in ${f.elapsed} business days since they entered ${statusLabel(c.status)} (target ${f.target}). This may not reflect the real Workable status.">⏳ No feedback note in ${f.elapsed}d</span>`;
 }
 // Fill Date/Start Date por candidato — Nicolas, 2026-09-23/24: "el fill date es cuando Immy nos
 // confirma que ya le envio el offer letter al candidato y que el candidato acepto... una vez que
@@ -4542,7 +4783,11 @@ function candidateOfferDatesHtml(c, isView){
   if(c.status === "Placed"){
     return `<div class="batch-candidate-offer-dates placed">🎉 Placed${c.startDate ? ` (started ${escapeHtml(c.startDate)})` : ""}</div>`;
   }
-  if(c.status !== "Offer Request" && !c.fillDate && !c.hireDate && !c.startDate) return "";
+  // 2026-12-01 (Fill Date = Offer Request, ver STATUS_ORDER/saveCandidateFillDate()): antes la puerta era
+  // c.status === "Offer Request" (un estado que ya no existe). Ahora un candidato en Filled sin Fill Date
+  // es solo el caso de un dato viejo guardado como "Offer Request" (normalizeLegacyOfferStage() lo lee
+  // como Filled): se le muestra el campo para loguear el dia real en que el hiring manager pidio la oferta.
+  if(c.status !== "Filled" && !c.fillDate && !c.hireDate && !c.startDate) return "";
   // 2026-11-30 (arbol de estados del candidato, ver candidateStatusTreeNodes()): las salidas
   // (Rejected/Withdrawn/Keep Warm) ahora se alcanzan desde CUALQUIER nivel, incluida la etapa de
   // oferta (un candidato que declina la oferta = Withdrawn, uno que no pasa los chequeos previos =
@@ -4559,15 +4804,18 @@ function candidateOfferDatesHtml(c, isView){
   }
   const parts = [];
   if(!c.fillDate){
+    // 2026-12-01: el tooltip decia "When Irth's People and Culture Coordinator confirms the offer
+    // letter was sent and the candidate accepted it" (el significado viejo). 18-slas.md: "fillDate
+    // (Offer Request)"; la carta y la aceptacion son sub-estados de la oferta, sin fecha propia.
     parts.push(isView
-      ? `<span class="offer-date-fact" style="color:var(--text-muted);">Fill Date not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
+      ? `<span class="offer-date-fact" style="color:var(--text-muted);">Fill Date (offer requested) not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
       : `<span class="offer-date-field">
-        <span class="offer-date-label" title="When Irth's People and Culture Coordinator confirms the offer letter was sent and the candidate accepted it.">Fill Date</span>
+        <span class="offer-date-label" title="The day the hiring manager requested the offer for this candidate (the Offer Request). It ends Time To Fill and moves this requisition to Filled. It can't be a future date.">Fill Date</span>
         <input type="date" class="candidateFillDateInput" data-candidate-id="${escapeHtml(c.id)}" max="${localTodayStr()}">
         <button type="button" class="fact-edit-link candidateSaveFillDateBtn" data-candidate-id="${escapeHtml(c.id)}">Save</button>
       </span>`);
   } else {
-    parts.push(`<span class="offer-date-fact">Fill Date <b>${escapeHtml(c.fillDate)}</b></span>`);
+    parts.push(`<span class="offer-date-fact" title="The day the hiring manager requested the offer (Offer Request). It ended Time To Fill.">Fill Date <b>${escapeHtml(c.fillDate)}</b></span>`);
     if(!c.hireDate){
       parts.push(isView
         ? `<span class="offer-date-fact" style="color:var(--text-muted);">Hire Date (contract signed) not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
@@ -4598,7 +4846,9 @@ function candidateOfferDatesHtml(c, isView){
 }
 // 2026-12-01 (Fill Date de arriba): el tooltip decia "When Immy confirms..." — el skill nunca nombra
 // personas en su logica, solo roles (SKILL.md regla 7: "Sin nombres de personas... Usar roles:
-// coordinador de Irth..."); ahora dice "Irth's People and Culture Coordinator".
+// coordinador de Irth..."); ahora dice "Irth's People and Culture Coordinator". Mas tarde el mismo
+// dia (fusion de Offer Request dentro de Filled): ese tooltip ya describe el Offer Request, no la
+// aceptacion, ver arriba.
 // TARJETA DE CANDIDATO (2026-12-01). Antes candidateRowHtml(): una fila de 2 lineas por candidato,
 // apilada dentro de la tarjeta de su batch. Ahora cada candidato es su propia tarjeta compacta dentro
 // de la grilla de Candidates Submitted (ver candidatesGridHtml() y el CSS de .cand-grid), para que un
@@ -4714,15 +4964,27 @@ function candidatesGridHtml(p, isView){
 // SOLO cambia la SELECCION. Cada eleccion termina en las MISMAS funciones de guardado de siempre:
 // updateCandidateStatus() (gate de Placed, picker de headcount, avance del req, Activity, Graph),
 // saveCandidateFillDate() / saveCandidateHireDate() (fechas obligatorias, avance a Filled/Hired).
-// Valores guardados: los MISMOS de siempre. "Filled · Offer request" en pantalla es el valor guardado
-// "Offer Request" (STATUS_ORDER todavia no fusiona Offer Request dentro de Filled, ver el comentario
-// junto a STATUS_ORDER), y "Filled · Offer accepted" es el valor guardado "Filled" (Fill Date
-// logueado = Irth confirmo carta enviada + aceptada, mismo significado de siempre).
+// CORREGIDO 2026-12-01 (fusion de Offer Request dentro de Filled + Fill Date = Offer Request, ver
+// STATUS_ORDER). Hasta hoy: "Filled · Offer request" era el valor guardado "Offer Request" y "Filled ·
+// Offer accepted" era el valor guardado "Filled", o sea que el candidato solo llegaba a "Filled" (y
+// pedia la Fill Date) al ACEPTAR la oferta. Eso era al reves del skill: 18-slas.md, "Filled | El
+// hiring manager pide la oferta (Offer Request) | El candidato firma el contrato" y "Fechas que guarda
+// el tracker: fillDate (Offer Request)... el TTF termina en el Offer Request (Filled)". Ahora:
+//   - Entrar a la oferta = pasar a "Filled" (valor guardado) y pedir la Fill Date (el dia en que el
+//     hiring manager pidio la oferta), en ese mismo momento, desde el nodo "Filled" o desde cualquier
+//     sub-paso de la oferta elegido antes de estar en Filled (ver enterCandidateOfferStage()).
+//   - Los 5 sub-pasos (Offer request, Offer letter sent, Offer accepted, Pre-employment screening,
+//     Pre-employment cleared) solo cambian el sub-estado, ninguno pide fecha: el skill solo nombra 4
+//     fechas (fillDate, hireDate, la fecha de inicio y placedDate), y "Offer accepted" no es una de
+//     ellas.
+//   - "Offer Request" como valor guardado de candidato ya no se escribe nunca; los que ya existen se
+//     leen como "Filled" (ver normalizeLegacyOfferStage()).
 // ============================================================
 const CANDIDATE_INTERVIEW_TYPES = ["Technical Interview","Hiring Manager Interview","Executive Review","HR Review"];
 const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Keep Warm / Hold"];
-// Los 2 valores guardados que viven dentro de la etapa Filled del skill (ver arriba).
-const CANDIDATE_OFFER_STAGE_STATUSES = ["Offer Request","Filled"];
+// El valor guardado que vive dentro de la etapa Filled del skill (ver arriba). Era ["Offer Request",
+// "Filled"]; queda solo "Filled".
+const CANDIDATE_OFFER_STAGE_STATUSES = ["Filled"];
 // 18-slas.md, en este orden exacto. Sub-estado, NUNCA un status guardado: vive como entrada de
 // Activity ("<nombre>'s offer step changed from X to Y.", ver setCandidateOfferStep()), mismo
 // patron de "todo se resuelve por texto" que candidateFeedbackCadence()/candidateNoteEntries(), en
@@ -4736,10 +4998,12 @@ const CANDIDATE_TREE_HINTS = {
   "Hiring Manager Interview": "A conversation with the hiring manager, focused on team fit.",
   "Executive Review": "Only when it applies, for senior-level roles.",
   "HR Review": "An HR conversation, when this role's process includes one.",
-  "Filled": "Selected: the hiring manager asked for the offer. The offer runs here until the contract is signed.",
-  "Offer request": "The hiring manager requested the offer (Irth processes offer requests on Wednesdays).",
+  // 2026-12-01 (Fill Date = Offer Request): "Filled" y "Offer request" ahora dicen que piden la Fill
+  // Date; "Offer accepted" ya no (era el significado viejo).
+  "Filled": "Selected: the hiring manager requested the offer. Asks for the Fill Date (the day of that Offer Request), which ends Time To Fill. The offer runs here until the contract is signed.",
+  "Offer request": "The hiring manager requested the offer. This is the Fill Date (Irth processes offer requests on Wednesdays).",
   "Offer letter sent": "Irth sent the offer letter to the candidate.",
-  "Offer accepted": "The candidate accepted the offer. Asks for the Fill Date.",
+  "Offer accepted": "The candidate accepted the offer.",
   "Pre-employment screening": "Pre-employment checks are in progress.",
   "Pre-employment cleared": "Pre-employment checks came back clear.",
   "Hired": "The candidate signed the contract. Asks for the date it was signed.",
@@ -4760,17 +5024,19 @@ function activityEntriesChrono(p){
 // Sub-estado actual de la oferta de un candidato, o null si no esta en la etapa Filled. Prioridad:
 // lo elegido en esta misma sesion (c.offerSubStatus), si no, la ULTIMA entrada de Activity desde
 // que el candidato entro a la oferta por ultima vez (una oferta anterior que se cayo no cuenta), si
-// no, el piso que ya implica el valor guardado: "Offer Request" = Offer request, "Filled" (Fill Date
-// logueado) = Offer accepted. Nunca devuelve algo ANTERIOR a ese piso.
+// no, el piso "Offer request". 2026-12-01: antes el piso de "Filled" era "Offer accepted" (Filled
+// significaba oferta aceptada); con Fill Date = Offer Request, Filled arranca en "Offer request".
 function candidateOfferStep(p, c){
   if(!CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) return null;
-  const floor = c.status === "Filled" ? "Offer accepted" : "Offer request";
+  const floor = "Offer request";
   const atLeastFloor = (s)=> (s && CANDIDATE_OFFER_STEPS.indexOf(s) >= CANDIDATE_OFFER_STEPS.indexOf(floor)) ? s : floor;
   if(c.offerSubStatus) return atLeastFloor(c.offerSubStatus);
   const entries = activityEntriesChrono(p);
   const enteredMarker = `${c.name}'s status changed from `;
   let since = -1;
-  entries.forEach((e,i)=>{ if(typeof e.text==="string" && e.text.startsWith(enteredMarker) && e.text.endsWith(" to Offer Request.")) since = i; });
+  // La entrada a la oferta: el texto nuevo (" to Filled.", escrito por saveCandidateFillDate()) o el
+  // viejo (" to Offer Request.", de antes de la fusion).
+  entries.forEach((e,i)=>{ if(typeof e.text==="string" && e.text.startsWith(enteredMarker) && (e.text.endsWith(" to Filled.") || e.text.endsWith(" to Offer Request."))) since = i; });
   const prefix = CANDIDATE_OFFER_STEP_PREFIX(c.name);
   let fromLog = null;
   entries.forEach((e,i)=>{
@@ -4826,11 +5092,15 @@ function candidateTreePath(p, c){
 // disabled, children (funcion que devuelve {head, nodes} del siguiente nivel, o null)}.
 function candidateStatusTreeNodes(p, c, levelKey){
   const tone = (s)=> STATUS_META[BATCH_CANDIDATE_STATUS_TONE[s] || "none"].color;
-  const offerAccepted = c.status === "Filled" || c.status === "Hired";
-  const pastOfferLock = offerAccepted
+  // 2026-12-01 (Fill Date = Offer Request): el texto del candidato en Filled decia "already accepted
+  // the offer (Fill Date logged)"; con el modelo del skill, Filled = el hiring manager ya pidio la
+  // oferta. Mismo candado: con la oferta pedida ya no se vuelve a una ronda de entrevistas, si se cae
+  // se usa una salida (18-slas.md: "Si el candidato rechaza la oferta (Offer Declined), queda fuera").
+  const inOfferOrLater = c.status === "Filled" || c.status === "Hired";
+  const pastOfferLock = inOfferOrLater
     ? (c.status === "Hired"
         ? "Not available: this candidate already signed the contract (Hired). If it fell through, use an exit below."
-        : "Not available: this candidate already accepted the offer (Fill Date logged). If it fell through, use an exit below.")
+        : "Not available: the hiring manager already requested this candidate's offer (Filled, Fill Date logged). If it fell through, use an exit below.")
     : null;
   const exits = ()=> [
     {kind:"sep"},
@@ -4839,14 +5109,19 @@ function candidateStatusTreeNodes(p, c, levelKey){
   ];
   const statusNode = (id, s, extra={})=> ({id, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s,
     disabled: !!pastOfferLock, disabledHint: pastOfferLock, ...extra});
+  // 2026-12-01: antes los pasos ANTERIORES a "Offer accepted" se bloqueaban en cuanto habia Fill Date
+  // ("Already past this step: the Fill Date (offer accepted) is logged"). Con Fill Date = Offer Request
+  // (el PRIMER paso), la Fill Date no deja ningun paso atras: los 5 quedan disponibles mientras el
+  // candidato este en Filled ("se pueden saltar pasos", 18-slas.md).
   const offerLevel = ()=>{
-    const fillIdx = c.fillDate ? CANDIDATE_OFFER_STEPS.indexOf("Offer accepted") : -1;
     return {head: "Filled: offer stage (steps can be skipped)", nodes: [
-      ...CANDIDATE_OFFER_STEPS.map((s,i)=>{
+      ...CANDIDATE_OFFER_STEPS.map((s)=>{
         let disabledHint = null;
         if(c.status === "Hired") disabledHint = "Not available: the contract is already signed (Hired), the offer steps are behind this candidate.";
-        else if(i < fillIdx) disabledHint = "Already past this step: the Fill Date (offer accepted) is logged.";
-        return {id:"step:"+s, label:s, hint:CANDIDATE_TREE_HINTS[s], color:STATUS_META.within.color, kind:"offerStep", value:s, disabled:!!disabledHint, disabledHint};
+        const hint = (!CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) && c.status !== "Hired")
+          ? `${CANDIDATE_TREE_HINTS[s]} Picking it moves this candidate to Filled first, which asks for the Fill Date (the day the hiring manager requested the offer).`
+          : CANDIDATE_TREE_HINTS[s];
+        return {id:"step:"+s, label:s, hint, color:STATUS_META.within.color, kind:"offerStep", value:s, disabled:!!disabledHint, disabledHint};
       }),
       {kind:"sep"},
       {id:"hired", label:statusLabel("Hired"), hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"hired",
@@ -4867,7 +5142,9 @@ function candidateStatusTreeNodes(p, c, levelKey){
     ...CANDIDATE_INTERVIEW_TYPES.map(u=> statusNode("round:"+u, u, u===t ? {tag:"again", hint:`Another round of the same type. ${CANDIDATE_TREE_HINTS[u]}`} : {})),
     {kind:"sep"},
     {kind:"label", label:"Selected"},
-    {id:"filled", label:"Filled", hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"offerStep", value:"Offer request",
+    // 2026-12-01: kind "enterOffer" (antes "offerStep" con value "Offer request", que pasaba por el
+    // estado viejo "Offer Request"): entra a Filled pidiendo la Fill Date, ver enterCandidateOfferStage().
+    {id:"filled", label:"Filled", hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"enterOffer", value:"Offer request",
       disabled: c.status === "Hired", disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : null,
       children: offerLevel},
     ...exits(),
@@ -5084,6 +5361,9 @@ async function candTreePick(n){
   closeCandidateStatusTree();
   if(n.kind === "status"){
     if(n.value !== c.status) await updateCandidateStatus(p, c.id, n.value);
+  } else if(n.kind === "enterOffer"){
+    // Ya en Filled: elegir "Filled" otra vez no hace nada (sin fecha nueva que pedir).
+    if(!CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) await enterCandidateOfferStage(p, c);
   } else if(n.kind === "offerStep"){
     await setCandidateOfferStep(p, c, n.value);
   } else if(n.kind === "hired"){
@@ -5091,37 +5371,68 @@ async function candTreePick(n){
     await promptCandidateMilestoneDate(p, c, "hire");
   }
 }
+// ENTRAR A LA OFERTA (2026-12-01, fusion de Offer Request dentro de Filled + Fill Date = Offer
+// Request, ver STATUS_ORDER). 18-slas.md: "Filled | El hiring manager pide la oferta (Offer Request)"
+// y "fillDate (Offer Request)". Un solo camino para que un candidato pase a Filled, sea desde el nodo
+// "Filled" del arbol o desde cualquier sub-paso elegido antes de estar en la oferta:
+//   1. Headcount Group: se pregunta PRIMERO para cual headcount es la oferta (mismo
+//      pickHeadcountForOfferCandidate() de siempre, caso real RD-014/RD-015), antes de pedir la
+//      fecha, porque los dos modales usan el mismo openEditFieldModal() y no se pueden apilar.
+//   2. Se pide la Fill Date (el dia en que el hiring manager pidio la oferta) y se guarda con
+//      saveCandidateFillDate(), que pasa al candidato a Filled y al req (o al headcount elegido) a
+//      Filled con esa fecha. Cancelar no cambia nada.
+// Antes esto era updateCandidateStatus(...,"Offer Request") (sin fecha) y la Fill Date se pedia recien
+// en "Offer accepted": el TTF terminaba en la aceptacion, no en el Offer Request como dice el skill.
+async function enterCandidateOfferStage(p, c){
+  if(c.status === "Hired" || c.status === "Placed") return false;
+  if(!c.targetPositionId && p.headcountGroup){
+    const groupKey = p.headcountGroup + "\u0000" + p.recruiter;
+    const offerSiblings = POSITIONS.filter(x => x.id!==p.id && (x.headcountGroup+"\u0000"+x.recruiter)===groupKey && !x.handoffFrom && !TERMINAL.includes(x.status));
+    if(offerSiblings.length){
+      const targetP = await pickHeadcountForOfferCandidate(p, c, offerSiblings);
+      // Mismo criterio que antes (ver el comentario de targetPositionId que vivia en
+      // updateCandidateStatus()): columna propia pendiente ("Offer Target Position ID"); mientras
+      // tanto se queda en este navegador.
+      c.targetPositionId = targetP.id;
+      // El modal generico se cierra solo 700ms despues de guardar (setTimeout(closeEditFieldModal)
+      // en su boton Save): si el de la fecha se abriera antes, ese cierre diferido se lo llevaria a
+      // el, como si se hubiera cancelado. Se espera a que el del picker termine de cerrarse.
+      await waitForEditFieldModalClosed();
+    }
+  }
+  return await promptCandidateMilestoneDate(p, c, "fill");
+}
+function waitForEditFieldModalClosed(){
+  return new Promise(resolve=>{
+    const started = Date.now();
+    const tick = ()=>{
+      const open = document.getElementById("editFieldModal")?.classList.contains("open");
+      if(!open || Date.now() - started > 3000) return resolve();
+      setTimeout(tick, 50);
+    };
+    tick();
+  });
+}
 // Sub-estado de la oferta (18-slas.md: "se actualiza cuando se sabe, y se pueden saltar pasos").
-// Si el candidato todavia no esta en la oferta, primero pasa por updateCandidateStatus(...,"Offer
-// Request") — el mismo camino de siempre (picker de headcount, Offer Request Date, avance del req).
-// "Offer accepted" ES el Fill Date de siempre (Irth confirmo carta enviada + aceptada), asi que pide
-// esa fecha y la guarda con saveCandidateFillDate(), no por un camino aparte.
+// 2026-12-01: si el candidato todavia no esta en la oferta, primero entra a Filled con su Fill Date
+// (enterCandidateOfferStage(), arriba). Ningun sub-paso pide fecha: "Offer accepted" antes pedia la
+// Fill Date (significado viejo), ya no; el skill solo guarda fillDate (Offer Request), hireDate
+// (contrato), la fecha de inicio y placedDate.
 async function setCandidateOfferStep(p, c, step){
   if(!CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)){
     if(c.status === "Hired") return;
-    const r = await updateCandidateStatus(p, c.id, "Offer Request");
-    if(!r || !r.ok || c.status !== "Offer Request") return;
+    const ok = await enterCandidateOfferStage(p, c);
+    if(!ok || !CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) return;
   }
   const prev = candidateOfferStep(p, c);
-  let justLoggedFill = false;
-  if(step === "Offer accepted" && !c.fillDate){
-    const ok = await promptCandidateMilestoneDate(p, c, "fill");
-    if(!ok) return;
-    justLoggedFill = true;
-  }
-  // Pre-employment screening/cleared vienen DESPUES de aceptar: si se salta directo ahi (permitido,
-  // "se pueden saltar pasos"), el valor guardado sigue en "Offer Request" hasta que alguien loguee
-  // el Fill Date — el sub-estado si se registra igual, que es lo que se supo.
-  if(prev === step && !justLoggedFill){ renderDetailModal(); return; }
+  if(prev === step){ renderDetailModal(); return; }
   c.offerSubStatus = step;
   // BUG REAL 2026-12-01: esto solo quedaba en el candidato (c.offerSubStatus, solo memoria/
   // Activity) — la columna real "Offer Sub-Status" de PositionsTable (creada hoy) nunca se
   // escribia. Se refleja tambien en el req (p.offerSubStatus) y se persiste por header, igual
   // que el resto de columnas nuevas de hoy.
   p.offerSubStatus = step;
-  // El Fill Date recien logueado ya deja su propia entrada ("Fill Date logged for X"), y "Offer
-  // accepted" es exactamente eso: una segunda linea diciendo lo mismo seria ruido en Activity.
-  if(!(justLoggedFill && step === "Offer accepted")){
+  {
     const text = `${CANDIDATE_OFFER_STEP_PREFIX(c.name)}${prev} to ${step}.`;
     p.extra = p.extra || [];
     p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text});
@@ -5145,11 +5456,14 @@ function promptCandidateMilestoneDate(p, c, which){
   const isFill = which === "fill";
   return new Promise(resolve=>{
     let settled = false;
+    // 2026-12-01 (Fill Date = Offer Request, 18-slas.md): antes "Offer Accepted: <nombre>" / "the day
+    // Irth confirmed the candidate accepted the offer". Ahora es el Offer Request del hiring manager.
+    const fillTarget = (isFill && c.targetPositionId && c.targetPositionId !== p.id) ? c.targetPositionId : null;
     openEditFieldModal({
-      title: isFill ? `Offer Accepted: ${c.name}` : `Contract Signed: ${c.name}`,
-      label: isFill ? "Fill Date (the day Irth confirmed the candidate accepted the offer)" : "Hire Date (the day the candidate signed the contract)",
+      title: isFill ? `Offer Requested: ${c.name}` : `Contract Signed: ${c.name}`,
+      label: isFill ? "Fill Date (the day the hiring manager requested the offer)" : "Hire Date (the day the candidate signed the contract)",
       noteHtml: isFill
-        ? `Logging this moves ${escapeHtml(c.name)} to <b>Filled · Offer accepted</b> and this requisition to Filled. It can't be a future date.`
+        ? `Logging this moves ${escapeHtml(c.name)} to <b>Filled · Offer request</b> and ${fillTarget ? `requisition ${escapeHtml(fillTarget)}` : "this requisition"} to Filled. The Fill Date ends Time To Fill. It can't be a future date. The offer letter, acceptance and pre-employment checks are offer steps you can log afterwards, none of them asks for a date.`
         : `Logging this moves ${escapeHtml(c.name)} to <b>Hired</b> and this requisition to Hired. It can't be a future date. Placed happens on its own once the Start Date arrives.`,
       inputType: "date",
       max: localTodayStr(),
@@ -5485,7 +5799,7 @@ function ganttRecentBounds(date){ return { start: ganttAddDays(date, -42), end: 
 // Nunca acorta la ventana futura para un req que SI va a tiempo (sigue siendo el mayor de los dos),
 // solo evita que un req atrasado se recorte por debajo de donde realmente llega ahora mismo.
 function ganttProjectedOrRealEnd(p){
-  const projectedFallback = ganttAddDays(parseD(p.kickoff)||new Date(), SLA_TARGETS.TTF);
+  const projectedFallback = ganttAddDays(parseD(positionStartDateStr(p))||new Date(), SLA_TARGETS.TTF);
   const real = ganttEndPoint(p);
   return projectedFallback > real ? projectedFallback : real;
 }
@@ -5495,7 +5809,7 @@ function ganttScopeWindow(scope, data){
   if(scope === "quarter"){ const b = ganttQuarterBounds(new Date()); return {...b, label:ganttQuarterLabel(new Date())}; }
   if(scope === "year"){ const b = ganttYearBounds(new Date()); return {...b, label:String(new Date().getFullYear())}; }
   if(!data.length) return { start:new Date(), end:new Date(), label:"All time" };
-  const earliest = data.reduce((min,p)=>{ const k=parseD(p.kickoff); return k && (!min || k<min) ? k : min; }, null) || new Date();
+  const earliest = data.reduce((min,p)=>{ const k=parseD(positionStartDateStr(p)); return k && (!min || k<min) ? k : min; }, null) || new Date();
   const latest = data.reduce((max,p)=>{
     const proj = ganttCloseDate(p) || ganttProjectedOrRealEnd(p);
     return proj > max ? proj : max;
@@ -5512,7 +5826,7 @@ function ganttScopeWindow(scope, data){
 // del scope elegido) — un Quarter sigue siendo como maximo esos 3 meses.
 function ganttClampedWindow(win, data){
   if(!data.length) return win;
-  const earliest = data.reduce((min,p)=>{ const k=parseD(p.kickoff); return k && (!min || k<min) ? k : min; }, null);
+  const earliest = data.reduce((min,p)=>{ const k=parseD(positionStartDateStr(p)); return k && (!min || k<min) ? k : min; }, null);
   const latest = data.reduce((max,p)=>{
     const proj = ganttCloseDate(p) || ganttProjectedOrRealEnd(p);
     return (!max || proj > max) ? proj : max;
@@ -5544,8 +5858,11 @@ function ganttClampedWindow(win, data){
 // Consecuencia aceptada: "Positions" ya NO tiene por que sumar exacto con las otras 4 en un
 // trimestre especifico (una req asignada en Q2 pero colocada en Q3 cuenta en el Positions de Q2 Y
 // en el Actual Placements de Q3, nunca en el Actual Placements de Q2) — eso es correcto, no un bug.
+// 2026-12-01 (Assigned): "¿cuantas se asignaron en este periodo?" ahora usa positionStartDateStr() (el
+// Kickoff Email, o la fecha de asignacion si todavia no llego): un req recien asignado sin Kickoff Email
+// ya ES una asignacion de este periodo.
 function positionAssignedInWindow(p, start, end){
-  const k = parseD(p.kickoff);
+  const k = parseD(positionStartDateStr(p));
   return !!k && k >= start && k <= end;
 }
 // Aviso en la fila del Gantt cuando una colocacion (Actual Placements) o un cierre real
@@ -5672,7 +5989,13 @@ function ganttEndPoint(p){
 // nunca tuvo columna propia; se busca en el Activity log real (mismo patron que
 // computeSlaPauseInfo) y si no esta (reqs viejos sin ese log especifico) simplemente no se separa.
 function ganttSegments(p){
-  const kickoff = parseD(p.kickoff);
+  // 2026-12-01 (Assigned, ver STATUS_ORDER): la barra arranca en la asignacion si se conoce (Assigned At)
+  // y si no, en el Kickoff Email como siempre. Antes un req sin Kickoff Date no tenia barra, y con
+  // Assigned todo req nuevo nace asi (la asignacion preliminar llega antes del kickoff email,
+  // 02-kickoff-plazos.md).
+  const assignedD = parseD(assignedDateStr(p));
+  const kickoffD = parseD(p.kickoff);
+  const kickoff = (assignedD && (!kickoffD || assignedD < kickoffD)) ? assignedD : kickoffD;
   if(!kickoff) return [];
   const introReq = parseD(p.intakeRequestedDate);
   // Misma fecha-ancla que usa slaFor() para el TTS/TTF/TTH real (resolveEffectiveIntakeDate,
@@ -5698,12 +6021,15 @@ function ganttSegments(p){
   const ciDateStr = findStatusTransitionDate(p, "Client Interview");
   const ciDateRaw = ciDateStr ? parseD(ciDateStr) : null;
   const ciDate = (ciDateRaw && submitDate && ciDateRaw > submitDate) ? ciDateRaw : null;
-  const offerDate = parseD(p.offerRequestDate);
   const close = ganttCloseDate(p);
   const end = ganttEndPoint(p);
 
+  // 2026-12-01: "Assigned" (si hay fecha de asignacion) antes de "Kickoff" (el Kickoff Email). El
+  // checkpoint de "Offer Request" (p.offerRequestDate) se quito: ya no es un estado, el Offer Request
+  // ES el inicio de Filled (p.fill, 18-slas.md), asi que el tramo de Filled ya arranca ahi.
   const checkpoints = [
-    {key:"Kickoff", date:kickoff},
+    ...(assignedD ? [{key:"Assigned", date:assignedD}] : []),
+    {key:"Kickoff", date:kickoffD},
     {key:"Intake Meeting Requested", date:introReq},
     // introKey es "Intake Pending" (display "Intake Held") o "Intake Meeting Waived" segun cual
     // camino real paso — antes se saltaba directo a "Sourcing" en cuanto habia fecha de intake,
@@ -5712,11 +6038,10 @@ function ganttSegments(p){
     {key:"Sourcing", date:sourcingDate},
     {key:"Submitted", date:submitDate},
     {key:"Client Interview", date:ciDate},
-    {key:"Offer Request", date:offerDate},
     // 2026-11-30 (split Filled -> Hired -> Placed): Filled (p.fill) y Hired (p.hire = contrato
     // firmado) ya tienen fecha real propia, sin estos 2 checkpoints, un req Placed (terminal, que
     // NO pasa por la re-etiqueta del ultimo tramo de mas abajo) se quedaba con el ultimo tramo
-    // conocido (Offer Request) estirado hasta el Start Date, y el tramo Hired nunca se veia.
+    // conocido estirado hasta el Start Date, y el tramo Hired nunca se veia.
     {key:"Filled", date:parseD(p.fill)},
     {key:"Hired", date:parseD(p.hire)},
   ].filter(c=>c.date);
@@ -6219,7 +6544,7 @@ function renderGanttInsights(containerId, positions, key){
     firstTwoChartsHtml = `
       <div class="gantt-mini-chart">
         <div class="gantt-mini-title">SLA Breakdown — This View</div>
-        <div class="gantt-mini-sub">Every position shown in this Progress Chart session right now, by overall SLA status (the worst of Time To Submit/Fill/Hire) — no active-only filter, so a paused, Offer Request, or Filled-but-not-started position that's already behind still counts.</div>
+        <div class="gantt-mini-sub">Every position shown in this Progress Chart session right now, by overall SLA status (the worst of Time To Submit/Fill/Hire) — no active-only filter, so a paused, Filled (offer stage) or Hired-but-not-started position that's already behind still counts.</div>
         <div class="stackbar" id="ganttSlaBar">${["within","risk","out","none"].map(slaSeg).join("")}</div>
         <div class="stackbar-counts" id="ganttSlaCounts">${slaPartsHtml} out of ${positions.length} shown</div>
       </div>`;
@@ -6278,14 +6603,16 @@ function renderGanttInsights(containerId, positions, key){
 // On Hold / On Hold — Internal Candidates) son UNA sola etapa padre, no varias.
 function ganttParentStages(){
   return [
-    {label: statusLabel("Kickoff"), color: "var(--seq-100)", statuses: ["Kickoff"]},
-    {label: "Intake Meeting", color: "var(--seq-300)", statuses: ["Intake Meeting Requested","Intake Pending","Intake Meeting Waived"], title: `Intake Meeting Requested, ${statusLabel("Intake Pending")} or Waived`},
+    // 2026-12-01 (modelo del skill, ver STATUS_ORDER): Assigned entra en la etapa padre "Kickoff" (mismo
+    // color, mismo criterio que los sub-pasos del Intake Meeting); "Offer Request" sale (se fundio en
+    // Filled); el title del Intake dice el nombre nuevo del camino sin reunion en vivo.
+    {label: statusLabel("Kickoff"), color: "var(--seq-100)", statuses: ["Assigned","Kickoff"], title: `${statusLabel("Assigned")} (waiting on the Talent Partner to accept) or ${statusLabel("Kickoff")} (Kickoff Email received)`},
+    {label: "Intake Meeting", color: "var(--seq-300)", statuses: ["Intake Meeting Requested","Intake Pending","Intake Meeting Waived"], title: `Intake Meeting Requested, ${statusLabel("Intake Pending")} or ${statusLabel("Intake Meeting Waived")} (last resort)`},
     {label: statusLabel("Job Creation"), color: "var(--seq-350)", statuses: ["Job Creation"]},
     {label: statusLabel("Sourcing"), color: "var(--seq-400)", statuses: ["Sourcing"]},
     {label: statusLabel("Submitted"), color: "var(--seq-500)", statuses: ["Submitted"]},
     {label: statusLabel("Client Interview"), color: "var(--seq-600)", statuses: ["Client Interview"]},
-    {label: statusLabel("Offer Request"), color: "var(--warning)", statuses: ["Offer Request"]},
-    {label: statusLabel("Filled"), color: "var(--stage-blue)", statuses: ["Filled"]},
+    {label: statusLabel("Filled"), color: "var(--stage-blue)", statuses: ["Filled"], title: `${statusLabel("Filled")}: the hiring manager requested the offer (Fill Date), until the contract is signed`},
     {label: statusLabel("Hired"), color: "var(--stage-teal)", statuses: ["Hired"], title: `${statusLabel("Hired")}: contract signed, waiting on the candidate's start date`},
     {label: statusLabel("Placed"), color: "var(--good)", diamond: true, statuses: ["Placed"], title: `${statusLabel("Placed")}: the candidate actually started (final outcome, marked with a diamond at the end of the bar)`},
     {label: statusLabel("Filled (Internal Hire)"), color: "var(--neutral)", diamond: true, statuses: ["Filled (Internal Hire)"], title: `${statusLabel("Filled (Internal Hire)")}: the client filled it internally, not a Cornerstone placement (final outcome, marked with a diamond at the end of the bar)`},
@@ -6578,8 +6905,8 @@ function renderGanttGroup(key){
       <div class="gantt-filter-group">
         <span class="gantt-filter-label">Recruiter</span>
         <div class="gantt-scope-toggle" id="ganttRecruiterToggle">
-          <button type="button" class="gantt-scope-btn${ganttRecruiterFilter ? "" : " active"}" data-recruiter="" title="${allActiveCount} active requisition${allActiveCount===1?"":"s"} across the whole team right now (On Hold, Offer Request, Filled, Hired and closed ones don't count as active).">All<span class="rec-active-count">${allActiveCount}</span></button>
-          ${recruiters.map(r=>{ const n = recruiterActiveCount(r); return `<button type="button" class="gantt-scope-btn${ganttRecruiterFilter===r ? " active" : ""}" data-recruiter="${escapeHtml(r)}" title="${escapeHtml(r)} has ${n} active requisition${n===1?"":"s"} right now, including any they're helping a teammate on (On Hold, Offer Request, Filled, Hired and closed ones don't count as active).">${recruiterDotHtml(r)}${escapeHtml(r)}<span class="rec-active-count">${n}</span></button>`; }).join("")}
+          <button type="button" class="gantt-scope-btn${ganttRecruiterFilter ? "" : " active"}" data-recruiter="" title="${allActiveCount} active requisition${allActiveCount===1?"":"s"} across the whole team right now (On Hold, Filled, Hired and closed ones don't count as active).">All<span class="rec-active-count">${allActiveCount}</span></button>
+          ${recruiters.map(r=>{ const n = recruiterActiveCount(r); return `<button type="button" class="gantt-scope-btn${ganttRecruiterFilter===r ? " active" : ""}" data-recruiter="${escapeHtml(r)}" title="${escapeHtml(r)} has ${n} active requisition${n===1?"":"s"} right now, including any they're helping a teammate on (On Hold, Filled, Hired and closed ones don't count as active).">${recruiterDotHtml(r)}${escapeHtml(r)}<span class="rec-active-count">${n}</span></button>`; }).join("")}
         </div>
       </div>
       <div class="gantt-filter-group">
@@ -6935,13 +7262,19 @@ function renderKpis(){
   // propia fecha de evento. REEMPLAZADO 2026-11-30 por la regla general "req mas nueva arriba, sin
   // excepciones": ya no se ordena aqui, todas las tarjetas se ordenan juntas por Kickoff Date
   // descendente mas abajo (ver allStats.forEach(...sortByKickoffDesc...)).
-  const potentialPlacements = activeSourceSet.filter(p=>p.status === "Offer Request");
+  // 2026-12-01 (fusion de Offer Request dentro de Filled, ver STATUS_ORDER): con el modelo del skill las
+  // 2 etapas "en curso pero ya no activas" son Filled (el hiring manager pidio la oferta, hasta que se
+  // firma el contrato) y Hired (contrato firmado, esperando la fecha de inicio), 18-slas.md. Las 2
+  // tarjetas de siempre (key "potential" y "filled") pasan a contar EXACTAMENTE esas 2 etapas, cada una
+  // con el nombre del skill: la de "Potential Placements" (Offer Request, un estado que ya no existe)
+  // ahora es "Filled", y la de "Filled" (que mezclaba oferta aceptada + Hired) ahora es "Hired".
+  const potentialPlacements = activeSourceSet.filter(p=>p.status === "Filled");
   // 2026-11-30 (split Filled -> Hired -> Placed): "Hired" (contrato firmado, todavia no empieza)
   // cae en esta MISMA tarjeta en vez de una nueva, sigue siendo "ya no es trabajo activo, pero
   // todavia no es un placement", exactamente lo que esta tarjeta ya cuenta. Sin esto, un req en
   // Hired no aparecia en NINGUNA tarjeta (no es Active, no es Placed). Si se quiere separar en su
   // propia tarjeta, es una decision de diseño aparte (ver el restyle pendiente en Figma).
-  const filledNow = activeSourceSet.filter(p=>p.status === "Filled" || p.status === "Hired");
+  const filledNow = activeSourceSet.filter(p=>p.status === "Hired");
   // Placements (antes "Actual Placements") — un placement real exige DOS cosas: que el status
   // diga Hired Y que la fecha real de Start Date YA HAYA LLEGADO (hoy >= esa fecha). No basta con
   // que el campo status ya diga "Hired": encontrado en vivo el mismo dia (auditoria pedida por
@@ -6971,8 +7304,8 @@ function renderKpis(){
       desc: scopeWin
         ? (isPastPeriod
             ? `Active always means right now, never "back then" — ${scopeWin.label} already ended, so this is always 0 here. Check the current quarter or All time for the real active count.`
-            : `Currently being worked, right now — same as All time (a req doesn't stop being active just because you're looking at ${scopeWin.label}). Excludes Filled, both On Hold statuses, and closed outcomes.`)
-        : "Currently being worked — excludes Filled (offer already accepted), both On Hold statuses, and closed outcomes."},
+            : `Currently being worked, right now — same as All time (a req doesn't stop being active just because you're looking at ${scopeWin.label}). Excludes Filled, Hired, both On Hold statuses, and closed outcomes.`)
+        : "Currently being worked — excludes Filled (the hiring manager already requested the offer), Hired, both On Hold statuses, and closed outcomes."},
   ];
   // 5a tarjeta agregada 2026-09-25 (Nicolas, con los numeros reales delante: "tenemos 30
   // posiciones, pero solo 16 activas, 3 en potential placements y otras 7 en actual placements.
@@ -7030,14 +7363,14 @@ function renderKpis(){
     : [];
   const outcomeStats = [
     otherStat,
-    {key:"potential", label:"Potential Placements", value:potentialPlacements.length, positions:potentialPlacements,
-      color:"var(--warning)", desc: scopeWin
-        ? `At Offer Request right now (0 if ${scopeWin.label} is a past period — an offer waiting on a response only means something right now). The offer hasn't been accepted yet — see Filled for that.`
-        : "At Offer Request — an offer is out, waiting on the candidate's response. Not yet accepted."},
-    {key:"filled", label:"Filled", value:filledNow.length, positions:filledNow,
+    {key:"potential", label:"Filled", value:potentialPlacements.length, positions:potentialPlacements,
       color:"var(--stage-blue)", desc: scopeWin
-        ? `Offer accepted right now, including those already Hired (contract signed). Always 0 if ${scopeWin.label} is a past period, same rule as Active/Potential/On Hold. Waiting on the contract signature and then the candidate's real Start Date to arrive. Not yet a confirmed placement, even if a Start Date is already scheduled.`
-        : "Offer accepted, including those already Hired (contract signed). Waiting on the contract signature and then the candidate's real Start Date to arrive. Not yet a confirmed placement, even if a Start Date is already scheduled."},
+        ? `In the offer stage right now: the hiring manager requested the offer (Fill Date), and the contract isn't signed yet. Always 0 if ${scopeWin.label} is a past period, an offer in progress only means something right now. Offer letter, acceptance and pre-employment checks are steps inside this stage.`
+        : "In the offer stage: the hiring manager requested the offer (Fill Date), and the contract isn't signed yet. Offer letter, acceptance and pre-employment checks are steps inside this stage."},
+    {key:"filled", label:"Hired", value:filledNow.length, positions:filledNow,
+      color:"var(--stage-teal)", desc: scopeWin
+        ? `Contract signed right now, waiting on the candidate's real Start Date to arrive. Always 0 if ${scopeWin.label} is a past period, same rule as Active/Filled/On Hold. Not yet a confirmed placement, even if a Start Date is already scheduled.`
+        : "Contract signed, waiting on the candidate's real Start Date to arrive. Not yet a confirmed placement, even if a Start Date is already scheduled."},
     {key:"actual", label:"Placements", value:actualPlacements.length, positions:actualPlacements,
       color:"var(--good)", desc: scopeWin
         ? `Confirmed placements whose candidate's Start Date has actually arrived, falling within ${scopeWin.label}. A future Start Date never counts here, and neither does a signed contract (Hired) on its own.`
@@ -7045,7 +7378,7 @@ function renderKpis(){
   ];
   if(isCurrentPeriod){
     outcomeStats.push({key:"carriedover", label:"Carried Over From Earlier Periods", value:carriedOverPositions.length, positions:carriedOverPositions,
-      color:"var(--brand)", desc:`Of every number above (Active, Potential Placements, Filled, On Hold, Cancelled & Filled Internally, Placements), ${carriedOverPositions.length} were actually assigned before ${scopeWin.label} started, no matter how they turned out — this just says where they came from.`});
+      color:"var(--brand)", desc:`Of every number above (Active, Filled, Hired, On Hold, Cancelled & Filled Internally, Placements), ${carriedOverPositions.length} were actually assigned before ${scopeWin.label} started, no matter how they turned out — this just says where they came from.`});
   }
   const maxVal = funnelStats[0].value || 1;
   const allStats = [...funnelStats, ...outcomeStats];
@@ -7216,7 +7549,11 @@ function renderDonut(elId, rows, colors, totalLabel, size, centerOverride, onCli
 // adelante (Sourcing/Screening, Submitted, Client Interview — todo trabajo activo real de
 // principio a fin, no solo el arranque) = 1.0, el techo. Con sus propios numeros (7 reqs: 3 en
 // Sourcing, 4 en Kickoff/Intake Requested) esto da 3(1.0)+4(0.5)=5.0/7 en vez de 3.5/7.
+// 2026-12-01: "Assigned" (estado nuevo, ver STATUS_ORDER) pesa igual que Kickoff: es el mismo tramo
+// "esperando al cliente/arrancando" de arriba (aceptar + esperar el kickoff email). Sin entrada en este
+// mapa, un req en Assigned no habria pesado nada en la carga del reclutador. Offer Request ya no existe.
 const STAGE_WEIGHT = {
+  "Assigned": 0.5,
   "Kickoff": 0.5,
   "Intake Meeting Requested": 0.5,
   "Intake Pending": 0.75,
@@ -7418,7 +7755,7 @@ function renderPositions(){
       <td>${statusChip(p.status)}</td>
       <td>${escapeHtml(p.kickoff)||'-'}</td>
       <td>${slaChip(s.TTS)}</td><td>${slaChip(s.TTF)}</td><td>${slaChip(s.TTH)}</td>
-      <td>${escapeHtml(p.offerRequestDate)||'-'}</td>
+      ${/* 2026-12-01: aqui iba la celda de "Offer Request Date"; ver el comentario del <thead>. */""}
       <td>${escapeHtml(p.fill)||'-'}</td>
       <td>${escapeHtml(p.hire)||'-'}</td>
       <td>${escapeHtml(p.startDate)||'-'}</td>
@@ -7530,6 +7867,17 @@ function slaChip(s, metricKey){
   const ho = s.handoffInfo;
   const handoffNote = ho ? `<span class="sla-chip-handoff" title="This requisition was handed off from ${ho.from} to ${ho.to || "the new recruiter"} (accepted ${ho.acceptedDate || "pending"}) — the SLA clock is unaffected by the handoff, it still counts from the original intake meeting (${ho.originalIntake || "n/a"}).">⇄</span>` : "";
   const metricPrefix = metricKey ? `${escapeHtml(metricKey)} ` : "";
+  // 2026-12-01 (TTS por conteo, ver slaFor()): el chip de TTS ya no es "Nd/9d". Muestra enviados contra
+  // la meta del skill ("3-5") y, mientras la ventana de 8 dias habiles siga abierta, cuantos dias
+  // habiles le quedan; ya cerrada, "in 8d". El title lo explica completo (regla de texto autoexplicativo).
+  if(s.metric === "TTS" && s.status !== "none"){
+    const goal = `${s.goalMin}-${s.goalMax}`;
+    const text = s.windowOpen
+      ? `${s.submitted}/${goal} · ${s.daysLeft}d left`
+      : `${s.submitted}/${goal} in ${s.target}d`;
+    const title = `Time To Submit: ${s.submitted} candidate${s.submitted===1?"":"s"} submitted within the first ${s.target} business days of sourcing (sourcing starts the business day after the Intake Meeting). The goal is at least ${s.goalMin} to ${s.goalMax}, and more is better. ${s.windowOpen ? `Today is sourcing day ${s.dayNow} of ${s.target}, ${s.daysLeft} business day${s.daysLeft===1?"":"s"} left (the window closes on ${s.windowEndStr}).` : `The window closed on ${s.windowEndStr}.`}`;
+    return `<span class="sla-chip ${s.status}" title="${escapeHtml(title)}"><span class="dot" style="background:${m.color}"></span>${metricPrefix}${text}${holidayNote}${handoffNote}</span>`;
+  }
   return `<span class="sla-chip ${s.status}"><span class="dot" style="background:${m.color}"></span>${metricPrefix}${s.status==="none" ? "-" : s.elapsed+"d/"+s.target+"d"}${holidayNote}${handoffNote}</span>`;
 }
 // BUG REAL encontrado 2026-09-21 (Nicolas, RD-071: TTS/TTF/TTH los 3 en Out Of SLA a la vez, pero
@@ -7595,8 +7943,13 @@ function attentionRowsHtml(slaRows, completionRows){
     // solo, sin contexto, se lee como si el reclutador no hubiera hecho nada — misma logica que el
     // marcador de Handoff en slaChip(): explicar la anomalia inline en vez de dejar que se
     // malinterprete un numero que en el fondo esta bien explicado.
+    // 2026-12-01 (Filled empieza en el Offer Request, ver STATUS_ORDER): decia "waiting on Irth to send
+    // the Offer Request", pero en el skill el Offer Request lo pide el HIRING MANAGER (18-slas.md:
+    // "Filled | El hiring manager pide la oferta (Offer Request)"), y en cuanto lo pide el req ya esta
+    // Filled y deja de estar activo (NOT_ACTIVELY_WORKED). Un candidato elegido sin Filled todavia es
+    // justo eso: esperando que el hiring manager pida la oferta.
     const placedNote = p.placedCandidate
-      ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">⇄ ${escapeHtml(p.placedCandidate)} already selected — waiting on Irth to send the Offer Request.</div>`
+      ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">⇄ ${escapeHtml(p.placedCandidate)} already selected — waiting on the hiring manager's Offer Request (that moves this requisition to Filled).</div>`
       : "";
     return {p, html: `
     <div class="pending-offer-row clickable-stat" data-id="${escapeHtml(p.id)}">
@@ -7615,7 +7968,7 @@ function attentionRowsHtml(slaRows, completionRows){
     // (que ya usa completionFlags(), correctamente consciente del handoff).
     const cls = p.handoffFrom
       ? ((c.stepHandoff.overdue || c.stepRemarkCadence.overdue) ? "out" : "risk")
-      : ((c.step1.status==="out" || c.step2.overdue || c.stepRemarkCadence.overdue) ? "out" : "risk");
+      : ((c.stepAccept.overdue || c.step1.status==="out" || c.step2.overdue || c.stepRemarkCadence.overdue) ? "out" : "risk");
     // step1 mide "intake pedido", no "aceptado" (esos son dos campos distintos, ver
     // p.recruiterAcceptedDate vs p.intakeRequestedDate) — el label tiene que distinguir "nunca
     // acepto nada" de "ya acepto pero todavia no pide el intake", si no dice "Not
@@ -7625,7 +7978,13 @@ function attentionRowsHtml(slaRows, completionRows){
     // mencionar tambien el remark; completionFlags() de abajo ya lista las dos cosas por separado.
     const label = p.handoffFrom
       ? (c.stepHandoff.overdue ? "Escalate" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue"))
-      : (c.step1.status==="out" ? (p.recruiterAcceptedDate ? "Intake Not Requested" : "Not Accepted") : (c.step2.overdue ? "Escalate" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue")));
+      // 2026-12-01 (modelo del skill, ver completionFlags()): aceptar tiene su propio reloj (stepAccept,
+      // desde la asignacion), step1 es solo el Kickoff Note, y el Intake Meeting ya no se "escala" a una
+      // persona: se pide la razon para extender a 5 dias.
+      : (c.stepAccept.overdue ? "Not Accepted"
+        : (c.step1.status==="out" ? "Kickoff Note Not Sent"
+        : (c.step2.overdue ? (c.step2.needsExtensionReason ? "Intake Reason Needed" : "Intake Overdue")
+        : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue"))));
     return {p, cls, html: `
     <div class="pending-offer-row clickable-stat" data-id="${escapeHtml(p.id)}">
       <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px;">${completionFlags(p).join(" · ")}</div></div>
@@ -7678,7 +8037,15 @@ function buildTimeline(p){
   // Sin escapeHtml aqui — timelineListHtml() ya escapa e.text completo una sola vez al renderizar
   // (ver render mas abajo); escaparlo tambien aqui produciria doble-escape en cualquier nombre con
   // caracteres especiales (ej. un apostrofe).
-  if(p.kickoff) entries.push({date:p.kickoff, type:"auto", text:`Requisition successfully kicked off. Assigned and waiting on ${p.recruiter || "the recruiter"} to accept.`});
+  // 2026-12-01 (Assigned, ver STATUS_ORDER): con fecha de asignacion (Assigned At) son 2 hechos
+  // distintos, como en el skill ("La asignacion tiene dos momentos", 02-kickoff-plazos.md): la
+  // asignacion (y la espera del Accept) y despues el Kickoff Email. Los reqs viejos sin Assigned At
+  // conservan la linea combinada de siempre, porque ahi las 2 cosas se registraron como la misma fecha.
+  const assignedOn = assignedDateStr(p);
+  if(assignedOn){
+    entries.push({date:assignedOn, type:"auto", text:`Requisition assigned to ${p.recruiter || "the recruiter"}, waiting on acceptance (within 1 business day).`});
+    if(p.kickoff) entries.push({date:p.kickoff, type:"auto", text:"Kickoff Email received, the SLA clocks start."});
+  } else if(p.kickoff) entries.push({date:p.kickoff, type:"auto", text:`Requisition successfully kicked off. Assigned and waiting on ${p.recruiter || "the recruiter"} to accept.`});
   // recruiterAcceptedDate normalmente ya queda reflejado por la accion real ("Accepted the
   // assignment.", logueada por acceptAssignment()) — pero si esa escritura se perdio en el
   // camino (misma condicion de carrera que ya se arreglo con la cola de escrituras, pero para
@@ -7728,7 +8095,9 @@ function buildTimeline(p){
   if(p.intakeRequestedDate && !hasStatusChangeTo("Intake Meeting Requested")) entries.push({date:p.intakeRequestedDate, type:"auto", text:"Requisition accepted, intake meeting requested."});
   if(p.intake && !hasStatusChangeTo("Intake Pending")) entries.push({date:p.intake, type:"auto", text:"Intake meeting held."});
   if(p.submit && !hasStatusChangeTo("Submitted")) entries.push({date:p.submit, type:"auto", text:"Candidate submitted to the hiring manager."});
-  if(p.fill   && !hasStatusChangeTo("Filled")) entries.push({date:p.fill,   type:"auto", text:"Offer accepted, position filled."});
+  // 2026-12-01 (Fill Date = Offer Request, 18-slas.md): decia "Offer accepted, position filled.". Tambien
+  // reconoce el texto viejo "to Offer" (la entrada a Offer Request, que ahora es la entrada a Filled).
+  if(p.fill   && !hasStatusChangeTo("Filled") && !hasStatusChangeTo("Offer Request") && !(p.extra||[]).concat(p.remarksHistory||[]).some(e=>e.type==="status" && typeof e.text==="string" && / to Offer( \(|\.)/.test(e.text))) entries.push({date:p.fill,   type:"auto", text:"The hiring manager requested the offer, requisition Filled."});
   // 2026-11-30 (split Filled -> Hired -> Placed): p.hire ahora es el contrato firmado (Hired), y
   // el placement real es p.startDate ya llegado (Placed), 2 lineas sinteticas distintas, cada una
   // con su propio "ya logueado" real. Placed solo si el status de verdad llego ahi (un Start Date
@@ -8038,20 +8407,34 @@ function nextKnownIndex(steps, i, includeOutcome){
 // distinta sin el calendario.
 function buildFlowSteps(p){
   const steps = [];
-  steps.push({
-    key:"kickoff", label:"Kickoff", date:p.kickoff, color:STAGE_COLORS["Kickoff"],
-    time: findActivityTime(p, t=>t.includes("kicked off")),
-  });
+  // 2026-12-01 (modelo de estados del skill, ver STATUS_ORDER): con fecha de asignacion, el orden real
+  // del skill es Assigned -> Accepted -> Kickoff (Kickoff Email): la asignacion preliminar y el Accept
+  // pasan ANTES del kickoff email (02-kickoff-plazos.md, 06-tracker.md). Sin ella (reqs viejos), el
+  // orden de siempre: Kickoff -> Accepted.
   const acceptedDateStr = p.handoffFrom ? p.handoffAcceptedDate : p.recruiterAcceptedDate;
-  steps.push({
+  const acceptedStep = {
     key:"accepted", label: p.handoffFrom ? `Handoff Accepted (from ${p.handoffFrom})` : "Assignment Accepted",
     date: acceptedDateStr, color:STAGE_COLORS["Kickoff"],
     time: findActivityTime(p, t=>t.includes("Accepted the assignment") || t.includes("Handoff accepted")),
-    pendingNote: `Waiting on ${p.recruiter||"the recruiter"} to accept`,
-  });
+    pendingNote: `Waiting on ${p.recruiter||"the recruiter"} to accept (1 business day)`,
+  };
+  const kickoffStep = {
+    key:"kickoff", label: assignedDateStr(p) ? "Kickoff Email" : "Kickoff", date:p.kickoff, color:STAGE_COLORS["Kickoff"],
+    time: findActivityTime(p, t=>t.includes("kicked off") || t.includes("Kickoff Email received")),
+    pendingNote: "Kickoff Email not received yet",
+  };
+  if(assignedDateStr(p)){
+    steps.push({key:"assigned", label:"Assigned", date:assignedDateStr(p), color:STAGE_COLORS["Assigned"],
+      time: (typeof p.assignedAt === "string" && p.assignedAt.length > 10) ? p.assignedAt.slice(11,16) : null});
+    steps.push(acceptedStep);
+    steps.push(kickoffStep);
+  } else {
+    steps.push(kickoffStep);
+    steps.push(acceptedStep);
+  }
   if(p.intakeWaivedReason){
     steps.push({
-      key:"intake", label:"Intake Meeting Waived", color:STAGE_COLORS["Intake Meeting Waived"],
+      key:"intake", label:statusLabel("Intake Meeting Waived"), color:STAGE_COLORS["Intake Meeting Waived"],
       date: p.intakeWaivedDate || findStatusTransitionDate(p,"Intake Meeting Waived"),
       subNote: p.intakeWaivedReason.length > 60 ? p.intakeWaivedReason.slice(0,57)+"…" : p.intakeWaivedReason,
     });
@@ -8094,15 +8477,12 @@ function buildFlowSteps(p){
     time: findActivityTime(p, t=>t.includes("to Client Interview") || t.includes("to Client Review")),
     pendingNote:"No candidate advanced yet",
   });
+  // 2026-12-01 (fusion de Offer Request dentro de Filled): el paso aparte "Offer Request"
+  // (p.offerRequestDate) se quito; Filled empieza en el Offer Request (18-slas.md), con la Fill Date.
   steps.push({
-    key:"offerRequest", label:"Offer Request", date:p.offerRequestDate, color:STAGE_COLORS["Offer Request"],
-    time: findActivityTime(p, t=>t.includes("to Offer Request")),
-    pendingNote:"Not there yet",
-  });
-  steps.push({
-    key:"filled", label:"Filled", date:p.fill, color:STAGE_COLORS["Filled"],
-    time: findActivityTime(p, t=>t.includes("to Filled")),
-    pendingNote:"Offer not accepted yet",
+    key:"filled", label:"Filled (Offer Requested)", date:p.fill, color:STAGE_COLORS["Filled"],
+    time: findActivityTime(p, t=>t.includes("to Filled") || t.includes("to Offer")),
+    pendingNote:"Offer not requested yet",
   });
   // 2026-11-30 (split Filled -> Hired -> Placed): antes un solo paso "Placed (Start Date)" con
   // p.hire. Ahora 2 pasos reales: Hired (contrato firmado, p.hire) y Placed (primer dia,
@@ -8164,7 +8544,7 @@ function computeFlowRowMeta(p, steps){
   });
 }
 function renderRequisitionFlow(p){
-  if(!p.kickoff) return "";
+  if(!positionStartDateStr(p)) return "";
   const rows = computeFlowRowMeta(p, buildFlowSteps(p));
   const stepsHtml = rows.map(({step, state, dateLine})=>`
     <div class="flowh-step ${state}${step.warn?" warn":""}">
@@ -8270,7 +8650,9 @@ function renderDetailModal(){
   // aca como facts de solo lectura (nunca editables aca, eso sigue siendo por candidato en
   // Submission Batches — ver el "2026-09-23/24" mas abajo) que SIEMPRE se muestran si el campo
   // tiene valor, sin importar si hay o no un candidato de batch detras.
-  if(p.fill) outcomeFacts.push({label:"Fill Date", value:escapeHtml(p.fill)});
+  // 2026-12-01: la etiqueta dice que es la fecha del Offer Request (18-slas.md: "fillDate (Offer Request)").
+  if(p.fill) outcomeFacts.push({label:"Fill Date (Offer Requested)", value:escapeHtml(p.fill)});
+  if(p.status === "Filled" && p.offerSubStatus) outcomeFacts.push({label:"Offer Step", value:escapeHtml(p.offerSubStatus)});
   // 2026-11-30 (split Filled -> Hired -> Placed): p.hire ya no es "Hire (Start)", es el contrato
   // firmado; el primer dia real vive aparte en p.startDate (columna nueva "Start Date").
   if(p.hire) outcomeFacts.push({label:"Hire Date (Contract Signed)", value:escapeHtml(p.hire)});
@@ -8314,8 +8696,11 @@ function renderDetailModal(){
   // duplicado dos veces en la misma pantalla (Nicolas: "no necesito que pongas el comentario,
   // solo que digas que abajo en requisition completion esta el comentario"). Aqui solo queda el
   // chip, apuntando a donde esta la razon real.
-  const intakeWaivedChip = ()=> `<span class="intake-waived-badge" title="${escapeHtml(p.intakeWaivedReason || "")}${p.intakeWaivedReason ? " — " : ""}Full details in Requisition Completion below.">⊘ Intake Waived</span>${
-    p.intakeWaivedEvidenceLink ? ` <a href="${escapeHtml(p.intakeWaivedEvidenceLink)}" target="_blank" rel="noopener" class="fact-edit-link" style="font-size:10.5px;">View Email ↗</a>` : ""
+  // 2026-12-01 (Intake Via Written Questionnaire, ver STATUS_DISPLAY/openWaiveIntakeModal()): "⊘ Intake
+  // Waived" / "View Email" -> el nombre del skill (03-intake.md, "Cuestionario escrito (ultimo
+  // recurso)") y la evidencia que de verdad se adjunta ahora (las respuestas escritas).
+  const intakeWaivedChip = ()=> `<span class="intake-waived-badge" title="No live Intake Meeting: last resort, the hiring manager answered the Intake Guide questions in writing. ${escapeHtml(p.intakeWaivedReason || "")}${p.intakeWaivedReason ? " — " : ""}Full details in Requisition Completion below.">⊘ Written Questionnaire</span>${
+    p.intakeWaivedEvidenceLink ? ` <a href="${escapeHtml(p.intakeWaivedEvidenceLink)}" target="_blank" rel="noopener" class="fact-edit-link" style="font-size:10.5px;">View Answers ↗</a>` : ""
   }`;
   // BUG REAL encontrado 2026-09-15 (Nicolas, RD-019 despues del handoff a David: "estoy seguro
   // que yo puse el comentario... pero no sale por ningun lado"). El `!p.handoffFrom` de aqui (y
@@ -8331,7 +8716,7 @@ function renderDetailModal(){
     intakeWaiveStepForTimeline.waived
       ? `<div style="margin-top:4px;">${intakeWaivedChip()} <button class="fact-edit-link" type="button" id="editIntakeWaivedBtn">Edit</button></div>`
       : intakeWaiveStepForTimeline.status !== "done"
-        ? `<button class="fact-edit-link" type="button" id="editIntakeWaivedBtn" style="margin-top:4px; display:block;">Waive This Intake Meeting &rarr;</button>`
+        ? `<button class="fact-edit-link" type="button" id="editIntakeWaivedBtn" style="margin-top:4px; display:block;" title="Last resort only, for an urgent or special case where no live Intake Meeting can happen. A live Intake Meeting is always assumed.">No Live Intake Possible? Written Questionnaire (Last Resort) &rarr;</button>`
         : "";
   // Fill Date/Start Date se QUITARON de Timeline (2026-09-23/24, decision explicita de Nicolas —
   // "se quitan de Timeline, solo viven en el candidato") — ni siquiera de solo lectura aqui, para
@@ -8366,7 +8751,7 @@ function renderDetailModal(){
     }
     const canConfirm = p.status === "Intake Pending" || p.status === "Intake Meeting Waived";
     if(!canConfirm){
-      const lockHint = "Available once the Intake Meeting is held (or waived).";
+      const lockHint = "Available once the Intake Meeting is held (or, as a last resort, the written questionnaire is answered).";
       return `<div><div class="fact-label" title="${escapeHtml(tip)}">${label}${STATUS_ORDER.indexOf(p.status) < STATUS_ORDER.indexOf("Intake Pending") ? ` <span class="tl-lock" title="${lockHint}">&#128274;</span>` : ""}</div><div class="fact-value" style="padding:6px 0;">-</div></div>`;
     }
     return `<div>
@@ -8396,7 +8781,7 @@ function renderDetailModal(){
             <button type="button" class="fact-date-input" id="submissionDateTrigger" style="text-align:left;"${!p.intake ? " disabled" : ""}>Set by the first submitted candidate &rarr;</button>
           </div>`}
     </div>
-    <div class="panel-sub" style="margin:-4px 0 24px;">Fill Date, Hire Date (contract signed) and Start Date are logged on each candidate's card in Candidates Submitted below, once that candidate reaches the offer stage.</div>
+    <div class="panel-sub" style="margin:-4px 0 24px;">Fill Date (the day the hiring manager requested the offer), Hire Date (contract signed) and Start Date are logged on each candidate's card in Candidates Submitted below: the Fill Date when the candidate moves to Filled, the other two after it.</div>
     <div style="margin-bottom:24px;">
       <button class="btn primary small" id="modalDatesSave" type="button">Save Dates</button>
       <span id="modalDatesMsg" style="font-size:11px; color:var(--text-muted); margin-left:8px;"></span>
@@ -8417,7 +8802,7 @@ function renderDetailModal(){
       </button>
       <div class="status-dropdown-menu" id="statusDropdownMenu">
         ${STATUS_ORDER.map(st=>`
-          <div class="status-dropdown-item" data-status="${escapeHtml(st)}">
+          <div class="status-dropdown-item" data-status="${escapeHtml(st)}"${STATUS_SUBTITLE[st] ? ` title="${escapeHtml(STATUS_SUBTITLE[st])}"` : ""}>
             <span class="dot" style="background:${STAGE_COLORS[st] || "var(--neutral)"}"></span>${escapeHtml(statusLabel(st))}
           </div>`).join("")}
       </div>
@@ -8717,7 +9102,9 @@ function renderDetailModal(){
       ${slaChip(s[c.key])}
     </div>`).join("");
 
-  const completionVisible = !!p.kickoff;
+  // 2026-12-01 (Assigned): visible tambien sin kickoff email, en cuanto hay fecha de asignacion, porque
+  // el primer SLA del skill (aceptar en 1 dia habil) corre desde la asignacion.
+  const completionVisible = !!positionStartDateStr(p);
   document.getElementById("modalCompletionTitle").style.display = completionVisible ? "" : "none";
   if(completionVisible){
     const c = computeCompletion(p);
@@ -8754,10 +9141,14 @@ function renderDetailModal(){
     // contradictorio. La razon ahora vive bajo "Request Intake Meeting" (la tarjeta que de
     // verdad representa la decision de no pedirla), y la tarjeta "Intake Meeting Held" completa
     // desaparece cuando esta waived — ya no hay nada real que "held" pueda describir.
+    // 2026-12-01 (modelo del skill, 18-slas.md filas 1 y 2): la tarjeta se llamaba "Accept Requisition &
+    // Request Intake", con los 2 chips contados desde el kickoff. Ahora: "Accept" se cuenta desde la
+    // asignacion (Assigned), y el segundo chip es el Kickoff Note (que es el correo que pide el intake),
+    // contado desde el Kickoff Email, a mas tardar el dia 2.
     const completionCards = [
-      p.handoffFrom ? null : {label:"Accept Requisition & Request Intake", tag:"Recruiter Owned", chips: [
-          {subLabel:"Accept", chip: recruiterChip(c.stepAccept)},
-          {subLabel:"Request Intake Meeting", chip: recruiterChip(c.stepIntakeRequest, "Intake Meeting Waived")},
+      p.handoffFrom ? null : {label:"Accept Requisition & Send Kickoff Note", tag:"Recruiter Owned", chips: [
+          {subLabel:"Accept (from assignment)", chip: recruiterChip(c.stepAccept)},
+          {subLabel:"Kickoff Note (from Kickoff Email)", chip: recruiterChip(c.stepIntakeRequest, "Written Questionnaire")},
         ], note: c.stepIntakeRequest.waived ? p.intakeWaivedReason : null, noteIsWaived: c.stepIntakeRequest.waived},
       p.handoffFrom
         // BUG REAL encontrado 2026-09-15 (Nicolas, RD-019: handed off a David con un intake
@@ -8769,9 +9160,17 @@ function renderDetailModal(){
             note: c.stepHandoff.status==="waiting" ? `Handed off from ${escapeHtml(p.handoffFrom)}, ${ESCALATION_CONTACT} tracks that context gets confirmed quickly.`
               : c.stepHandoff.status==="done" ? `Confirmed on ${p.handoffAcceptedDate}.` : null,
             waivedNote: c.step2.waived ? p.intakeWaivedReason : null}
+        // 2026-12-01 (18-slas.md fila 3 y 02-kickoff-plazos.md punto 2): la nota decia "Within Irth's
+        // 5-day ceiling, <persona> tracks hiring-manager calendars". El skill: 3 dias habiles desde el
+        // Kickoff Email, extensibles a 5 solo con una razon registrada; si no hay hueco, se flaguea en el
+        // grupo de Teams. Sin nombres de personas (SKILL.md regla 7). El boton de la razon vive aqui
+        // (#intakeExtensionBtn, ver mas abajo).
         : (c.step2.waived ? null : {label:"Intake Meeting Held", tag:"Follow-Up Only", chip: followUpChip(c.step2),
-            note: c.step2.status==="waiting" ? `Within Irth's 5-day ceiling, ${ESCALATION_CONTACT} tracks hiring-manager calendars to keep it on track.`
-              : c.step2.status==="done" ? `Held on ${p.intake}.` : null}),
+            note: c.step2.status==="done" ? `Held on ${p.intake}.`
+              : c.step2.extended ? `Extended to 5 business days from the Kickoff Email. Reason: ${p.intakeExtensionReason}`
+              : c.step2.needsExtensionReason ? "The Intake Meeting has not been held yet and 3 business days have passed since the Kickoff Email. Why could it not be held? A reason is required to extend to 5 business days. If the hiring manager's calendar has no slot, flag it in the role's Teams group."
+              : (c.step2.status==="waiting" ? "The Intake Meeting goes on the hiring manager's calendar within 3 business days of the Kickoff Email (extendable to 5 only with a logged reason)." : null),
+            extensionButton: !isView && !p.intake && !c.step2.waived && c.step2.status !== "none"}),
       // Regla nueva desde RULES_CUTOVER_DATE (ver stepRemarkCadence en computeCompletion):
       // nunca aparece en reqs de antes del cutover, para que nunca se sienta retroactiva.
       reqIsPostCutover(p) ? {label:"Remarks Logged", tag:"Recruiter Owned", chip: recruiterChip(c.stepRemarkCadence),
@@ -8792,16 +9191,24 @@ function renderDetailModal(){
         ${cc.note ? (cc.noteIsWaived
             ? `<div class="alert-banner tier-yellow compact" style="margin:6px 0 0;">${escapeHtml(cc.note)}${evidenceLinkHtml}</div>`
             : `<div class="panel-sub" style="margin:6px 0 0; font-size:11px;">${escapeHtml(cc.note)}</div>`) : ""}
-        ${cc.waivedNote ? `<div class="alert-banner tier-yellow compact" style="margin:6px 0 0;">Intake Meeting Waived: ${escapeHtml(cc.waivedNote)}${evidenceLinkHtml}</div>` : ""}
+        ${cc.waivedNote ? `<div class="alert-banner tier-yellow compact" style="margin:6px 0 0;">${escapeHtml(statusLabel("Intake Meeting Waived"))}: ${escapeHtml(cc.waivedNote)}${evidenceLinkHtml}</div>` : ""}
+        ${cc.extensionButton ? `<button type="button" class="fact-edit-link" id="intakeExtensionBtn" style="margin-top:6px; display:block;" title="18-slas.md: the Intake Meeting can be extended from 3 to 5 business days only if you log why it couldn't happen in the first 3.">${p.intakeExtensionReason ? "Edit the extension reason" : "Add reason and extend to 5 days"} &rarr;</button>` : ""}
       </div>`).join("");
+    document.getElementById("intakeExtensionBtn")?.addEventListener("click", ()=> openIntakeExtensionModal(p));
     const alerts = [];
     // Igual que completionCards/completionFlags: una vez la req paso por Handoff, step1 (la
     // aceptacion ORIGINAL) ya no es lo que hay que vigilar, stepHandoff lo reemplaza por completo.
-    if(!p.handoffFrom && c.step1.overdue) alerts.push({tier:"tier-red", text:`Accepting the assignment and requesting the intake meeting is now ${c.step1.elapsed} business days overdue (target ${c.step1.target}).`});
+    // 2026-12-01 (avisos de 06-tracker.md, "Avisos dentro del tracker", textos en ingles del skill):
+    // aceptar (desde la asignacion) y el Kickoff Note (desde el Kickoff Email) son 2 avisos distintos;
+    // el del Intake Meeting pide la razon para extender, ya no "escalate to <persona>".
+    if(!p.handoffFrom && c.stepAccept.overdue) alerts.push({tier:"tier-red", text:`${p.title} (${p.id}) was assigned on ${assignedDateStr(p) || p.kickoff} and has not been accepted yet: ${c.stepAccept.elapsed} business days (target ${c.stepAccept.target}).`});
+    if(!p.handoffFrom && c.step1.overdue) alerts.push({tier:"tier-red", text:`The Kickoff Note has not been logged. The Kickoff Email arrived on ${p.kickoff}, ${c.step1.elapsed} business days ago (target: by the next business day).`});
     if(p.handoffFrom){
       if(c.stepHandoff.overdue) alerts.push({tier:"tier-red", text:`Handoff context hasn't been confirmed yet, ${c.stepHandoff.elapsed} business days since the handoff (target ${c.stepHandoff.target}). Please escalate to ${ESCALATION_CONTACT}.`});
-    } else {
-      if(c.step2.overdue) alerts.push({tier:"tier-red", text:`The intake meeting hasn't happened yet, ${c.step2.elapsed} business days since it was requested (target ${c.step2.target}). Please escalate to ${ESCALATION_CONTACT}.`});
+    } else if(c.step2.needsExtensionReason){
+      alerts.push({tier:"tier-red", text:`The Intake Meeting has not been held yet and 3 business days have passed since the Kickoff Email. Why could it not be held? A reason is required to extend to 5 business days (Requisition Completion, "Add reason and extend to 5 days").`});
+    } else if(c.step2.overdue){
+      alerts.push({tier:"tier-red", text:`The Intake Meeting is overdue: ${c.step2.elapsed} business days since the Kickoff Email (target ${c.step2.target}). Log the Intake Meeting Date once it happens.`});
     }
     if(c.stepRemarkCadence.overdue) alerts.push({tier:"tier-red", text:`No remark or real update has been logged in ${c.stepRemarkCadence.elapsed} business days (target ${c.stepRemarkCadence.target}). Log a quick Activity remark to keep this current.`});
     const staleHint = staleStatusHint(p);
@@ -9204,13 +9611,14 @@ document.addEventListener("click", (e)=>{
 // empezar a buscar", y un intake waived documentado ya demuestra eso tanto como uno en vivo.
 // 2026-11-30: "Placed" (nuevo valor real, ver STATUS_ORDER) se suma a estas 3 listas junto a
 // "Hired", sin el, el gate se saltaba para el estado terminal recien creado.
-const REQUIRES_INTAKE_HELD = ["Job Creation", "Sourcing", "Submitted", "Client Interview", "Offer Request", "Filled", "Hired", "Placed"];
+// 2026-12-01: "Offer Request" sale de las 3 listas (ya no es un estado, se fundio en Filled).
+const REQUIRES_INTAKE_HELD = ["Job Creation", "Sourcing", "Submitted", "Client Interview", "Filled", "Hired", "Placed"];
 // Nicolas, 2026-10-01, corrigiendome: "Job Creation" es un status REAL en STATUS_ORDER (no un
 // sub-paso dentro de Intake Pending/Waived como lo habia construido antes) — el req entra ahi
 // automaticamente al confirmar el envio de las notas del intake (ver confirmIntakeSummarySent()),
 // y para salir de Job Creation hacia Sourcing (o cualquier status despues) hace falta haber
 // logueado el Spott Job (p.spottJobId) — eso es obligatorio, no una simple confirmacion aparte.
-const REQUIRES_SPOTT_JOB_LOGGED = ["Sourcing", "Submitted", "Client Interview", "Offer Request", "Filled", "Hired", "Placed"];
+const REQUIRES_SPOTT_JOB_LOGGED = ["Sourcing", "Submitted", "Client Interview", "Filled", "Hired", "Placed"];
 // 2026-09-18, Nicolas: mismo principio que Compensation->Log Batch — no tiene sentido entrevistar,
 // hacer una oferta, o marcar un placement si nunca se sometio ningun candidato para este req. Solo
 // bloquea transiciones NUEVAS hechas desde la UI (dropdown o Next Step) — datos ya existentes en
@@ -9218,14 +9626,28 @@ const REQUIRES_SPOTT_JOB_LOGGED = ["Sourcing", "Submitted", "Client Interview", 
 // REQUIRES_INTAKE_HELD nunca revisa reqs que ya estan mas adelante.
 // 2026-12-01: antes REQUIRES_BATCH_LOGGED ("al menos un batch logueado"); renombrado con el modelo
 // de envios individuales (skill v3.0: "ahora se envia de a uno"), misma lista de estados.
-const REQUIRES_SUBMITTED_CANDIDATE = ["Submitted", "Client Interview", "Offer Request", "Filled", "Hired", "Placed"];
+const REQUIRES_SUBMITTED_CANDIDATE = ["Submitted", "Client Interview", "Filled", "Hired", "Placed"];
 // Extraido de renderDetailModal() (antes vivia solo dentro del click listener del boton de
 // Timeline) para poder abrirse tambien desde onStatusOptionClick() — elegir "Intake Meeting
 // Waived" a mano desde el dropdown de status, sin una razon todavia guardada, redirige aqui en
 // vez de completar un cambio de status vacio sin ninguna razon detras.
+// REENCUADRADO 2026-12-01 (modelo de estados del skill, ver STATUS_ORDER/STATUS_DISPLAY): de "Waive
+// Intake Meeting" (con 3 razones validas, del Master Prompt) a "Intake Via Written Questionnaire", el
+// unico camino sin intake en vivo que el skill conoce. 03-intake.md, "Cuestionario escrito (ultimo
+// recurso)": "Solo para un caso urgente o especial en que no haya intake meeting en vivo. No se menciona
+// en el kickoff note. Siempre se asume que habra intake meeting. Son las mismas preguntas de los bloques
+// 2 a 5 del Intake Guide; el hiring manager las responde por escrito"; y SKILL.md / 03-intake.md: "Sin
+// intake meeting no empieza el sourcing, ni siquiera si el rol parece obvio". Las 3 razones viejas
+// salen: (1) "headcount adicional de un rol ya cubierto" ya lo resuelve el Headcount Group solo (el
+// Intake Meeting Date se hereda entre hermanas, ver SIBLING_SYNCED_KEYS/reconcileHeadcountGroups(); el
+// skill: un intake por kickoff email); (3) "Irth ya alineo todo por correo, sin hiring manager" no
+// existe en el skill. Queda solo la (2), que es exactamente el cuestionario escrito. Lo que NO cambia:
+// el campo guardado (intakeWaivedReason/"Intake Waived Reason"), su fecha, la evidencia adjunta, la
+// propagacion a hermanas de Headcount Group y el auto-avance al estado (valor guardado "Intake Meeting
+// Waived", mostrado "Intake Via Written Questionnaire").
 function openWaiveIntakeModal(p){
   openEditFieldModal({
-    title: "Waive Intake Meeting",
+    title: "Intake Via Written Questionnaire (Last Resort)",
     // Nicolas + David: el usuario no tiene forma de saber que SI cuenta como razon valida
     // antes de escribir algo, mas alla de adivinar por el placeholder de un solo ejemplo.
     // Esto se explica ANTES del campo, no despues, para que no se use como atajo para
@@ -9238,26 +9660,22 @@ function openWaiveIntakeModal(p){
     // tiene tiempo, o nunca hay llamada en vivo) — ahi la intake meeting no es que "sobre",
     // literalmente no se va a dar. Se agrega esa segunda frase explicita para las 2 razones que
     // son de verdad "no va a pasar", no solo "no hace falta".
-    noteHtml: `This should only be used when a real intake meeting genuinely isn't needed, or
-      genuinely isn't going to take place, for this specific requisition — not as a shortcut to
-      skip one that should still happen. Valid reasons:
+    noteHtml: `<b>A live Intake Meeting is always assumed.</b> This written questionnaire is a last
+      resort, only for an urgent or special case where no live Intake Meeting can happen with the
+      hiring manager. It is never offered in the Kickoff Note, and sourcing never starts without
+      either a live Intake Meeting or this questionnaire answered.
       <ul style="margin:6px 0 0 18px; padding:0;">
-        <li>This is additional headcount for a role you already ran a full intake for (one
-          intake happens per role, not per headcount) — <b>and</b> there's a real reconfirmation
-          that nothing has changed since, no matter how recent or how old that original intake
-          was. Ideally the hiring manager confirms it directly in writing (email, chat); if they
-          don't respond, the same internal-alignment-by-email path as the last reason below
-          covers it instead. Reusing the old intake alone, with no reconfirmation of either kind,
-          is never enough on its own.</li>
-        <li>The hiring manager said they don't have time for a live meeting — send them a
-          written set of questions covering what's needed to source effectively, and only
-          waive once they've confirmed the answers back in writing.</li>
-        <li>No live meeting happened and the hiring manager never weighed in either way, but
-          Irth's internal team already aligned on the role and sent everything needed to
-          start sourcing by email.</li>
+        <li>The hiring manager answers in writing the same questions as the Intake Guide's
+          Technical profile, Team, Process and urgency, and Logistics blocks (there is no shorter
+          list).</li>
+        <li>Only log it once the written answers are back. The Post Intake Meeting Notes are then
+          built from those answers, with a line at the top saying they come from written answers,
+          not a conversation.</li>
+        <li>An additional headcount of a role that already had its Intake Meeting doesn't need
+          this: put it in the same Headcount Group and it inherits that Intake Meeting Date.</li>
       </ul>
-      If none of these apply, request the intake meeting instead. For the last two, attach
-      a screenshot of the email below so there's a real record of what was actually said.`,
+      If a live Intake Meeting is still possible, request it instead. Attach a screenshot of the
+      written answers below so there's a real record of them.`,
     // Si esta req pertenece a un Headcount Group, la misma razon aplica a sus hermanas
     // automaticamente al guardar (ver onSave abajo) — se avisa aqui mismo, antes de
     // escribir, para que no sea una sorpresa cuantas reqs va a afectar.
@@ -9266,12 +9684,12 @@ function openWaiveIntakeModal(p){
         ? POSITIONS.filter(x=>x.id!==p.id && x.headcountGroup===p.headcountGroup && !x.intake && !x.handoffFrom).length
         : 0;
       return n
-        ? `Why wasn't a separate intake meeting needed? (also applies to ${n} other headcount${n===1?"":"s"} in "${p.headcountGroup}")`
-        : "Why wasn't a separate intake meeting needed?";
+        ? `What is the urgent or special case that rules out a live Intake Meeting? (also applies to ${n} other headcount${n===1?"":"s"} in "${p.headcountGroup}")`
+        : "What is the urgent or special case that rules out a live Intake Meeting?";
     })(),
-    placeholder: "e.g. Additional headcount for the same role, already covered by the original intake — HM confirmed nothing changed.",
+    placeholder: "e.g. The hiring manager is on leave for 3 weeks and the role is urgent; they answered the Intake Guide questions in writing on Dec 1.",
     value: p.intakeWaivedReason,
-    fileFieldLabel: "Email Screenshot (optional, up to 4MB) — evidence for the written/internal-alignment reasons above",
+    fileFieldLabel: "Written Answers Screenshot (optional, up to 4MB): the hiring manager's answers to the questionnaire",
     onSave: async (newVal, file)=>{
       p.intakeWaivedReason = newVal;
       // Nicolas (2026-09-17): el ancla para SLA (ver slaFor()) debe ser la fecha REAL en la que
@@ -9313,7 +9731,9 @@ function openWaiveIntakeModal(p){
       const myFrom = advanceOne(p);
       const siblingChanges = siblings.map(s=>({s, from: advanceOne(s)})).filter(x=>x.from);
       if(myFrom){
-        const statusRemarkText = `Status changed from ${statusLabel(myFrom)} to Intake Meeting Waived (automatic — intake waived).`;
+        // 2026-12-01: statusLabel() (ahora "Intake Via Written Questionnaire") en vez del valor crudo;
+        // allStatusTransitionDates()/statusTextAliases() reconocen los dos textos.
+        const statusRemarkText = `Status changed from ${statusLabel(myFrom)} to ${statusLabel("Intake Meeting Waived")} (automatic — hiring manager answered the intake questions in writing).`;
         p.extra = p.extra || [];
         p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: statusRemarkText});
         if(isConnected()){
@@ -9322,7 +9742,7 @@ function openWaiveIntakeModal(p){
         }
       }
       for(const {s, from} of siblingChanges){
-        const statusRemarkText = `Status changed from ${statusLabel(from)} to Intake Meeting Waived (automatic — intake waived, same reason as ${p.id}).`;
+        const statusRemarkText = `Status changed from ${statusLabel(from)} to ${statusLabel("Intake Meeting Waived")} (automatic — same written questionnaire as ${p.id}).`;
         s.extra = s.extra || [];
         s.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: statusRemarkText});
         if(isConnected()){
@@ -9343,6 +9763,42 @@ function openWaiveIntakeModal(p){
       renderDetailModal();
       renderPositions();
       renderKpis();
+    },
+  });
+}
+// NUEVO 2026-12-01 (18-slas.md fila 3: "El Intake Meeting se realiza dentro de los 3 dias habiles
+// siguientes (obligatorio)... Se puede extender hasta 5 dias habiles solo si el usuario registra por que
+// no se pudo en los 3"; 06-tracker.md, aviso "Add reason and extend to 5 days"). La columna "Intake
+// Extension Reason" de PositionsTable existe desde el 2026-11-30, pero nada la leia ni la escribia: el
+// target del Intake Meeting quedaba fijo en 3 sin forma de registrar la extension. Ahora: con una razon,
+// computeCompletion() usa 5 (COMPLETION_TARGETS.intakeHeldExtended); sin razon, 3. La razon se
+// propaga a las hermanas del Headcount Group, igual que el Intake Meeting Date que comparten.
+function openIntakeExtensionModal(p){
+  const siblings = p.headcountGroup
+    ? POSITIONS.filter(x=>x.id!==p.id && x.headcountGroup===p.headcountGroup && !x.intake && !x.handoffFrom && !x.intakeWaivedReason)
+    : [];
+  openEditFieldModal({
+    title: "Extend The Intake Meeting To 5 Business Days",
+    label: siblings.length
+      ? `Why could the Intake Meeting not be held within 3 business days of the Kickoff Email? (also applies to ${siblings.length} other headcount${siblings.length===1?"":"s"} in "${p.headcountGroup}")`
+      : "Why could the Intake Meeting not be held within 3 business days of the Kickoff Email?",
+    noteHtml: `The Intake Meeting goes on the hiring manager's calendar within 3 business days of the Kickoff Email${p.kickoff ? ` (${escapeHtml(p.kickoff)})` : ""}. It can only be extended to 5 business days with a logged reason. If the hiring manager's calendar has no slot at all, also flag it in the role's Teams group.`,
+    placeholder: "e.g. The hiring manager is traveling until Thursday, first free slot is Friday at 10:00 ET.",
+    value: p.intakeExtensionReason,
+    onSave: async (newVal)=>{
+      p.intakeExtensionReason = newVal;
+      siblings.forEach(s=> s.intakeExtensionReason = newVal);
+      if(isConnected()){
+        await graphUpdatePositionFieldByHeader(p.id, "Intake Extension Reason", newVal || "");
+        for(const s of siblings) await graphUpdatePositionFieldByHeader(s.id, "Intake Extension Reason", newVal || "");
+      }
+      await logFieldEdit(p, newVal ? `Intake Meeting window extended to 5 business days. Reason: ${newVal}` : "Intake Meeting extension reason cleared (back to 3 business days).");
+      for(const s of siblings){
+        await logFieldEdit(s, newVal ? `Intake Meeting window extended to 5 business days (same reason as ${p.id}). Reason: ${newVal}` : `Intake Meeting extension reason cleared (same as ${p.id}).`);
+      }
+      renderDetailModal();
+      renderPositions();
+      renderDashboardAttentionBanner();
     },
   });
 }
@@ -9476,13 +9932,22 @@ function onStatusOptionClick(p, newStatus){
     alert(`"${statusLabel("Placed")}" can't be set manually here. It's set automatically once the hired candidate's confirmed Start Date (logged on their card in Candidates Submitted) actually arrives.`);
     return;
   }
+  // 2026-12-01 (Assigned, ver STATUS_ORDER): Assigned es el estado con el que nace un req (06-tracker.md:
+  // "Estado inicial: Assigned (Pending Kickoff)") y solo sale por el Accept. Volver a el a mano borraria
+  // el sentido del reloj de aceptacion (18-slas.md fila 1), asi que no se elige aqui.
+  if(newStatus === "Assigned"){
+    alert(`"${statusLabel("Assigned")}" can't be set manually here. Every new requisition starts in Assigned, and it moves to Kickoff once the assigned Talent Partner accepts it.`);
+    return;
+  }
   // No se puede avanzar el pipeline sin antes aceptar la asignacion (o, si vino por Handoff, sin
   // confirmar el contexto) — sin este bloqueo era posible saltar directo a Sourcing (u otro
   // status downstream) sin haber aceptado nunca, dejando el KPI de Accept Requisition sin ningun
   // registro real. Caso real: RD-020 paso a Sourcing sin "Accepted the assignment" en Activity
   // ni Recruiter Accepted Date en el Excel, porque el intake waived ya dejaba pasar el gate de
   // abajo sin exigir la aceptacion.
-  if(newStatus !== "Kickoff"){
+  // 2026-12-01: antes Kickoff quedaba fuera de este gate porque era el estado inicial. Con Assigned
+  // como estado inicial, pasar a Kickoff ES aceptar (06-tracker.md), asi que tambien exige el Accept.
+  {
     if(p.handoffFrom && !p.handoffAcceptedDate){
       alert(`Can't move to "${statusLabel(newStatus)}" yet — the handoff context hasn't been confirmed. Accept the handoff first from the pending-assignment banner at the top of the Dashboard.`);
       return;
@@ -9493,7 +9958,7 @@ function onStatusOptionClick(p, newStatus){
     }
   }
   if(REQUIRES_INTAKE_HELD.includes(newStatus) && !p.intake && !p.intakeWaivedReason){
-    alert(`Can't move to "${statusLabel(newStatus)}" yet — there's no Intake Meeting date logged (or an Intake Waived reason). Sourcing (and everything after it) only starts once the intake meeting has actually happened, or was explicitly waived, per policy.`);
+    alert(`Can't move to "${statusLabel(newStatus)}" yet — there's no Intake Meeting Date logged (and no written questionnaire on file). Sourcing (and everything after it) only starts once the Intake Meeting has actually happened, or, as a last resort for an urgent or special case, the hiring manager answered the intake questions in writing.`);
     return;
   }
   // El gate solo aplica mientras el req esta REALMENTE sentado en "Job Creation" ahora mismo — no a
@@ -9527,7 +9992,11 @@ function onStatusOptionClick(p, newStatus){
     openWaiveIntakeModal(p);
     return;
   }
-  const dateField = STATUS_DATE_FIELD[newStatus];
+  // 2026-12-01: de Assigned a Kickoff (un req ya aceptado cuyo status quedo atras, ver
+  // staleStatusHint()) no se pide la fecha del kickoff email: en el skill aceptar pasa el rol a Kickoff
+  // aunque el kickoff email todavia no haya llegado (06-tracker.md), y esa fecha se loguea en el
+  // Timeline cuando llegue.
+  const dateField = (newStatus === "Kickoff" && p.status === "Assigned") ? null : STATUS_DATE_FIELD[newStatus];
   if(dateField){
     pendingStatusChange = newStatus;
     document.getElementById("editStatusModalTitle").textContent = `Confirm Status: ${statusLabel(newStatus)}`;
@@ -9944,7 +10413,9 @@ function wireCandidateEvents(p){
       // skipRerender arriba tambien suprime el alert() individual del gate de Placed (ver
       // updateCandidateStatus) — bulk con varios alert() seguidos seria muy mala UX, un solo
       // resumen al final en su lugar.
-      if(blockedCount) alert(`${blockedCount} candidate${blockedCount===1?"":"s"} skipped — Placed can only be set from Offer Request, move them there first.`);
+      // 2026-12-01: decia "Placed can only be set from Offer Request"; ni Placed ni Filled se ofrecen en
+      // este selector (ver BATCH_CANDIDATE_STATUSES), asi que esto solo es una red de seguridad.
+      if(blockedCount) alert(`${blockedCount} candidate${blockedCount===1?"":"s"} skipped. Filled (which asks for the Fill Date) and Placed (set on its own once a Hired candidate's Start Date arrives) can't be applied in bulk.`);
     });
   });
 }
@@ -9965,9 +10436,20 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
   // desde una etapa anterior. No hay historial de cada cambio de status por candidato guardado
   // aparte, asi que el chequeo real es contra el status ACTUAL (antes de este cambio), que es el
   // unico predecesor valido de verdad.
-  if(newStatus === "Placed" && c.status !== "Offer Request"){
+  // 2026-12-01: el predecesor valido era "Offer Request" (ya no existe, ver STATUS_ORDER). Placed sale
+  // solo de checkArrivedStartDates() desde Hired (18-slas.md: Placed "Llega su fecha de inicio"), y ningun
+  // selector lo ofrece; este gate queda como red de seguridad con el predecesor real del skill.
+  if(newStatus === "Placed" && c.status !== "Hired"){
     if(!opts.skipRerender){
-      alert(`${c.name} can't be moved to Placed directly from ${c.status} — move them to Offer Request first.`);
+      alert(`${c.name} can't be moved to Placed directly from ${statusLabel(c.status)}. Placed happens on its own once a Hired candidate's Start Date arrives.`);
+      renderDetailModal();
+    }
+    return {ok:false, blocked:true};
+  }
+  // 2026-12-01: Filled tampoco entra por aqui (exige la Fill Date, ver enterCandidateOfferStage()).
+  if(newStatus === "Filled" || newStatus === "Offer Request"){
+    if(!opts.skipRerender){
+      alert(`${c.name} moves to Filled from the status menu on their card, which asks for the Fill Date (the day the hiring manager requested the offer).`);
       renderDetailModal();
     }
     return {ok:false, blocked:true};
@@ -9993,22 +10475,12 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
   // (c.targetPositionId) es la que decide a cual req especifico avanzar de aqui en adelante, y
   // cual recalcular si este mismo candidato despues declina (ver mas abajo). Ver
   // pickHeadcountForOfferCandidate() para el detalle completo.
+  // 2026-12-01: aqui vivia la pregunta "Which Headcount Is This Offer For?" al pasar a "Offer Request".
+  // Se mudo a enterCandidateOfferStage() (la unica entrada a Filled ahora), sin cambiar su logica:
+  // OJO que sigue aplicando: NO se reusa la columna "Filled Position ID" para c.targetPositionId (esa es
+  // closedForPositionId, una CONCLUSION real, solo cierta despues de Placed).
   let targetP = p;
-  if(newStatus === "Offer Request" && !c.targetPositionId && !opts.skipRerender && p.headcountGroup){
-    const groupKey = p.headcountGroup + "\u0000" + p.recruiter;
-    const offerSiblings = POSITIONS.filter(x => x.id!==p.id && (x.headcountGroup+"\u0000"+x.recruiter)===groupKey && !x.handoffFrom && !TERMINAL.includes(x.status));
-    if(offerSiblings.length){
-      targetP = await pickHeadcountForOfferCandidate(p, c, offerSiblings);
-      // OJO: NO se reusa la columna "Filled Position ID" aqui — esa es la de closedForPositionId,
-      // que candidateRowHtml() lee como "→ Filled X" (una CONCLUSION real, solo cierta despues de
-      // Placed). Escribirla ya en este punto (desenlace todavia desconocido) mostraria ese badge
-      // para cualquier candidato meramente targeteado, incluso uno que despues declina — falso.
-      // targetPositionId necesita su PROPIA columna nueva ("Offer Target Position ID") — mismo
-      // patron de cada campo nuevo de este proyecto (manual step pendiente de Nicolas); mientras
-      // tanto se queda solo en este navegador, como cualquier campo nuevo antes de su columna.
-      c.targetPositionId = targetP.id;
-    }
-  } else if(c.targetPositionId){
+  if(c.targetPositionId){
     targetP = POSITIONS.find(x=>x.id===c.targetPositionId) || p;
   }
   // Nicolas, 2026-09-30 audit ("Los milestone, lodges de acciones durante los estados y pasos que
@@ -10044,18 +10516,39 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     // enteramente en el. Se recalcula hacia abajo, solo aqui, solo en este caso puntual. Un
     // Rejected/Withdrawn normal en cualquier otra etapa, o sin headcount-group targeting, sigue
     // sin mover nada — exactamente como Nicolas decidio el 2026-09-21.
-    if((newStatus === "Rejected" || newStatus === "Withdrawn") && c.targetPositionId && prevStatus === "Offer Request"){
-      const tp = POSITIONS.find(x=>x.id===c.targetPositionId);
-      if(tp && !AUTO_STATUS_LOCKED.includes(tp.status) && tp.status === "Offer Request"){
+    // 2026-12-01 (fusion de Offer Request dentro de Filled): antes solo corria con prevStatus/tp.status
+    // === "Offer Request" y solo con c.targetPositionId (Headcount Group). El skill lo dice para TODO
+    // req: "Si el candidato rechaza la oferta (Offer Declined), queda fuera, y el headcount deja de estar
+    // Filled: vuelve a Client Review si quedan candidatos en proceso, o a Sourcing si no" (18-slas.md).
+    // Ahora: candidato que sale estando en Filled (Withdrawn = declino la oferta; Rejected = no paso los
+    // chequeos previos) -> su headcount (el elegido, o este mismo req sin grupo) sale de Filled si ningun
+    // OTRO candidato suyo sigue en la oferta, y su Fill Date se borra: era la del Offer Request de ESTE
+    // candidato, y el TTF tiene que volver a terminar en el Offer Request que de verdad llene el req.
+    if((newStatus === "Rejected" || newStatus === "Withdrawn") && CANDIDATE_OFFER_STAGE_STATUSES.includes(prevStatus)){
+      const tp = c.targetPositionId ? POSITIONS.find(x=>x.id===c.targetPositionId) : p;
+      const anotherInOffer = tp && (tp.batchCandidates||[]).some(x=> x.id!==c.id && !x.closedForPositionId && CANDIDATE_OFFER_STAGE_STATUSES.includes(x.status));
+      if(tp && !AUTO_STATUS_LOCKED.includes(tp.status) && tp.status === "Filled" && !anotherInOffer){
         const fallback = fallbackStatusFromOwnCandidates(tp, c.id);
         if(fallback !== tp.status){
           const tpFrom = tp.status;
+          const clearedFill = tp.fill;
           tp.status = fallback;
-          const declineRemark = `Status changed from ${statusLabel(tpFrom)} to ${statusLabel(fallback)} (automatic — ${c.name}, the candidate holding this requisition's offer, ${newStatus==="Rejected"?"was rejected":"withdrew"}; reflects what the rest of this requisition's own pipeline actually justifies).`;
+          tp.fill = null;
+          tp.offerRequestDate = null;
+          tp.offerSubStatus = null;
+          const declineRemark = `Status changed from ${statusLabel(tpFrom)} to ${statusLabel(fallback)} (automatic — ${c.name}, the candidate holding this requisition's offer, ${newStatus==="Rejected"?"was rejected":"withdrew, including declining the offer"}; ${fallback==="Client Interview" ? "other candidates are still in process" : "no other candidate is in process, back to sourcing"}${clearedFill ? `; the Fill Date ${clearedFill} belonged to that offer and was cleared` : ""}).`;
           tp.extra = tp.extra || [];
           tp.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: declineRemark});
           if(isConnected()){
-            try { await graphUpdatePositionField(tp.id, "G", fallback); await graphAppendHistorial(tp.id, tp.title, declineRemark, currentAuthorName(), "status"); }
+            try {
+              await graphUpdatePositionField(tp.id, "G", fallback);
+              if(clearedFill){
+                await graphUpdatePositionField(tp.id, "J", "");
+                await graphUpdatePositionField(tp.id, "BT", "");
+              }
+              await graphUpdatePositionFieldByHeader(tp.id, "Offer Sub-Status", "");
+              await graphAppendHistorial(tp.id, tp.title, declineRemark, currentAuthorName(), "status");
+            }
             catch(err){ console.error(`Could not save the fallback status for ${tp.id} (non-fatal, will retry next refresh):`, err); }
           }
         }
@@ -10125,7 +10618,9 @@ function pickHeadcountForOfferCandidate(p, c, siblings){
     openEditFieldModal({
       title: "Which Headcount Is This Offer For?",
       label: "Requisition receiving the offer",
-      noteHtml: `${escapeHtml(c.name)} is being moved to Offer Request. This req is part of Headcount Group "${escapeHtml(p.headcountGroup)}" — pick which specific requisition this offer is actually for. The other headcount(s) in the group keep tracking their OWN remaining candidates instead of being dragged along by this one's outcome, whichever way it goes.`,
+      // 2026-12-01: "is being moved to Offer Request" -> Filled (Offer Request ya no es un estado, ver
+      // STATUS_ORDER); despues de elegir se pide la Fill Date (ver enterCandidateOfferStage()).
+      noteHtml: `The hiring manager requested an offer for ${escapeHtml(c.name)}, who is moving to Filled. This req is part of Headcount Group "${escapeHtml(p.headcountGroup)}" — pick which specific requisition this offer is actually for (the next step asks for the Fill Date). The other headcount(s) in the group keep tracking their OWN remaining candidates instead of being dragged along by this one's outcome, whichever way it goes.`,
       options: choices.map(labelFor),
       value: labelFor(p),
       onSave: (newVal)=>{
@@ -10147,16 +10642,21 @@ function pickHeadcountForOfferCandidate(p, c, siblings){
 // (Nicolas). Nunca hacia ARRIBA (eso ya lo cubre advancePositionForCandidateStatus/forward-only),
 // solo hacia abajo, y solo en este caso puntual (oferta declinada) — un Rejected/Withdrawn normal
 // en cualquier otra etapa sigue sin mover nada, exactamente como decidio Nicolas el 2026-09-21.
+// 2026-12-01 (18-slas.md, "Seguimiento de la oferta": "el headcount deja de estar Filled: vuelve a
+// Client Review si quedan candidatos en proceso, o a Sourcing si no"). Antes caia a "Submitted" si habia
+// cualquier envio. Ahora: un candidato en entrevistas (lo de siempre, via CANDIDATE_STATUS_TO_POSITION_
+// STATUS) o en Hiring Manager Review (enviado, esperando al hiring manager: "en proceso") -> Client
+// Interview (se muestra Client Review); nadie en proceso -> Sourcing. Keep Warm / Hold no cuenta como
+// "en proceso" (esta en pausa).
 function fallbackStatusFromOwnCandidates(tp, excludeCandidateId){
-  const cands = (tp.batchCandidates||[]).filter(x => x.id!==excludeCandidateId && !x.closedForPositionId && x.status!=="Rejected" && x.status!=="Withdrawn");
+  const cands = (tp.batchCandidates||[]).filter(x => x.id!==excludeCandidateId && !x.closedForPositionId && !CANDIDATE_EXIT_STATUSES.includes(x.status));
   let best = null;
   for(const x of cands){
-    const mapped = CANDIDATE_STATUS_TO_POSITION_STATUS[x.status];
+    const mapped = CANDIDATE_STATUS_TO_POSITION_STATUS[x.status] || (x.status === "Hiring Manager Review" ? "Client Interview" : null);
     if(mapped && (!best || STATUS_ORDER.indexOf(mapped) > STATUS_ORDER.indexOf(best))) best = mapped;
   }
   if(best) return best;
-  // 2026-12-01: antes miraba tp.batches; ahora cualquier candidato enviado (ver hasAnySubmission()).
-  return hasAnySubmission(tp) ? "Submitted" : tp.status;
+  return "Sourcing";
 }
 // Aplica el Placed Candidate a la req REAL que cerro (puede ser distinta de `sourceP`, la que
 // tiene el batch logueado — ver pickHeadcountForPlacedCandidate arriba). `c.closedForPositionId`
@@ -10210,21 +10710,15 @@ async function advancePositionForCandidateStatus(p, candidateName, newStatus){
   if(!targetPosStatus || AUTO_STATUS_LOCKED.includes(p.status) || STATUS_ORDER.indexOf(targetPosStatus) <= STATUS_ORDER.indexOf(p.status)) return;
   const fromStatus = p.status;
   p.status = targetPosStatus;
-  // 2026-09-21: llegar a Offer Request por esta via (un candidato avanzo hasta ahi) tambien debe
-  // fijar la fecha real, igual que si se hubiera elegido a mano desde el dropdown (ver
-  // STATUS_DATE_FIELD["Offer Request"]) — sin esto, un req que llega aqui solo por el candidato
-  // se quedaria sin Offer Request Date, rompiendo la diferenciacion Offer vs Fill que esto existe
-  // para resolver.
-  if(targetPosStatus === "Offer Request" && !p.offerRequestDate) p.offerRequestDate = localTodayStr();
+  // 2026-12-01: aqui se fijaba p.offerRequestDate = hoy al llegar a "Offer Request" (2026-09-21). Ya no:
+  // ese estado no existe, y la fecha del Offer Request ES la Fill Date, que pide y guarda
+  // saveCandidateFillDate() con el dia real (no "hoy" por defecto).
   const remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel(targetPosStatus)} (automatic — ${candidateName} moved to ${newStatus}).`;
   p.extra = p.extra || [];
   p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remarkText});
   if(isConnected()){
     try {
       await graphUpdatePositionField(p.id, "G", targetPosStatus);
-      // BUG REAL 2026-11-30: "BI" nunca fue la columna real de Offer Request Date (ver
-      // STATUS_DATE_FIELD mas arriba) — corregido a "BT", la columna real nueva.
-      if(targetPosStatus === "Offer Request") await graphUpdatePositionField(p.id, "BT", p.offerRequestDate);
       await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "status");
     } catch(err){ console.error("Could not save the req's auto status advance (non-fatal for the candidate change itself):", err); }
   }
@@ -10273,9 +10767,22 @@ async function closeFilledCandidateInHeadcountSiblings(p, c){
 // en Timeline (ese campo se quito de ahi). Avanza el req a "Filled" — Filled/Hired ya no estan en
 // CANDIDATE_STATUS_TO_POSITION_STATUS (no son un status de candidato), asi que este avance vive
 // aparte, con la misma logica forward-only/AUTO_STATUS_LOCKED que advancePositionForCandidateStatus.
-// dateOverride (2026-11-30, arbol de estados): "Offer accepted" en el arbol del candidato pide esta
-// misma fecha en un modal (ver promptCandidateMilestoneDate()) en vez del input de la fila. Solo
-// cambia DE DONDE sale la fecha; todas las validaciones y efectos de abajo son los mismos.
+// dateOverride (2026-11-30, arbol de estados): la fecha puede venir del modal del arbol (ver
+// promptCandidateMilestoneDate()) en vez del input de la fila. Solo cambia DE DONDE sale la fecha.
+// CAMBIO DE SIGNIFICADO 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0, 18-slas.md,
+// "Seguimiento de la oferta": "Filled | El hiring manager pide la oferta (Offer Request) | El candidato
+// firma el contrato" y "Fechas que guarda el tracker: fillDate (Offer Request), hireDate (contrato
+// firmado)... el TTF termina en el Offer Request (Filled)"). Lo de arriba (Fill Date = "el candidato
+// acepto") era el significado viejo, al reves del skill. Ahora:
+//   - Fill Date = el dia en que el HIRING MANAGER PIDIO LA OFERTA. Se pide al ENTRAR a la oferta
+//     (enterCandidateOfferStage(): nodo "Filled" o cualquier sub-paso del arbol), nunca al aceptar.
+//   - El candidato pasa a "Filled" con su sub-estado en "Offer request" (primer paso de 18-slas.md), y
+//     su entrada queda en Activity con el mismo formato de siempre ("<nombre>'s status changed from X to
+//     Filled."), que es la que candidateOfferStep() usa como inicio de la oferta.
+//   - El req que recibe la oferta es el headcount elegido (c.targetPositionId, ver
+//     pickHeadcountForOfferCandidate()) o este mismo req: pasa a Filled con esta Fill Date, y "Offer
+//     Request Date" (columna BT) se escribe con la MISMA fecha para que cualquier cosa que todavia la lea
+//     diga lo mismo (el skill ya no tiene dos fechas para esto).
 async function saveCandidateFillDate(p, candidateId, dateOverride){
   const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
   const input = dateOverride ? null : document.querySelector(`.candidateFillDateInput[data-candidate-id="${cssEscape(candidateId)}"]`);
@@ -10304,27 +10811,32 @@ async function saveCandidateFillDate(p, candidateId, dateOverride){
   if(c.fillDate === dateStr) return;
   if(Number(dateStr.slice(0,4)) < 2000) return;
   const today = localTodayStr();
-  if(dateStr > today){ alert("Fill Date can't be in the future — it logs something that already happened (the candidate accepting the offer)."); return; }
+  if(dateStr > today){ alert("Fill Date can't be in the future. It logs something that already happened: the hiring manager requesting the offer."); return; }
+  const submittedOn = candidateSubmittedDate(c);
+  if(submittedOn && dateStr < submittedOn){ alert(`Fill Date can't be before ${c.name} was submitted (${submittedOn}). Check the dates.`); return; }
+  const tp = offerTargetPosition(p, c);
   c.fillDate = dateStr;
-  if(!p.fill) p.fill = dateStr;
-  // Nicolas, 2026-10-01: "me gustaria que aqui salieran los status para el candidato de filled y
-  // placed" — antes c.status se quedaba congelado en "Offer Request" en el select despues de esto,
-  // sin ninguna señal de que ya acepto la oferta. "Filled" ahora es automatico (mismo patron que
-  // "Placed", ver candidateRowHtml()/checkArrivedStartDates()) — nunca se elige a mano, y nunca
-  // DEGRADA un candidato que ya llego a Placed (si el Start Date ya llego primero, poco probable
-  // pero posible con datos migrados, se queda en Placed).
+  if(!tp.fill) tp.fill = dateStr;
+  tp.offerRequestDate = tp.fill;
+  // Nunca DEGRADA un candidato que ya llego a Hired/Placed (datos migrados o un Fill Date corregido
+  // despues), mismo criterio de siempre.
   const prevCandidateStatus = c.status;
-  // 2026-11-30: tampoco degrada a un candidato ya "Hired" (contrato firmado, etapa nueva, ver
-  // saveCandidateHireDate()), por la misma razon que con Placed.
   const alreadyPastFilled = c.status === "Placed" || c.status === "Hired";
+  const enteredOffer = !alreadyPastFilled && c.status !== "Filled";
   if(!alreadyPastFilled) c.status = "Filled";
-  // Nicolas, 2026-09-30 audit: el Fill Date en si (el hecho de que Immy confirmo offer letter +
-  // aceptacion) es un milestone real independiente de si el status del req avanza o no (ver el
-  // bloque statusChanged mas abajo, que solo corre la PRIMERA vez que algun candidato llega aqui) —
-  // sin esto, el Fill Date de cualquier candidato despues del primero no dejaba ningun rastro.
-  const fillRemarkText = `Fill Date logged for ${c.name} (${dateStr}).`;
+  if(enteredOffer){
+    c.offerSubStatus = "Offer request";
+    tp.offerSubStatus = "Offer request";
+  }
+  // Activity del candidato: su entrada a la oferta (mismo texto que updateCandidateStatus() usa para
+  // cualquier cambio de status de candidato) y la Fill Date en si (un milestone real, aunque el req
+  // ya estuviera en Filled por otro candidato).
   p.extra = p.extra || [];
-  p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: fillRemarkText});
+  const candStatusRemark = enteredOffer ? `${c.name}'s status changed from ${prevCandidateStatus} to Filled.` : null;
+  if(candStatusRemark) p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: candStatusRemark});
+  const fillRemarkText = `Fill Date logged for ${c.name} (${dateStr}): the hiring manager requested the offer${tp.id !== p.id ? ` for ${tp.id}` : ""}.`;
+  tp.extra = tp.extra || [];
+  tp.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: fillRemarkText});
   let statusChanged = false;
   let remarkText = null;
   // Mismo formato canonico que advancePositionForCandidateStatus()/commitStatusChange() usan para
@@ -10333,15 +10845,14 @@ async function saveCandidateFillDate(p, candidateId, dateOverride){
   // type real, se veia mal en el badge). Mantiene tambien hasStatusChangeTo() funcionando bien —
   // sin este formato exacto, el generador de actividad sintetica (para datos viejos sin log real)
   // no reconoceria esto como "ya logueado" y duplicaria una linea generica aparte.
-  if(!AUTO_STATUS_LOCKED.includes(p.status) && STATUS_ORDER.indexOf("Filled") > STATUS_ORDER.indexOf(p.status)){
-    const fromStatus = p.status;
-    p.status = "Filled";
+  if(!AUTO_STATUS_LOCKED.includes(tp.status) && STATUS_ORDER.indexOf("Filled") > STATUS_ORDER.indexOf(tp.status)){
+    const fromStatus = tp.status;
+    tp.status = "Filled";
     statusChanged = true;
-    remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("Filled")} (automatic — ${c.name}'s Fill Date logged).`;
-    p.extra = p.extra || [];
-    p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remarkText});
+    remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("Filled")} (automatic — the hiring manager requested the offer for ${c.name}, Fill Date ${dateStr}).`;
+    tp.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remarkText});
   }
-  await closeFilledCandidateInHeadcountSiblings(p, c);
+  await closeFilledCandidateInHeadcountSiblings(tp, c);
   renderDetailModal();
   renderPositions();
   renderKpis();
@@ -10372,12 +10883,17 @@ async function saveCandidateFillDate(p, candidateId, dateOverride){
       } catch(err){ console.error("Could not save candidate Status=Filled (non-fatal for the requisition's Fill Date/status):", err); }
     }
     try {
-      await graphUpdatePositionField(p.id, "J", dateStr);
-      await graphAppendHistorial(p.id, p.title, fillRemarkText, currentAuthorName(), "action");
+      await graphUpdatePositionField(tp.id, "J", tp.fill);
+      // "BT" = "Offer Request Date" (columna real 72, ver el BUG REAL 2026-11-30 de STATUS_DATE_FIELD):
+      // misma fecha que Fill Date desde hoy.
+      await graphUpdatePositionField(tp.id, "BT", tp.fill);
+      if(candStatusRemark) await graphAppendHistorial(p.id, p.title, candStatusRemark, currentAuthorName(), "action");
+      await graphAppendHistorial(tp.id, tp.title, fillRemarkText, currentAuthorName(), "action");
       if(statusChanged){
-        await graphUpdatePositionField(p.id, "G", "Filled");
-        await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "status");
+        await graphUpdatePositionField(tp.id, "G", "Filled");
+        await graphAppendHistorial(tp.id, tp.title, remarkText, currentAuthorName(), "status");
       }
+      if(enteredOffer) await graphUpdatePositionFieldByHeader(tp.id, "Offer Sub-Status", "Offer request");
     } catch(err){
       console.error(err);
       alert("Could not save this requisition's Fill Date.\n\n"+err.message);
@@ -10391,6 +10907,13 @@ async function saveCandidateFillDate(p, candidateId, dateOverride){
   await reconcileHeadcountGroups();
   renderDetailModal();
   renderPositions();
+}
+// 2026-12-01: el req que de verdad recibe la oferta de este candidato: el headcount que se eligio al
+// entrar a Filled (c.targetPositionId, ver enterCandidateOfferStage()) o, sin Headcount Group, el mismo
+// req donde vive el candidato. Lo usan las 3 fechas de la oferta (Fill, Hire, Start) para que nunca
+// queden repartidas entre dos headcounts distintos.
+function offerTargetPosition(p, c){
+  return (c.targetPositionId && POSITIONS.find(x=>x.id===c.targetPositionId)) || p;
 }
 // SPLIT REAL 2026-11-30 (Recruiting Workflows v3.0, 18-slas.md "Seguimiento de la oferta"): esta
 // funcion, con este mismo nombre, antes capturaba el START DATE (primer dia del candidato) en
@@ -10424,7 +10947,11 @@ async function saveCandidateHireDate(p, candidateId, dateOverride){
   if(Number(dateStr.slice(0,4)) < 2000) return;
   const today = localTodayStr();
   if(dateStr > today){ alert("Hire Date can't be in the future. It logs something that already happened (the candidate signing the contract). If you only know the planned first day, that's the Start Date, logged after this."); return; }
-  if(c.fillDate && dateStr < c.fillDate){ alert("Hire Date (contract signed) can't be before the Fill Date. Check the dates."); return; }
+  if(c.fillDate && dateStr < c.fillDate){ alert("Hire Date (contract signed) can't be before the Fill Date (the hiring manager's Offer Request). Check the dates."); return; }
+  // 2026-12-01: desde aqui, "p" es el req que recibio la oferta (offerTargetPosition(), el mismo que
+  // paso a Filled con la Fill Date), no necesariamente el req donde vive la tarjeta del candidato. Sin
+  // esto, en un Headcount Group la Fill Date caia en un headcount y el contrato en otro.
+  p = offerTargetPosition(p, c);
   c.hireDate = dateStr;
   if(!p.hire) p.hire = dateStr;
   // Mismo patron que "Filled" en saveCandidateFillDate(): el status del CANDIDATO tambien avanza
@@ -10512,7 +11039,9 @@ async function saveCandidateStartDate(p, candidateId){
   if(c.startDate === dateStr) return;
   if(Number(dateStr.slice(0,4)) < 2000) return;
   if(c.hireDate && dateStr < c.hireDate){ alert("Start Date can't be before the Hire Date (contract signed). Check the dates."); return; }
-  if(c.fillDate && dateStr < c.fillDate){ alert("Start Date can't be before the Fill Date — check the dates."); return; }
+  if(c.fillDate && dateStr < c.fillDate){ alert("Start Date can't be before the Fill Date (the hiring manager's Offer Request). Check the dates."); return; }
+  // 2026-12-01: mismo criterio que saveCandidateHireDate(), el req que recibio la oferta.
+  p = offerTargetPosition(p, c);
   c.startDate = dateStr;
   if(!p.startDate) p.startDate = dateStr;
   // Nicolas, 2026-09-30 audit: el Start Date nunca habia logueado nada en Activity, podia quedar
@@ -10690,6 +11219,93 @@ async function migrateLegacyHiredToPlaced_20261130(opts = {}){
       report.push({id, result:`FAILED: ${err.message} (re-run is safe: rows already migrated are skipped)`});
     }
   }
+  console.table(report);
+  return report;
+}
+// ============================================================
+// MIGRACION DE UNA SOLA VEZ, 2026-12-01 (fusion de Offer Request dentro de Filled + Fill Date = Offer
+// Request, ver STATUS_ORDER/normalizeLegacyOfferStage()). Mismo patron EXACTO que
+// migrateLegacyHiredToPlaced_20261130() de arriba: NO esta conectada a ningun boton ni a ninguna
+// carga, NUNCA corre sola; se llama a mano desde la consola del sitio ya desplegado, con la sesion real
+// de Microsoft 365, y por defecto es un dry run que solo reporta.
+// POR QUE: el tracker ya LEE bien los datos viejos (normalizeLegacyOfferStage() y mergeBatchCandidates()
+// convierten en memoria "Offer Request" a "Filled" y adelantan la Fill Date al Offer Request), pero el
+// Excel sigue diciendo lo viejo: un status que ya no existe, y Fill Dates que son la fecha de ACEPTACION
+// (18-slas.md: "fillDate (Offer Request)... el TTF termina en el Offer Request"). Esto lo deja escrito.
+// A diferencia de la migracion de arriba, la lista NO es fija (hoy no se pudo leer el Excel real desde
+// aqui): se calcula en vivo, y por eso cada cambio se muestra en el dry run antes de escribir nada.
+//   - PositionsTable, Status "Offer Request" -> "Filled".
+//   - Fill Date (J) -> la fecha real del Offer Request, si se conoce y es ANTERIOR a la Fill Date
+//     guardada (o no hay Fill Date): la columna "Offer Request Date", o si no, la fecha del primer
+//     "Status changed ... to Offer/Offer Request" del Activity (STATUS_LEGACY_LABELS["Filled"]). La Fill
+//     Date vieja queda citada en el remark, nunca se pierde. "Offer Request Date" (BT) se iguala.
+//   - BatchCandidatesTable, Status "Offer Request" -> "Filled" (su Fill Date se deja como este; si
+//     esta vacia, la tarjeta del candidato la pide).
+// USO (despues de desplegar):
+//   await migrateOfferRequestIntoFilled_20261201()                 // dry run: solo reporta
+//   await migrateOfferRequestIntoFilled_20261201({dryRun:false})   // escribe de verdad
+//   await loadFromGraph()
+// Pendiente aparte, a mano en el Excel: si alguna formula de las columnas L-W compara contra "Offer
+// Request", hay que pasarla a "Filled".
+async function migrateOfferRequestIntoFilled_20261201(opts = {}){
+  const dryRun = opts.dryRun !== false;
+  if(!isConnected()) throw new Error("Not connected to Microsoft 365, this migration only runs against the live file.");
+  const base = await workbookBase();
+  const headers = (await graphFetch(`${base}/tables('PositionsTable')/headerRowRange`)).values[0];
+  const col = (name)=>{ const i = headers.indexOf(name); if(i < 0) throw new Error(`Column "${name}" not found in PositionsTable.`); return i; };
+  const iId = col("Position ID"), iTitle = col("Position Title"), iStatus = col("Status"), iFill = col("Fill Date");
+  const iOffer = headers.indexOf("Offer Request Date");
+  const rows = (await graphFetch(`${base}/tables('PositionsTable')/rows?$select=values`)).value.map(r=>r.values[0]);
+  const report = [];
+  for(const row of rows){
+    const id = row[iId];
+    if(!id) continue;
+    const status = row[iStatus];
+    const fill = excelValToDateStr(row[iFill]);
+    const offer = iOffer >= 0 ? excelValToDateStr(row[iOffer]) : null;
+    const mem = POSITIONS.find(x=>x.id===id);
+    // Solo la entrada a "Offer"/"Offer Request" del Activity (no "to Filled", que con el modelo viejo era
+    // la aceptacion): se buscan esos 2 textos exactos.
+    const offerFromLog = mem ? (positionActivityEntries(mem)
+      .filter(e=> e.type==="status" && typeof e.text==="string" && / to (Offer|Offer Request)( \(|\.)/.test(e.text))
+      .map(e=>e.date).sort()[0] || null) : null;
+    const realOffer = offer || offerFromLog;
+    const statusChange = status === "Offer Request";
+    const fillChange = !!realOffer && (!fill || realOffer < fill) && ["Offer Request","Filled","Hired","Placed"].includes(status);
+    if(!statusChange && !fillChange) continue;
+    const parts = [];
+    if(statusChange) parts.push(`status Offer Request → Filled`);
+    if(fillChange) parts.push(`Fill Date ${fill || "(empty)"} → ${realOffer} (${offer ? "Offer Request Date" : "Activity"})`);
+    if(dryRun){ report.push({id, result:`WOULD MIGRATE: ${parts.join("; ")}`}); continue; }
+    try {
+      if(fillChange){
+        await graphUpdatePositionField(id, "J", realOffer);
+        await graphUpdatePositionField(id, "BT", realOffer);
+      }
+      if(statusChange) await graphUpdatePositionField(id, "G", "Filled");
+      const remark = `${statusChange ? "Status changed from Offer Request to Filled" : "Data migration"} (data migration, Recruiting Workflows v3.0: Offer Request is no longer a separate status, Filled starts at the hiring manager's Offer Request, and the Fill Date is that day${fillChange ? `. Fill Date moved from ${fill || "empty"} (the old meaning, offer accepted) to ${realOffer}` : ""}).`;
+      await graphAppendHistorial(id, row[iTitle], remark, currentAuthorName(), statusChange ? "status" : "action");
+      report.push({id, result:`MIGRATED: ${parts.join("; ")}`});
+    } catch(err){
+      console.error(`Migration failed for ${id}:`, err);
+      report.push({id, result:`FAILED: ${err.message} (re-run is safe: rows already migrated are skipped)`});
+    }
+  }
+  // Candidatos: solo el Status. Se leen en vivo, igual que las posiciones.
+  try {
+    const bcHeaders = (await graphFetch(`${base}/tables('BatchCandidatesTable')/headerRowRange`)).values[0];
+    const bcRows = (await graphFetch(`${base}/tables('BatchCandidatesTable')/rows?$select=values`)).value.map(r=>r.values[0]);
+    const iCid = bcHeaders.indexOf("Candidate Row ID"), iCname = bcHeaders.indexOf("Candidate Name"), iCstatus = bcHeaders.indexOf("Status"), iCpos = bcHeaders.indexOf("Position ID");
+    for(const r of bcRows){
+      if(r[iCstatus] !== "Offer Request") continue;
+      const label = `${r[iCpos]} / ${r[iCname]}`;
+      if(dryRun){ report.push({id: label, result:"WOULD MIGRATE: candidate status Offer Request → Filled"}); continue; }
+      try {
+        await graphUpdateBatchCandidateField(r[iCid], "Status", "Filled");
+        report.push({id: label, result:"MIGRATED: candidate status Offer Request → Filled"});
+      } catch(err){ report.push({id: label, result:`FAILED: ${err.message}`}); }
+    }
+  } catch(err){ report.push({id:"BatchCandidatesTable", result:`SKIPPED: ${err.message}`}); }
   console.table(report);
   return report;
 }
@@ -12588,17 +13204,46 @@ function buildDemoPositions(){
     // DEMO-004: recien asignado, TODAVIA SIN ACEPTAR (recruiterAcceptedDate:null) — para probar
     // el banner naranja de "You have 1 new assignment waiting on your acceptance" arriba de
     // Tracking/Dashboard y el boton Accept, antes de que el req se pueda tocar en nada mas.
+    // 2026-12-01 (Assigned, ver STATUS_ORDER): ahora nace en "Assigned", sin Kickoff Email todavia, con
+    // su momento de asignacion hace 3 dias (assignedAt), para ver el reloj de 1 dia habil ya vencido y
+    // que Accept lo pase a Kickoff.
     {
       id:"DEMO-004", title:"Customer Success Manager (Demo)", client:"Irth Solutions", hiringManager:"Devon Cruz",
-      recruiter:DEMO_RECRUITER_NAME, status:"Kickoff", country:"United States", workArrangement:"Remote", city:null,
+      recruiter:DEMO_RECRUITER_NAME, status:"Assigned", country:"United States", workArrangement:"Remote", city:null,
       workableUrl:null, spottJobId:null, careersUrl:null, linkedinRecruiterUrl:null, jobCreationEnteredAt:null,
       salaryCurrency:null, salaryMin:null, salaryMax:null, salaryPeriod:"yr",
       sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
-      kickoff:daysAgoStr(0), intakeRequestedDate:null, recruiterAcceptedDate:null, intake:null, submit:null, fill:null, hire:null,
+      kickoff:null, intakeRequestedDate:null, recruiterAcceptedDate:null, intake:null, submit:null, fill:null, hire:null,
+      assignedAt:`${daysAgoStr(3)}T09:15`, intakeExtensionReason:null,
       lastRemark:null,
       calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:null,
       extra:[], batches:[], batchCandidates:[], remarksHistory:[],
+    },
+    // DEMO-005 (2026-12-01): en Client Review con 2 candidatos enviados (uno en Hiring Manager
+    // Interview), para probar el TTS por conteo (2 de la meta de 3 a 5 dentro de la ventana de 8 dias
+    // habiles) y la entrada a Filled desde el arbol del candidato: elegir "Filled" (o un sub-paso de la
+    // oferta) pide la Fill Date = el dia del Offer Request del hiring manager, y el req pasa a Filled.
+    {
+      id:"DEMO-005", title:"QA Engineer (Demo)", client:"Irth Solutions", hiringManager:"Alex Moreno",
+      recruiter:DEMO_RECRUITER_NAME, status:"Client Interview", country:"Canada", workArrangement:"Remote", city:null,
+      workableUrl:null, spottJobId:"https://app.spott.io/jobs/demo-005", careersUrl:null, linkedinRecruiterUrl:null, jobCreationEnteredAt:null,
+      salaryCurrency:"CAD", salaryMin:95000, salaryMax:115000, salaryPeriod:"yr",
+      sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
+      kickoff:daysAgoStr(12), intakeRequestedDate:daysAgoStr(12), recruiterAcceptedDate:daysAgoStr(13), intake:daysAgoStr(9), submit:daysAgoStr(5), fill:null, hire:null,
+      assignedAt:`${daysAgoStr(13)}T10:00`, intakeExtensionReason:null,
+      lastRemark:null,
+      calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
+      intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:daysAgoStr(9),
+      extra:[], batches:[],
+      batchCandidates:[
+        {id:"DEMO-005-c1", batchDate:daysAgoStr(5), name:"Jamie Lin", email:"jamie.lin@example.com", status:"Hiring Manager Interview", cvLink:null, addedBy:DEMO_RECRUITER_NAME, addedDate:daysAgoStr(5), closedForPositionId:null, fillDate:null, hireDate:null, startDate:null},
+        {id:"DEMO-005-c2", batchDate:daysAgoStr(2), name:"Robin Okafor", email:"robin.okafor@example.com", status:"Hiring Manager Review", cvLink:null, addedBy:DEMO_RECRUITER_NAME, addedDate:daysAgoStr(2), closedForPositionId:null, fillDate:null, hireDate:null, startDate:null},
+      ],
+      remarksHistory:[
+        {date:daysAgoStr(3), time:"11:00", type:"action", author:DEMO_RECRUITER_NAME, text:"Jamie Lin's status changed from Hiring Manager Review to Hiring Manager Interview."},
+        {date:daysAgoStr(3), time:"11:00", type:"status", author:DEMO_RECRUITER_NAME, text:"Status changed from Submitted to Client Review (automatic — Jamie Lin moved to Hiring Manager Interview)."},
+      ],
     },
   ];
 }
@@ -12614,7 +13259,7 @@ async function loadDemoModeAndRender(){
   renderAll();
   setConnectionUi(false);
   document.getElementById("demoBanner").innerHTML =
-    "🧪 DEMO MODE — fake requisitions, nothing here saves anywhere. Reload the page to reset back to these 4 examples.";
+    "🧪 DEMO MODE — fake requisitions, nothing here saves anywhere. Reload the page to reset back to these 5 examples.";
   // 2026-11-30: antes entraba al workspace del reclutador demo, en Tracking (ambos eliminados).
   // Ahora aterriza en Dashboard con el filtro Recruiter del Progress Chart en su nombre, igual que
   // cualquier reclutador real.
@@ -12867,6 +13512,14 @@ function parsePositionsTable(posHeaders, posRows){
       // "Offer Sub-Status" de PositionsTable, aunque esa columna ya existia desde hoy mismo). Se
       // carga aqui para que sobreviva un refresh; setCandidateOfferStep() ahora tambien la escribe.
       offerSubStatus: r[idx("Offer Sub-Status")] || null,
+      // 2026-12-01 (Assigned, ver STATUS_ORDER): "Assigned At" (columna 67, creada el 2026-11-30)
+      // existia pero nada la leia. Es el momento de la asignacion, del que corre el reloj de 1 dia
+      // habil para aceptar (18-slas.md fila 1). Mismo patron idx()/-1 de siempre.
+      assignedAt: r[idx("Assigned At")] || null,
+      // 2026-12-01 (18-slas.md fila 3): "Intake Extension Reason" (columna 70, creada el 2026-11-30),
+      // la razon que permite extender el Intake Meeting de 3 a 5 dias habiles. Ver
+      // openIntakeExtensionModal()/computeCompletion().
+      intakeExtensionReason: r[idx("Intake Extension Reason")] || null,
       // El concepto New/Organic (columna "Hiring Manager Relationship") se elimino 2026-12-01 —
       // ya no se carga en memoria, aunque la columna y los datos viejos se queden en el Excel.
       extra: [],
@@ -12874,14 +13527,36 @@ function parsePositionsTable(posHeaders, posRows){
       batchCandidates: [],
       remarksHistory: [],
     };
-  }).filter(p => p.id)
+  }).filter(p => p.id).map(normalizeLegacyOfferStage)
     // Orden canonico para todo el tracker: mas reciente primero, en todas las listas (Positions,
     // Tracking, quick lists, etc.) ya que ninguna aplica su propio sort aparte. El orden de
     // insercion en Excel ya NO es un proxy confiable de "mas reciente" (reqs viejas se
     // respaldaron/crearon fuera de orden durante el backfill historico), asi que se ordena
     // explicito por Kickoff Date real — la mejor aproximacion a "fecha de creacion" que
     // tenemos, a falta de un campo de creacion propio.
-    .sort((a,b) => (b.kickoff||"").localeCompare(a.kickoff||""));
+    .sort((a,b) => (positionStartDateStr(b)||"").localeCompare(positionStartDateStr(a)||""));
+}
+// LECTURA DEL MODELO VIEJO DE OFERTA CON EL SIGNIFICADO NUEVO (2026-12-01, fusion de Offer Request
+// dentro de Filled, ver STATUS_ORDER). Solo en memoria, NO escribe nada: el Excel real sigue igual
+// hasta que alguien corra a mano migrateOfferRequestIntoFilled_20261201() (ver ahi).
+//   - Status guardado "Offer Request" -> "Filled": 18-slas.md, "Filled | El hiring manager pide la
+//     oferta (Offer Request)". Es exactamente el mismo momento con el nombre del skill; sin esto el
+//     req quedaria con un status que ya no existe en STATUS_ORDER (sin color, sin etapa, sin orden).
+//   - Fill Date: si el req tiene "Offer Request Date" y es ANTERIOR a su Fill Date (o no tiene Fill
+//     Date), la Fill Date pasa a ser esa: "fillDate (Offer Request)... el TTF termina en el Offer
+//     Request" (18-slas.md). La Fill Date vieja (el dia de la aceptacion) se guarda aparte en
+//     p.legacyAcceptedFillDate solo para la migracion. Reqs viejos sin Offer Request Date se quedan con
+//     la Fill Date que tienen (no hay otra fecha real de donde sacarla en este punto).
+function normalizeLegacyOfferStage(p){
+  if(p.status === "Offer Request"){
+    p.status = "Filled";
+    p.legacyOfferRequestStatus = true;
+  }
+  if(p.offerRequestDate && (!p.fill || p.offerRequestDate < p.fill)){
+    p.legacyAcceptedFillDate = p.fill || null;
+    p.fill = p.offerRequestDate;
+  }
+  return p;
 }
 // Reemplaza el ultimo remark de cada posicion por el mas reciente segun HistorialTable.
 // Ademas de p.lastRemark (usado en la columna "Last Update" de Tracking), guarda el HISTORIAL
@@ -12971,7 +13646,11 @@ function mergeBatchCandidates(positions, bcHeaders, bcRows){
       batchDate: excelValToDateStr(row[bIdx("Batch Date")]),
       name,
       email: row[bIdx("Candidate Email")] || null,
-      status: row[bIdx("Status")] || "Hiring Manager Review",
+      // 2026-12-01 (fusion de Offer Request dentro de Filled, ver normalizeLegacyOfferStage()): un
+      // candidato guardado como "Offer Request" se lee como "Filled" (la etapa de oferta del skill,
+      // sub-paso "Offer request"). Solo en memoria; si no tiene Fill Date, su tarjeta pide el dia real
+      // del Offer Request (ver candidateOfferDatesHtml()).
+      status: (row[bIdx("Status")] === "Offer Request" ? "Filled" : row[bIdx("Status")]) || "Hiring Manager Review",
       cvLink: row[bIdx("CV Link")] || null,
       addedBy: row[bIdx("Added By")] || null,
       addedDate: excelValToDateStr(row[bIdx("Added Date")]),
@@ -13943,9 +14622,14 @@ setTimeout(hideAppLoadingOverlay, 12000);
 /* ---- SSOT Management: crear posicion / reclutador ---- */
 // "Kickoff" es el punto de partida real de una posicion nueva (asignada, pero el
 // intake ni se ha pedido), asi que es el default aqui, no "Sourcing".
+// CAMBIADO 2026-12-01 (modelo de estados del skill, ver STATUS_ORDER): el punto de partida real ahora es
+// "Assigned" (06-tracker.md: "Estado inicial: Assigned (Pending Kickoff)"; 02-kickoff-plazos.md: la
+// asignacion preliminar llega ANTES del kickoff email). Assigned no pide fecha: el momento de la
+// asignacion se guarda solo ("Assigned At", ver el submit de abajo), y la fecha del Kickoff Email se
+// loguea en el Timeline cuando llegue.
 fillSelectOnce(document.getElementById("newPosStatus"), STATUS_ORDER, statusLabel);
-document.getElementById("newPosStatus").value = "Kickoff";
-updateStatusDateUI("newPos", "Kickoff", null);
+document.getElementById("newPosStatus").value = "Assigned";
+updateStatusDateUI("newPos", "Assigned", null);
 document.getElementById("newPosStatus").addEventListener("change", (e)=>{
   updateStatusDateUI("newPos", e.target.value, null);
 });
@@ -14112,8 +14796,11 @@ document.getElementById("createPositionBtn").addEventListener("click", async () 
     country: [...document.querySelectorAll(".newPosCountryCheck:checked")].map(el=>el.value).join(", "),
     workArrangement: document.getElementById("newPosWorkArrangement").value,
     city: document.getElementById("newPosCity").value.trim() || null,
-    status: document.getElementById("newPosStatus").value || "Sourcing",
+    // 2026-12-01: el default de respaldo era "Sourcing"; el estado inicial del skill es Assigned
+    // (06-tracker.md: "Estado inicial: Assigned (Pending Kickoff)").
+    status: document.getElementById("newPosStatus").value || "Assigned",
     remark: document.getElementById("newPosRemark").value.trim(),
+    assignedAt: `${localTodayStr()}T${nowTimeStr()}`,
   };
   const dateField = STATUS_DATE_FIELD[fields.status];
   const statusDateVal = dateField ? document.getElementById("newPosStatusDateInput").value : null;
@@ -14188,6 +14875,15 @@ document.getElementById("createPositionBtn").addEventListener("click", async () 
       msg.style.color = "var(--text-muted)";
       const row = buildNewPositionRow(fields, code, headcountGroup, workableUrl);
       await graphAppendPosition(row);
+      // 2026-12-01 (Assigned, ver STATUS_ORDER): el momento de la asignacion, con hora, en "Assigned At"
+      // (18-slas.md fila 1: el reloj de 1 dia habil para aceptar corre "desde el momento de la
+      // asignacion"; 06-tracker.md: "el tracker guarda esa fecha y hora, assignedAt"). Se escribe POR
+      // ENCABEZADO despues de crear la fila, no por posicion dentro de buildNewPositionRow(): la
+      // columna existe desde el 2026-11-30 pero su posicion exacta en el Excel real no se ha verificado
+      // en vivo (misma leccion del BUG REAL 2026-11-30 de "BI", que escribia encima del salario).
+      // No-fatal: si fallara, el req igual existe y el reloj de aceptar cae al Kickoff Email.
+      try { await graphUpdatePositionFieldByHeader(code, "Assigned At", fields.assignedAt); }
+      catch(err){ console.error(`Could not save Assigned At for ${code} (non-fatal, the acceptance clock falls back to the Kickoff Email date):`, err); }
     }
     msg.textContent = `${codes.length} position${codes.length===1?"":"s"} created. Reloading data…`;
     msg.style.color = "var(--good)";
@@ -14201,8 +14897,8 @@ document.getElementById("createPositionBtn").addEventListener("click", async () 
     document.getElementById("newPosWorkableUrl").value = "";
     setupAddNewSelect("newPosHMSelect", "newPosHMInput", null, knownHiringManagerNames(), null);
     document.getElementById("newPosRemark").value = "";
-    document.getElementById("newPosStatus").value = "Kickoff";
-    updateStatusDateUI("newPos", "Kickoff", null);
+    document.getElementById("newPosStatus").value = "Assigned";
+    updateStatusDateUI("newPos", "Assigned", null);
     document.querySelectorAll(".newPosCountryCheck").forEach(el=>el.checked = false);
     refreshNewPosCountryTrigger();
     msg.textContent = `${codes.length} position${codes.length===1?"":"s"} created and loaded.`;
@@ -14220,8 +14916,8 @@ document.getElementById("clearPositionBtn").addEventListener("click", () => {
   document.getElementById("newPosHeadcountRows").innerHTML = "";
   document.getElementById("newPosIsGroup").checked = false;
   document.getElementById("newPosIsGroup").dispatchEvent(new Event("change"));
-  document.getElementById("newPosStatus").value = "Kickoff";
-  updateStatusDateUI("newPos", "Kickoff", null);
+  document.getElementById("newPosStatus").value = "Assigned";
+  updateStatusDateUI("newPos", "Assigned", null);
   document.querySelectorAll(".newPosCountryCheck").forEach(el=>el.checked = false);
   refreshNewPosCountryTrigger();
   document.getElementById("createPositionMsg").textContent = "";
