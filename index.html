@@ -4070,18 +4070,21 @@ function renderAvgTtsChart(){
     // El subLineFn muestra el numero real de CADA posicion (elapsed/target), no solo su status —
     // antes el popup listaba las mismas posiciones sin decir por que estaban ahi ni cuanto llevaba
     // cada una, "no daba ninguna informacion".
-    // Nicolas, 2026-11-30: antes se ordenaba del mas atrasado al menos ("oldest first"); la regla
-    // nueva de "req mas nueva arriba, sin excepciones" manda tambien aqui — openQuickList() ya
-    // ordena por Kickoff Date descendente para todos sus llamadores, y el elapsed de cada fila sigue
-    // visible en el subLine, asi que no se pierde la info de cual va mas atrasado.
+    // Nicolas, 2026-12-01: esta es una lista de prioridad ("que reloj esta mas atrasado"), no de
+    // historial — excepcion confirmada a "req mas nueva arriba" (ver openQuickList()). Se ordena
+    // aqui mismo por elapsed/target descendente (el mas atrasado primero) y se pasa preSorted para
+    // que openQuickList() no lo pise con su orden por Kickoff Date.
+    const sorted = withTtsPairs.slice().sort((a,b)=> (b.s.elapsed/b.s.target) - (a.s.elapsed/a.s.target));
     openQuickList(
       "Active TTS Clocks",
-      `Positions whose intake already happened but haven't logged a first batch yet — ${withTtsPairs.length} position${withTtsPairs.length===1?"":"s"}, averaging ${avg}d vs the ${target}d target, most recently assigned first.`,
-      withTtsPairs.map(x=>x.p),
+      `Positions whose intake already happened but haven't logged a first batch yet — ${withTtsPairs.length} position${withTtsPairs.length===1?"":"s"}, averaging ${avg}d vs the ${target}d target, most overdue first.`,
+      sorted.map(x=>x.p),
       p => {
         const s = slaFor(p, "TTS", p.submit);
         return `${s.elapsed}d elapsed / ${s.target}d target &middot; ${escapeHtml(p.recruiter)}`;
-      }
+      },
+      null,
+      {preSorted: true}
     );
   });
 }
@@ -7658,14 +7661,16 @@ function buildAttentionRows(positions){
   // oferta (o pausada) ya no es algo que el reclutador pueda accionar. Misma fuente de verdad
   // que Active Positions (NOT_ACTIVELY_WORKED), para que "ya no cuenta como activa" signifique
   // lo mismo en todo el tracker.
-  // Nicolas, 2026-11-30, regla general sin excepciones: "la requisicion mas nueva siempre arriba,
-  // la mas vieja abajo". Antes slaRows se ordenaba por gravedad (Out Of SLA antes que At Risk) y
-  // luego por dias transcurridos, lo que en la practica dejaba las reqs MAS VIEJAS arriba —
-  // justo lo contrario de la regla. Ahora `active` sale ya ordenado por sortByKickoffDesc() y
-  // tanto slaRows como completionRows heredan ese orden (map/filter lo conservan). La gravedad
-  // no se pierde: el chip de cada fila sigue diciendo Out Of SLA / At Risk con su color.
-  const active = sortByKickoffDesc(positions.filter(isActivelyWorkedByUs));
-  const slaRows = active.map(p=>({p, ...attentionInfo(p)})).filter(r=>r.worst==="out"||r.worst==="risk");
+  // Nicolas, 2026-12-01: la regla general "req mas nueva arriba" (2026-11-30) es para listas de
+  // seguimiento/historial, no para esta — Needs Attention es una lista de "que hago primero", y
+  // ahi ordenar por mas reciente entierra justo lo mas atrasado, lo contrario de para que sirve.
+  // Vuelve al orden por gravedad (Out Of SLA antes que At Risk) y luego por dias transcurridos
+  // (el mas atrasado primero dentro de cada gravedad) — excepcion explicita, confirmada con
+  // Nicolas, al resto del tracker que si sigue por Kickoff Date descendente.
+  const active = positions.filter(isActivelyWorkedByUs);
+  const rank = {out:2, risk:1};
+  const slaRows = active.map(p=>({p, ...attentionInfo(p)})).filter(r=>r.worst==="out"||r.worst==="risk")
+    .sort((a,b)=> (rank[b.worst]-rank[a.worst]) || ((b.s[b.worstKey].elapsed||0)-(a.s[a.worstKey].elapsed||0)));
   // Los problemas de Requisition Completion pasan ANTES del intake, los de SLA pasan DESPUES
   // (TTS/TTF/TTH no arrancan hasta que hay intake) — nunca se solapan en la misma posicion.
   const slaIds = new Set(slaRows.map(r=>r.p.id));
@@ -7721,18 +7726,21 @@ function attentionRowsHtml(slaRows, completionRows){
     const label = p.handoffFrom
       ? ((c.stepHandoff.overdue || c.step3.overdue) ? "Escalate" : (pivotPending ? "Pivot Pending" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue")))
       : (c.step1.status==="out" ? (p.recruiterAcceptedDate ? "Intake Not Requested" : "Not Accepted") : (c.step2.overdue || c.step3.overdue ? "Escalate" : (pivotPending ? "Pivot Pending" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue"))));
-    return {p, html: `
+    return {p, cls, html: `
     <div class="pending-offer-row clickable-stat" data-id="${escapeHtml(p.id)}">
       <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px;">${completionFlags(p).join(" · ")}</div></div>
       <span class="sla-chip ${cls}"><span class="dot" style="background:${STATUS_META[cls].color}"></span>${label}</span>
     </div>`};
   });
-  // Nicolas, 2026-11-30 ("req mas nueva arriba, sin excepciones"): antes era slaHtml + completionHtml,
-  // dos bloques pegados — una req nueva con un problema de Completion quedaba DEBAJO de todas las
-  // de SLA aunque fueran mucho mas viejas. Se intercalan por Kickoff Date descendente con el mismo
-  // criterio de sortByKickoffDesc() (nunca se solapan en la misma req, ver buildAttentionRows()).
-  const byP = new Map([...slaItems, ...completionItems].map(it=>[it.p, it.html]));
-  return sortByKickoffDesc([...byP.keys()]).map(p=>byP.get(p)).join("");
+  // Nicolas, 2026-12-01: esta vista es la excepcion confirmada a "req mas nueva arriba" (ver
+  // buildAttentionRows()) — es una lista de prioridad, no de historial. slaItems ya viene
+  // ordenado por gravedad+dias; completionItems se ordena aqui mismo por su propia gravedad
+  // (out antes que risk). Dos bloques pegados (SLA primero, Completion despues) en vez de
+  // intercalados — los problemas de SLA son mas urgentes en la practica (ya hay un reloj
+  // corriendo frente al cliente) que los de Completion (procesos internos).
+  const rank = {out:1, risk:0};
+  const sortedCompletion = completionItems.slice().sort((a,b)=> rank[b.cls]-rank[a.cls]);
+  return [...slaItems, ...sortedCompletion].map(it=>it.html).join("");
 }
 // 2026-11-30 (Nicolas: "los que son reclutadores puedan editar en el modal que se abre desde el
 // Progress Chart"): aqui vivian renderNeedsAttention() (Needs Attention de Tracking), renderTracking()
@@ -7999,14 +8007,17 @@ function closeDetailModal(){
 // (ej. "5 at risk en TTF" abria la lista sin decir el elapsed/target de CADA uno, solo el status).
 // extraChipFn (opcional) deja que cada llamador agregue su propio chip con ese detalle — reusa
 // slaChip() tal cual, mismo chip que ya se ve en Tracking/Needs Attention, nunca uno inventado.
-function openQuickList(title, sub, positions, subLineFn, extraChipFn){
+function openQuickList(title, sub, positions, subLineFn, extraChipFn, opts = {}){
   // Nicolas, 2026-11-30, regla general sin excepciones: "la requisicion mas nueva siempre arriba,
   // la mas vieja abajo, en cualquier lista". Cada llamador de esto armaba su lista en el orden que
   // le saliera (orden crudo de PositionsTable, por pais, por elapsed...), asi que el mismo popup se
   // veia ordenado distinto segun desde donde se abriera. Se ordena aqui una sola vez, con el mismo
   // criterio compartido del resto del tracker (sortByKickoffDesc(), Kickoff Date = cuando se asigno
   // la req), en vez de parchear cada llamador por separado y arriesgar que uno nuevo se olvide.
-  positions = sortByKickoffDesc(positions);
+  // Nicolas, 2026-12-01: excepcion confirmada para listas de PRIORIDAD (ej. Active TTS Clocks) —
+  // ahi lo mas atrasado tiene que quedar arriba, no lo mas nuevo. opts.preSorted=true deja el
+  // orden que ya trae `positions` tal cual, sin pisarlo con sortByKickoffDesc().
+  if(!opts.preSorted) positions = sortByKickoffDesc(positions);
   document.getElementById("quickListTitle").textContent = title;
   document.getElementById("quickListSub").textContent = sub || `${positions.length} position${positions.length===1?"":"s"}`;
   const body = document.getElementById("quickListBody");
