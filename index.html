@@ -1714,83 +1714,132 @@
      columna del modal, pidio quitarlo — "eso creo que quitemolo... un timeline o algo con horas,
      fechas, statuses" — y eligio esta version horizontal sobre una vertical en el demo ("para que
      no ocupe tanto espacio"). */
-  /* Nicolas, 2026-10-08: "que se extienda de izquierda a derecha, que cubra buena cantidad" — con
-     ancho fijo (128px) los pasos quedaban apretados a la izquierda en el modal expandido (108vw),
-     dejando todo el resto de la ventana vacio. flex:1 reparte el ancho real disponible entre los
-     pasos por igual en vez de uno fijo; min-width (no 0) es el piso antes de que .flowh-scroll
-     (overflow-x:auto) tenga que entrar a hacer scroll lateral, para pantallas angostas o muchos
-     pasos a la vez. */
-  .flowh-scroll { overflow-x: auto; padding-bottom: 4px; }
-  .flowh-list { display: flex; align-items: flex-start; width: 100%; }
-  .flowh-step { flex: 1 1 0; min-width: 90px; text-align: center; padding: 0 4px; }
-  .flowh-dot-row { display: flex; align-items: center; height: 14px; }
-  .flowh-line { flex: 1; height: 2px; background: var(--border); }
-  .flowh-step.done .flowh-line, .flowh-step.ongoing .flowh-line { background: var(--brand); opacity: .5; }
-  .flowh-step:first-child .flowh-line:first-child,
-  .flowh-step:last-child .flowh-line:last-child { background: transparent; }
-  /* Nicolas: "los estados... no corresponden... nisiquiera las formas que se le asignaron a cada
-     estado" — revisando la leyenda REAL (renderGanttGroup()): las etapas de proceso usan
-     .gantt-legend-swatch (cuadrado redondeado), no diamante — el diamante ahi es SOLO para 2
-     desenlaces terminales (Placed/Cancelled) y para el marcador neutral "Real date". Mismo
-     tamaño/forma exacta de cada uno aqui (nunca el circulo que habia antes, ni una version
-     distinta inventada) — .diamond la anula para esas filas puntuales (ver flowRowDotHtml()).
-     Mismo principio de color (STAGE_COLORS): solido para lo que ya paso, hueco/punteado para lo
-     que todavia no, gris tenue para "paso pero sin fecha exacta logueada". */
-  .flow-row-dot { width: 9px; height: 9px; border-radius: 2px; flex: none; }
-  .flow-row-dot.diamond { width: 7px; height: 7px; border-radius: 1px; transform: rotate(45deg); }
-  .flow-row-dot.pending { background: transparent; border: 1.5px dashed var(--text-muted); }
-  .flow-row-dot.undocumented { background: var(--text-muted); opacity: .5; }
-  /* .flow-row-name-text sin nowrap/ellipsis aqui a proposito (BUG REAL 2026-10-07: "Assignment
-     Acc...", "Sourcing/Scree..." cortados con los 11 pasos reales) — con solo 128px de ancho por
-     paso, el nombre completo necesita poder partirse en 2 lineas en vez de recortarse. */
-  .flowh-step .flow-row-name { display: flex; justify-content: center; font-size: 12px; font-weight: 700; color: var(--text-muted); margin-top: 6px; }
-  .flowh-step .flow-row-name-text { white-space: normal; overflow: visible; text-overflow: clip; }
-  .flowh-step.done .flow-row-name, .flowh-step.ongoing .flow-row-name { color: var(--text-primary); }
-  .flowh-step.warn .flow-row-name { color: var(--warning); }
-  .flow-row-date { font-size: 11px; color: var(--text-muted); white-space: normal; }
-  .flowh-step.pending .flow-row-date { font-style: italic; }
-  .flowh-step.undocumented .flow-row-date { font-style: italic; opacity: .8; }
-  .flow-subnote { font-size: 10.5px; color: var(--text-muted); white-space: normal; }
-  /* PULIDO 2026-12-01 (Nicolas: "mas bonito, mas profesional" + "los sub-estados no se ven en
-     ningun lado del tracker", lo que mas le preocupa). El timeline vive ahora dentro de un recuadro
-     con el mismo borde/radio de .req-info-box, con una leyenda chica de los 4 estados de cada paso,
-     linea mas gruesa en el color de la etapa ya recorrida, el paso actual resaltado (anillo +
-     nombre en una pill), y, cuando el req esta en Filled, la sub-pista de la oferta
-     (CANDIDATE_OFFER_STEPS) colgando debajo del paso Filled. Mismos datos de siempre
-     (buildFlowSteps()/computeFlowRowMeta()), solo presentacion. */
-  .flow-box { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); padding: 12px 14px 10px; }
-  .flow-box-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; }
-  .flow-box-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); cursor: default; }
-  .flow-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: 10.5px; color: var(--text-muted); }
-  .flow-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-  .flow-legend .flow-row-dot { width: 8px; height: 8px; }
-  .flow-box .flowh-dot-row { height: 18px; }
-  .flow-box .flowh-line { height: 3px; border-radius: 2px; }
-  .flow-box .flowh-step.done .flowh-line, .flow-box .flowh-step.ongoing .flowh-line:first-child { background: var(--step-color, var(--brand)); opacity: .55; }
-  .flow-box .flowh-step.ongoing .flowh-line:last-child { background: var(--border); opacity: 1; }
-  .flow-box .flowh-step:first-child .flowh-line:first-child,
-  .flow-box .flowh-step:last-child .flowh-line:last-child { background: transparent; }
-  .flow-box .flow-row-dot { width: 11px; height: 11px; }
-  .flow-box .flow-row-dot.diamond { width: 9px; height: 9px; }
-  .flow-box .flowh-step.ongoing .flow-row-dot { box-shadow: 0 0 0 3px var(--surface-1), 0 0 0 5px var(--step-color, var(--brand)); }
-  .flow-box .flowh-step .flow-row-name { font-size: 11.5px; line-height: 1.3; margin-top: 8px; }
-  .flow-box .flowh-step.ongoing .flow-row-name-text { background: color-mix(in srgb, var(--step-color, var(--brand)) 20%, var(--surface-1)); border: 1px solid var(--step-color, var(--brand)); border-radius: 999px; padding: 1px 8px; }
-  .flow-box .flow-row-date { font-size: 10.5px; margin-top: 3px; font-variant-numeric: tabular-nums; }
-  .flow-box .flowh-step.ongoing .flow-row-date { color: var(--text-secondary); font-weight: 600; }
-  /* Tag de sub-estado colgado de un paso (oferta actual en Filled, ronda actual en Client Review). */
-  .flow-step-tag { display: inline-block; margin-top: 5px; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; background: var(--brand-wash); color: var(--text-primary); border: 1px solid rgba(var(--brand-rgb),0.35); white-space: normal; line-height: 1.3; cursor: help; }
-  .flow-offer-track { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
-  .flow-offer-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 8px; }
-  .flow-offer-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); }
-  .flow-offer-sub { font-size: 11px; color: var(--text-muted); }
-  .flow-offer-list { display: flex; align-items: stretch; gap: 6px; }
-  .flow-offer-step { flex: 1 1 0; min-width: 96px; border: 1px solid var(--grid); border-radius: 8px; padding: 6px 8px; font-size: 11px; font-weight: 600; color: var(--text-muted); display: flex; align-items: flex-start; gap: 6px; cursor: help; }
-  .flow-offer-step .fo-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; margin-top: 3px; border: 1.5px dashed var(--text-muted); }
-  .flow-offer-step.passed { color: var(--text-secondary); }
-  .flow-offer-step.passed .fo-dot { border: none; background: var(--good); }
-  .flow-offer-step.current { color: var(--text-primary); border-color: var(--good); background: rgba(var(--good-rgb),0.10); }
-  .flow-offer-step.current .fo-dot { border: none; background: var(--good); box-shadow: 0 0 0 3px rgba(var(--good-rgb),0.25); }
-  .flow-offer-step .fo-k { display: block; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--good); margin-top: 1px; }
+  /* REDISEÑO 2026-12-01, tercera vuelta (Nicolas, viendo la version de arriba: "no se ve bonito...
+     literalmente los mismos colores para todo"). Tenia razon: la linea recorrida iba al 55% de
+     opacidad, los tags de sub-estado eran todos el mismo --brand-wash, la sub-pista de la oferta era
+     toda verde (--good) aunque Filled es AZUL en el resto de la app, y el paso actual era el mismo
+     anillo naranja para cualquier etapa. Y el problema de fondo: los sub-estados de cada etapa no se
+     veian como estructura ("no entiendo si Intake Meeting Held es parte de algo mas grande").
+     Lo nuevo (renderRequisitionFlow()), con la paleta REAL de cada etapa, nunca una nueva:
+       - Los pasos se agrupan por su etapa padre, la MISMA lista ganttParentStages() que usan la
+         leyenda/filtro del Progress Chart (mismo nombre, mismo color, mismos statuses). Cada etapa es
+         una franja (.rf-stage) con su color como pestaña arriba (::before), su nombre, y un tinte de
+         fondo de su propio color: tenue si ya paso, mas fuerte + borde si es la actual, sin tinte si
+         todavia no llega (la pestaña queda a media opacidad: se ve que color tendra).
+       - La linea del recorrido (.rf-ln) va al 100% del color de SU etapa: el riel cambia de color
+         en cada frontera de etapa (Kickoff durazno, Intake, Job Creation, Sourcing, Submitted, Client
+         Review cafe oscuro, Filled azul, Hired teal, Placed verde), como un mapa de metro.
+       - Intake se BIFURCA (.rf-fork): despues de Intake Meeting Requested, el carril de arriba es
+         Intake Held (la reunion en vivo, que siempre se asume) y el de abajo Intake Via Written
+         Questionnaire (ultimo recurso, 03-intake.md). Solo el camino que el req tomo va en color; el
+         otro queda punteado y atenuado ("Not taken"). Antes de decidirse, los 2 se ven como opciones.
+       - Sub-estados colgados DEBAJO de su propia etapa, en el color de esa etapa (.rf-sub): los 5
+         pasos de la oferta bajo Filled (ordenados, como stepper vertical) y las 4 rondas de entrevista
+         bajo Client Review (sin orden fijo, "el orden varia por rol": pills, la activa con su conteo).
+         Submitted lleva cuantos candidatos esperan en Hiring Manager Review.
+     Mismas formas de siempre (cuadrado redondeado para etapas, diamante solo para Placed/Cancelled,
+     ver flowDotHtml()). Mismos datos de siempre (buildFlowSteps()/computeFlowRowMeta()). */
+  .flow-box { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); padding: 12px 14px 12px; }
+  .flow-box-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+  .flow-box-title-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
+  .flow-box-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); cursor: help; }
+  /* "Now: <etapa> · <sub-estado>" en el color de la etapa actual, para que el diagrama se lea solo. */
+  .rf-now { --c: var(--neutral); display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: var(--text-primary); background: color-mix(in srgb, var(--c) 18%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--c) 75%, var(--text-primary)); }
+  .rf-now-k { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+  .rf-now-sw { width: 9px; height: 9px; border-radius: 2px; background: var(--c); flex: none; }
+  .rf-now-sub { font-weight: 600; color: var(--text-secondary); }
+  .flow-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; font-size: 10.5px; color: var(--text-muted); }
+  .flow-legend > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .flow-legend .rf-dot { --c: var(--text-secondary); width: 9px; height: 9px; }
+  .rf-legend-dash { width: 18px; height: 3px; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--text-muted) 0 4px, transparent 4px 7px); opacity: .7; }
+  /* El riel: franjas de etapa una al lado de la otra. Scroll lateral solo si de verdad no cabe
+     (min-width por paso, mismo criterio de 2026-10-08: repartir el ancho real, nunca apretar). */
+  .rf-scroll { overflow-x: auto; padding: 2px 2px 4px; }
+  .rf-track { display: flex; align-items: stretch; gap: 4px; width: 100%; }
+  .rf-stage { --c: var(--neutral); position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 9px; border: 1px solid transparent; padding: 11px 0 10px; }
+  .rf-stage::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 3px; border-radius: 0 0 3px 3px; background: var(--c); }
+  .rf-stage.done { background: color-mix(in srgb, var(--c) 8%, transparent); }
+  .rf-stage.current { background: color-mix(in srgb, var(--c) 16%, transparent); border-color: color-mix(in srgb, var(--c) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 13%, transparent); }
+  .rf-stage.pending::before { opacity: .45; }
+  .rf-stage-head { display: flex; align-items: center; gap: 6px; padding: 0 10px; min-width: 0; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--text-secondary); white-space: nowrap; cursor: help; }
+  .rf-stage.pending .rf-stage-head { color: var(--text-muted); font-weight: 700; }
+  .rf-stage-sw { width: 9px; height: 9px; border-radius: 2px; flex: none; background: var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 60%, var(--text-primary)); }
+  .rf-stage.pending .rf-stage-sw { opacity: .55; }
+  .rf-stage-name { overflow: hidden; text-overflow: ellipsis; }
+  .rf-stage-now { margin-left: auto; flex: none; font-size: 8.5px; font-weight: 800; letter-spacing: .08em; padding: 1px 6px; border-radius: 999px; color: var(--text-primary); background: var(--surface-1); border: 1px solid color-mix(in srgb, var(--c) 80%, var(--text-primary)); }
+  .rf-steps { display: flex; align-items: flex-start; margin-top: 11px; }
+  .rf-step { flex: 1 1 0; min-width: 96px; text-align: center; }
+  .rf-step.wide { flex-grow: 1.55; min-width: 150px; }
+  .rf-rail { display: flex; align-items: center; height: 18px; }
+  .rf-ln { flex: 1; height: 3px; background: var(--border); }
+  .rf-ln.on { background: var(--c); }
+  .rf-ln.nottaken { background: repeating-linear-gradient(90deg, var(--text-muted) 0 4px, transparent 4px 8px); opacity: .45; }
+  .rf-track > .rf-stage:first-child .rf-step:first-child > .rf-rail .rf-ln.l,
+  .rf-track > .rf-stage:last-child .rf-step:last-child > .rf-rail .rf-ln.r { visibility: hidden; }
+  /* Puntos: cuadrado redondeado en el color de la etapa (mismo .gantt-legend-swatch de la leyenda),
+     con un filo un poco mas oscuro/claro para que el durazno de Kickoff no se pierda sobre blanco. */
+  .rf-dot { box-sizing: border-box; width: 12px; height: 12px; border-radius: 3px; flex: none; background: var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 62%, var(--text-primary)); }
+  .rf-dot.diamond { width: 11px; height: 11px; border-radius: 2px; transform: rotate(45deg); }
+  .rf-dot.ongoing { outline: 2px solid var(--c); outline-offset: 3px; animation: rf-pulse 2.6s ease-in-out infinite; }
+  .rf-dot.undocumented { background: color-mix(in srgb, var(--c) 35%, transparent); box-shadow: none; border: 1.5px solid color-mix(in srgb, var(--c) 75%, transparent); }
+  .rf-dot.pending, .rf-dot.option { background: transparent; box-shadow: none; border: 1.5px dashed var(--text-muted); }
+  .rf-dot.nottaken { background: transparent; box-shadow: none; border: 1.5px dashed var(--text-muted); opacity: .45; }
+  @keyframes rf-pulse { 0%, 100% { outline-offset: 3px; outline-color: var(--c); } 50% { outline-offset: 4px; outline-color: color-mix(in srgb, var(--c) 45%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { .rf-dot.ongoing { animation: none; } }
+  /* Texto de cada paso. Sin nowrap/ellipsis a proposito (BUG REAL 2026-10-07: nombres cortados);
+     el nombre completo se parte en 2 lineas si hace falta. */
+  .rf-name { font-size: 11.5px; font-weight: 700; line-height: 1.3; margin-top: 7px; padding: 0 6px; color: var(--text-primary); }
+  .rf-date { font-size: 10.5px; line-height: 1.35; color: var(--text-muted); margin-top: 2px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+  .rf-subnote { font-size: 10.5px; line-height: 1.35; color: var(--text-muted); margin-top: 2px; padding: 0 6px; }
+  .s-ongoing .rf-name > span { display: inline-block; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--c) 24%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--c) 80%, var(--text-primary)); }
+  .s-ongoing .rf-date { color: var(--text-secondary); font-weight: 600; }
+  .s-pending .rf-name, .s-option .rf-name { color: var(--text-muted); font-weight: 600; }
+  .s-pending .rf-date, .s-undocumented .rf-date, .s-option .rf-date { font-style: italic; }
+  .s-nottaken { opacity: .5; }
+  .s-nottaken .rf-name { color: var(--text-muted); font-weight: 600; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-muted) 60%, transparent); }
+  .s-nottaken .rf-date { font-style: italic; }
+  .rf-step.warn .rf-name { color: var(--warning); }
+  /* Bifurcacion del Intake: grilla de 3 columnas (borde izq | contenido | borde der) y 4 filas
+     (riel de arriba, su texto, riel de abajo, su texto). Los 2 bordes verticales (.rf-fork-edge)
+     bajan del centro del riel de arriba al centro del de abajo: └──■──┘ debajo de ──■── . */
+  .rf-fork { display: grid; grid-template-columns: 3px minmax(0, 1fr) 3px; grid-template-rows: 18px auto 18px auto; }
+  .rf-fork > .rf-rail { grid-column: 1 / -1; }
+  .rf-fork > .rf-rail.lane-main { grid-row: 1; }
+  .rf-fork > .rf-rail.lane-alt { grid-row: 3; }
+  .rf-fork > .rf-lane-text { grid-column: 2; min-width: 0; }
+  .rf-fork > .rf-lane-text.lane-main { grid-row: 2; padding-bottom: 10px; }
+  .rf-fork > .rf-lane-text.lane-alt { grid-row: 4; }
+  .rf-fork-edge { grid-row: 1 / 4; margin: 7.5px 0; width: 3px; background: var(--border); position: relative; z-index: 1; }
+  .rf-fork-edge.l { grid-column: 1; }
+  .rf-fork-edge.r { grid-column: 3; }
+  .rf-fork-edge.on { background: var(--c); }
+  .rf-fork-edge.nottaken { background: repeating-linear-gradient(180deg, var(--text-muted) 0 4px, transparent 4px 8px); opacity: .45; }
+  .rf-fork-or { grid-column: 1 / 3; grid-row: 2; align-self: end; justify-self: start; position: relative; z-index: 2; margin: 0 0 1px -9px; padding: 0 5px; border-radius: 999px; font-size: 8.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 14px; color: var(--text-muted); background: var(--surface-1); border: 1px solid var(--border); cursor: help; }
+  .rf-lane-k { display: block; font-size: 8.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); margin-top: 2px; }
+  /* Sub-estados de una etapa, colgados debajo de su paso, en el color de esa etapa. */
+  .rf-sub { margin: 9px 6px 0; padding: 7px 8px 7px; border-radius: 8px; text-align: left; background: color-mix(in srgb, var(--c) 11%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--c) 50%, transparent); }
+  .rf-sub-head { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); margin-bottom: 6px; cursor: help; }
+  .rf-sub-who { display: block; margin-top: 1px; font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text-muted); }
+  .rf-offer-list { list-style: none; margin: 0; padding: 0; }
+  .rf-offer-list li { position: relative; display: flex; align-items: flex-start; gap: 7px; padding: 1px 0 6px; font-size: 11px; font-weight: 600; line-height: 1.3; color: var(--text-muted); cursor: help; }
+  .rf-offer-list li:last-child { padding-bottom: 0; }
+  .rf-offer-list li::before { content: ""; position: absolute; left: 4px; top: 13px; bottom: -1px; width: 2px; border-radius: 1px; background: var(--border); }
+  .rf-offer-list li:last-child::before { display: none; }
+  .rf-offer-list li.passed::before { background: var(--c); }
+  .rf-sub-dot { box-sizing: border-box; width: 10px; height: 10px; border-radius: 50%; flex: none; margin-top: 2px; position: relative; z-index: 1; background: var(--surface-1); border: 1.5px dashed var(--text-muted); }
+  .rf-offer-list li.passed { color: var(--text-secondary); }
+  .rf-offer-list li.passed .rf-sub-dot { border: none; background: var(--c); }
+  .rf-offer-list li.current { color: var(--text-primary); font-weight: 700; }
+  .rf-offer-list li.current .rf-sub-dot { border: none; background: var(--c); outline: 2px solid var(--c); outline-offset: 2px; }
+  .rf-sub-k { margin-left: auto; flex: none; align-self: center; font-size: 8.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; padding: 1px 6px; border-radius: 999px; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--c); }
+  .rf-rounds { display: flex; flex-wrap: wrap; gap: 4px; }
+  .rf-round { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1.3; color: var(--text-muted); border: 1px dashed color-mix(in srgb, var(--text-muted) 55%, transparent); cursor: help; }
+  .rf-round.active { color: var(--text-primary); font-weight: 700; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 22%, var(--surface-1)); }
+  .rf-round b { display: inline-grid; place-items: center; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; font-size: 9.5px; font-weight: 800; color: #fff; background: var(--c); }
+  .rf-sub-empty { font-size: 10.5px; color: var(--text-muted); font-style: italic; margin-top: 5px; }
+  /* Una etapa que TIENE sub-estados pero todavia no llega: una linea punteada con el conteo, y la
+     lista completa en el tooltip (self-contained: se entiende sola al pasar el mouse). */
+  .rf-hint { display: inline-block; margin-top: 6px; font-size: 10px; font-weight: 600; color: var(--text-muted); border-bottom: 1px dotted var(--text-muted); cursor: help; }
   /* Dropdown de Status inline: el trigger reusa .status-chip tal cual (mismo punto de color +
      texto blanco que se ve en todos lados), solo agrega cursor y quita el borde de <button>. El
      menu es una lista simple debajo, cada item con su propio punto de color via STAGE_COLORS. */
@@ -1910,6 +1959,35 @@
      "Shared With / Nobody else yet / <select> / boton" que Nicolas dijo que "no cuadra con todo el
      tracker". */
   .req-info-box .facts-grid.stacked { grid-template-columns: 1fr; gap: 10px; }
+  /* 3b. LAYOUT 2026-12-01, segunda vuelta (Nicolas): People HORIZONTAL y pegado a Compensation &
+     Location (ver el armado de #modalFacts en renderDetailModal()). .req-info-pair es el mismo par
+     de .req-info-box de siempre, solo que comparten UN borde por fuera (el mismo border/radius de
+     .req-info-box) y una linea --grid entre los dos, para que se lean como un solo bloque: lo que
+     edita el boton "Edit People, Compensation & Location" que va justo debajo. .pair-grid = 4
+     columnas iguales en los 2 recuadros (Hiring Manager arriba de Compensation, Recruiter arriba de
+     Country, etc.), que bajan a 2 cuando el par mide menos de 560px (container query sobre el ancho
+     real del par, no de la ventana: el modal angosto y el expandido miden distinto). Le gana a
+     .modal-overlay.expanded .facts-grid (auto-fit 190px) por especificidad + orden en el archivo. */
+  .req-info-pair { container-type: inline-size; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); margin-bottom: 12px; overflow: hidden; }
+  .req-info-pair > .req-info-box { border: none; border-radius: 0; margin-bottom: 0; background: transparent; }
+  .req-info-pair > .req-info-box + .req-info-box { border-top: 1px solid var(--grid); }
+  .req-info-pair .req-info-box .facts-grid.pair-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 18px; margin-bottom: 0; }
+  @container (max-width: 560px) {
+    .req-info-pair .req-info-box .facts-grid.pair-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .req-info-pair .invite-block { max-width: 460px; }
+  /* Headcount Group, recuadro propio a la derecha de Status & Outcome (2026-12-01): el nombre del
+     grupo con el peso de un valor (mismo tamaño que .placed-cand-name vacio), la frase de siempre, y
+     las mismas .sla-card de hermanas en UNA columna (en media fila, 3 columnas no caben). */
+  .hg-name { font-size: 15px; font-weight: 700; color: var(--text-primary); display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; }
+  .hg-name.is-empty { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+  .hg-note { margin: 4px 0 10px; font-size: 11.5px; line-height: 1.45; }
+  .hg-name.is-empty + .hg-note { margin-bottom: 0; }
+  .hg-sibling-list { display: flex; flex-direction: column; gap: 6px; }
+  .hg-sibling-list .sla-card { padding: 8px 10px; }
+  .hg-sibling-list .sla-card .sla-name { margin-bottom: 0; font-size: 11.5px; }
+  .hg-self-card { background: var(--surface-2); border-style: dashed; }
+  .hg-self-k { font-size: 10.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
   .people-reassign-btn { display: block; margin-top: 6px; }
   .invitee-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .invitee-chip { background: rgba(var(--brand-rgb),0.12); color: var(--text-primary); gap: 6px; }
@@ -8468,8 +8546,11 @@ let activeDetailAllowDelete = false;
 let activeDetailFromDashboard = false;
 // Activity del modal (2026-12-01, Nicolas: "como 8 o 10", ni ~5 ni una lista infinita): cuantas
 // entradas se pintan de entrada (las mas nuevas), y para que req se pidio "Show all" (null = ninguno;
-// guarda el id para que abrir OTRO req vuelva solo a las ultimas 10, ver renderDetailModal()).
-const ACTIVITY_VISIBLE_ENTRIES = 10;
+// guarda el id para que abrir OTRO req vuelva solo a las ultimas 7, ver renderDetailModal()).
+// CORREGIDO 2026-12-01 (Nicolas: "creo haberte dicho que en Activity los comentarios que se deben
+// ver por default son 7"): era 10 (el tope de "como 8 o 10"); la cifra pedida es exactamente 7. Solo
+// cambia esta constante: el "Show all N entries" y el "Show only the latest N" ya la leen de aqui.
+const ACTIVITY_VISIBLE_ENTRIES = 7;
 let activityShowAllForId = null;
 
 function openDetailModal(id, mode, allowDelete, fromDashboard, expanded){
@@ -8611,11 +8692,13 @@ function findActivityTime(p, matchFn){
 // .gantt-legend-diamond solo para los 2 desenlaces terminales que en verdad son diamante ahi
 // (Placed/Cancelled — On Hold y Filled Internal Hire NO, ver square:true en el paso "outcome").
 // Nunca un circulo (lo que habia antes) ni una forma inventada aparte.
-function flowRowDotHtml(step, state){
-  const shapeClass = (step.milestone && !step.square) ? "diamond" : "";
-  if(state === "pending") return `<span class="flow-row-dot ${shapeClass} pending"></span>`;
-  if(state === "undocumented") return `<span class="flow-row-dot ${shapeClass} undocumented"></span>`;
-  return `<span class="flow-row-dot ${shapeClass}" style="background:${step.color||"var(--seq-400)"};"></span>`;
+// REDISEÑO 2026-12-01 (ver el CSS de .rf-stage): antes flowRowDotHtml() con el color en style inline
+// por paso. Ahora el color llega por --c de la franja de su etapa (el mismo de ganttParentStages()),
+// y el estado es una clase (done/ongoing/undocumented/pending, mas nottaken/option para los 2 carriles
+// de la bifurcacion del Intake). Mismas formas de siempre: diamante solo para milestone sin square.
+function flowDotHtml(step, state){
+  const shapeClass = (step && step.milestone && !step.square) ? " diamond" : "";
+  return `<span class="rf-dot ${state}${shapeClass}"></span>`;
 }
 // Busca el siguiente paso con fecha real conocida despues del indice i — includeOutcome=true para
 // encontrar el LIMITE final de una etapa que si arranco (un Cancelled a mitad de Sourcing SI debe
@@ -8682,18 +8765,32 @@ function positionOfferStep(p){
 // candidato es la ronda de entrevista dentro de Client Review (CANDIDATE_INTERVIEW_TYPES). Mientras el
 // req esta en Client Review, el paso del Requisition Flow lleva un tag con la ronda de cada candidato
 // activo. Solo lectura, de los mismos candidatos de Candidates Submitted. null si no aplica.
-function clientReviewInterviewTag(p){
+// REDISEÑO 2026-12-01 (tercera vuelta del Requisition Flow): antes clientReviewInterviewTag(), un solo
+// tag de texto ("Technical Interview" o "3 candidates in interviews", con los nombres solo en el
+// tooltip). Ahora devuelve las 4 rondas reales de CANDIDATE_INTERVIEW_TYPES con quien esta en cada una,
+// para que renderRequisitionFlow() las dibuje TODAS como pills (la activa resaltada con su conteo, las
+// demas apagadas): se ve la estructura completa de la etapa, no solo la ronda de hoy. Mismo ejemplo del
+// skill (06-tracker.md): "uno en Technical Interview, dos en Hiring Manager Interview y uno en Executive
+// Review, y el rol esta en Client Review". Mismo filtro de siempre (candidatos de este req, sin cerrar).
+function clientReviewRounds(p){
   if(p.status !== "Client Interview") return null;
   const interviewing = (p.batchCandidates||[]).filter(c=> c && !c.closedForPositionId && CANDIDATE_INTERVIEW_TYPES.includes(c.status));
-  if(interviewing.length === 1){
-    const c = interviewing[0];
-    return {text: statusLabel(c.status), title: `${c.name} is in ${statusLabel(c.status)}. ${CANDIDATE_TREE_HINTS[c.status] || ""}`.trim()};
-  }
-  if(interviewing.length > 1){
-    return {text: `${interviewing.length} candidates in interviews`, title: interviewing.map(c=> `${c.name}: ${statusLabel(c.status)}`).join(" · ")};
-  }
-  return null;
+  return {total: interviewing.length, rounds: CANDIDATE_INTERVIEW_TYPES.map(t=>({type:t, cands: interviewing.filter(c=>c.status===t)}))};
 }
+// Mismo criterio, un nivel antes (2026-12-01, revisando cada etapa de STATUS_ORDER contra el skill por
+// sub-estados reales): en Submitted, el sub-estado real de cada candidato enviado es "Hiring Manager
+// Review" (06-tracker.md: "enviado, el hiring manager lo revisa"; es el primer nivel del arbol del
+// candidato, ver CANDIDATE_TREE_HINTS). El Requisition Flow muestra cuantos esperan ahi. null si no aplica.
+function submittedReviewCands(p){
+  if(p.status !== "Submitted") return null;
+  return (p.batchCandidates||[]).filter(c=> c && !c.closedForPositionId && c.status === "Hiring Manager Review");
+}
+// REDISEÑO 2026-12-01 (tercera vuelta, ver el CSS de .rf-stage): cada paso lleva ahora `stage`, el valor
+// REAL de STATUS_ORDER al que pertenece, para que renderRequisitionFlow() lo agrupe en su etapa padre
+// con ganttParentStages() (la misma lista del Progress Chart: Assigned/Accepted/Kickoff Email caen en
+// "Kickoff", Requested/Held/Questionnaire en "Intake Meeting", etc.). El `color` de cada paso se deja
+// (sigue siendo STAGE_COLORS), pero el dibujo usa el de la etapa padre, que es el mismo salvo en
+// Cancelled (rojo en la leyenda del Progress Chart, igual aqui).
 function buildFlowSteps(p){
   const steps = [];
   // 2026-12-01 (modelo de estados del skill, ver STATUS_ORDER): con fecha de asignacion, el orden real
@@ -8702,18 +8799,18 @@ function buildFlowSteps(p){
   // orden de siempre: Kickoff -> Accepted.
   const acceptedDateStr = p.handoffFrom ? p.handoffAcceptedDate : p.recruiterAcceptedDate;
   const acceptedStep = {
-    key:"accepted", label: p.handoffFrom ? `Handoff Accepted (from ${p.handoffFrom})` : "Assignment Accepted",
+    key:"accepted", stage:"Kickoff", label: p.handoffFrom ? `Handoff Accepted (from ${p.handoffFrom})` : "Assignment Accepted",
     date: acceptedDateStr, color:STAGE_COLORS["Kickoff"],
     time: findActivityTime(p, t=>t.includes("Accepted the assignment") || t.includes("Handoff accepted")),
     pendingNote: `Waiting on ${p.recruiter||"the recruiter"} to accept (1 business day)`,
   };
   const kickoffStep = {
-    key:"kickoff", label: assignedDateStr(p) ? "Kickoff Email" : "Kickoff", date:p.kickoff, color:STAGE_COLORS["Kickoff"],
+    key:"kickoff", stage:"Kickoff", label: assignedDateStr(p) ? "Kickoff Email" : "Kickoff", date:p.kickoff, color:STAGE_COLORS["Kickoff"],
     time: findActivityTime(p, t=>t.includes("kicked off") || t.includes("Kickoff Email received")),
     pendingNote: "Kickoff Email not received yet",
   };
   if(assignedDateStr(p)){
-    steps.push({key:"assigned", label:"Assigned", date:assignedDateStr(p), color:STAGE_COLORS["Assigned"],
+    steps.push({key:"assigned", stage:"Assigned", label:"Assigned", date:assignedDateStr(p), color:STAGE_COLORS["Assigned"],
       time: (typeof p.assignedAt === "string" && p.assignedAt.length > 10) ? p.assignedAt.slice(11,16) : null});
     steps.push(acceptedStep);
     steps.push(kickoffStep);
@@ -8721,42 +8818,65 @@ function buildFlowSteps(p){
     steps.push(kickoffStep);
     steps.push(acceptedStep);
   }
+  // BIFURCACION DEL INTAKE 2026-12-01 (Nicolas: no entendia si "Intake Meeting Held" era parte de algo
+  // mas grande). Lo es: Intake es una etapa padre con 2 caminos reales y excluyentes despues de
+  // Intake Meeting Requested (03-intake.md): la reunion en vivo (Intake Held, siempre se asume) o, como
+  // ultimo recurso, el cuestionario escrito (Intake Via Written Questionnaire). Antes, con el
+  // cuestionario, el paso "Requested" desaparecia y quedaba un solo paso suelto, y sin el nunca se veia
+  // que existia la otra rama. Ahora:
+  //   - "Intake Meeting Requested" SIEMPRE (el kickoff note siempre pide la reunion; el cuestionario
+  //     "no se menciona en el kickoff note", llega despues, cuando no hubo forma de reunirse).
+  //   - UN paso "intakeFork" con el camino tomado (fork.taken: "held" | "questionnaire" | null si
+  //     todavia no se decide). Sus fechas/hora/duracion son las del camino tomado, asi que
+  //     computeFlowRowMeta() lo trata como cualquier otro paso; renderRequisitionFlow() dibuja los 2
+  //     carriles y apaga el que no se tomo.
+  // El carril de la reunion se llama "Intake Held" (statusLabel, el nombre del estado), no "Intake
+  // Meeting Date" (nombre de la fecha, 2026-12-01): ahora que se ve junto a su alternativa, lo que se
+  // compara son los 2 caminos, y la fecha sigue debajo, en su linea de fecha.
+  steps.push({
+    key:"intakeReq", stage:"Intake Meeting Requested", label:"Intake Meeting Requested", date:p.intakeRequestedDate, color:STAGE_COLORS["Intake Meeting Requested"],
+    time: findActivityTime(p, t=>t.includes("to Intake Meeting Requested")),
+    pendingNote:"Not requested yet",
+  });
   if(p.intakeWaivedReason){
     steps.push({
-      key:"intake", label:statusLabel("Intake Meeting Waived"), color:STAGE_COLORS["Intake Meeting Waived"],
+      key:"intakeFork", stage:"Intake Meeting Waived", label:statusLabel("Intake Meeting Waived"), color:STAGE_COLORS["Intake Meeting Waived"],
       date: p.intakeWaivedDate || findStatusTransitionDate(p,"Intake Meeting Waived"),
+      time: findActivityTime(p, t=>t.includes("to Intake Meeting Waived") || t.includes("to Intake Via Written Questionnaire")),
       subNote: p.intakeWaivedReason.length > 60 ? p.intakeWaivedReason.slice(0,57)+"…" : p.intakeWaivedReason,
+      fork:{taken:"questionnaire"}, wide:true,
     });
   } else {
     steps.push({
-      key:"intakeReq", label:"Intake Meeting Requested", date:p.intakeRequestedDate, color:STAGE_COLORS["Intake Meeting Requested"],
-      time: findActivityTime(p, t=>t.includes("to Intake Meeting Requested")),
-      pendingNote:"Not requested yet",
-    });
-    // 2026-12-01 (Nicolas): "Intake Meeting Held" -> "Intake Meeting Date", el mismo nombre que ya
-    // usan el Timeline y STATUS_DATE_FIELD para esta fecha (p.intake). Solo la etiqueta.
-    steps.push({
-      key:"intakeHeld", label:"Intake Meeting Date", date:p.intake, color:STAGE_COLORS["Intake Pending"],
+      key:"intakeFork", stage:"Intake Pending", label:statusLabel("Intake Pending"), date:p.intake, color:STAGE_COLORS["Intake Pending"],
       time: findActivityTime(p, t=>t.includes("to Intake Held") || t.includes("to Intake Pending")),
       pendingNote: p.intakeRequestedDate ? "Waiting on the hiring manager" : "Not requested yet",
+      fork:{taken: p.intake ? "held" : null}, wide:true,
     });
   }
   const jobCreationDate = p.jobCreationEnteredAt ? p.jobCreationEnteredAt.slice(0,10) : findStatusTransitionDate(p,"Job Creation");
   steps.push({
-    key:"jobCreation", label:"Job Creation", date: jobCreationDate, color:STAGE_COLORS["Job Creation"],
+    key:"jobCreation", stage:"Job Creation", label:"Job Creation", date: jobCreationDate, color:STAGE_COLORS["Job Creation"],
     time: findActivityTime(p, t=>t.includes("to Job Creation")),
     pendingNote:"Intake not wrapped up yet",
   });
-  const sourcingDate = findStatusTransitionDate(p,"Sourcing") || jobCreationDate || (p.intakeWaivedReason ? p.intakeWaivedDate : p.intake);
+  // BUG REAL encontrado 2026-12-01 probando el rediseño con CE-034 (Account Manager (EMEA), en Intake
+  // Held): el respaldo de abajo (sin transicion logueada, Sourcing = Job Creation o la fecha del
+  // intake, para reqs viejos que nunca registraron la entrada a Sourcing) se aplicaba TAMBIEN a reqs
+  // que todavia no llegan a Sourcing, asi que el paso Sourcing salia "en curso, 27d so far" con el req
+  // parado en Intake Held. El respaldo ahora solo aplica si el status ya esta en Sourcing o despues
+  // (STATUS_ORDER); antes de eso, Sourcing es un paso pendiente. Solo cambia lo que dibuja el flujo.
+  const reachedSourcing = STATUS_ORDER.indexOf(p.status) >= STATUS_ORDER.indexOf("Sourcing");
+  const sourcingDate = findStatusTransitionDate(p,"Sourcing") || (reachedSourcing ? (jobCreationDate || (p.intakeWaivedReason ? p.intakeWaivedDate : p.intake)) : null);
   steps.push({
     // 2026-12-01: label via statusLabel() (antes "Sourcing/Screening" fijo), mismo nombre que el
     // skill y que el resto de la app (ver STATUS_DISPLAY). "to Sourcing" ya reconoce el texto viejo.
-    key:"sourcing", label:statusLabel("Sourcing"), date: sourcingDate, color:STAGE_COLORS["Sourcing"],
+    key:"sourcing", stage:"Sourcing", label:statusLabel("Sourcing"), date: sourcingDate, color:STAGE_COLORS["Sourcing"],
     time: findActivityTime(p, t=>t.includes("to Sourcing")),
     pendingNote:"Spott Job not logged yet",
   });
   steps.push({
-    key:"submitted", label:"Submitted", date:p.submit, color:STAGE_COLORS["Submitted"],
+    key:"submitted", stage:"Submitted", label:"Submitted", date:p.submit, color:STAGE_COLORS["Submitted"],
     time: findActivityTime(p, t=>t.includes("to Submitted")),
     // 2026-12-01: antes "No batch logged yet"; ya no hay batches, se envia de a uno.
     pendingNote:"No candidate submitted yet",
@@ -8764,23 +8884,21 @@ function buildFlowSteps(p){
   steps.push({
     // 2026-12-01: "Client Interview" se muestra "Client Review" (skill, ver STATUS_DISPLAY); la
     // hora busca los 2 textos, el viejo y el nuevo.
-    key:"clientInterview", label:statusLabel("Client Interview"), date: findStatusTransitionDate(p,"Client Interview"), color:STAGE_COLORS["Client Interview"],
+    key:"clientInterview", stage:"Client Interview", label:statusLabel("Client Interview"), date: findStatusTransitionDate(p,"Client Interview"), color:STAGE_COLORS["Client Interview"],
     time: findActivityTime(p, t=>t.includes("to Client Interview") || t.includes("to Client Review")),
     pendingNote:"No candidate advanced yet",
-    tag: clientReviewInterviewTag(p),
   });
   // 2026-12-01 (fusion de Offer Request dentro de Filled): el paso aparte "Offer Request"
   // (p.offerRequestDate) se quito; Filled empieza en el Offer Request (18-slas.md), con la Fill Date.
   // 2026-12-01 (sub-estados visibles, Nicolas: "los sub-estados no se ven en ningun lado del
-  // tracker"): con el req en Filled, el paso lleva el sub-estado actual de la oferta como tag
-  // (positionOfferStep()), y renderRequisitionFlow() cuelga debajo la sub-pista completa de
-  // CANDIDATE_OFFER_STEPS.
-  const offerInfo = positionOfferStep(p);
+  // tracker"): renderRequisitionFlow() cuelga debajo de este paso la sub-pista completa de
+  // CANDIDATE_OFFER_STEPS (positionOfferStep()). Tercera vuelta: el tag "Offer step: X" que ademas
+  // llevaba el paso se quito, porque repetia el paso resaltado de esa misma sub-pista justo debajo.
+  // Igual con el tag de Client Review (ahora las 4 rondas, ver clientReviewRounds()).
   steps.push({
-    key:"filled", label:"Filled (Offer Requested)", date:p.fill, color:STAGE_COLORS["Filled"],
+    key:"filled", stage:"Filled", label:"Filled (Offer Requested)", date:p.fill, color:STAGE_COLORS["Filled"],
     time: findActivityTime(p, t=>t.includes("to Filled") || t.includes("to Offer")),
     pendingNote:"Offer not requested yet",
-    tag: offerInfo ? {text: `Offer step: ${offerInfo.step}`, title: `Current offer step${offerInfo.candidate ? ` for ${offerInfo.candidate.name}` : ""}: ${offerInfo.step}. ${CANDIDATE_TREE_HINTS[offerInfo.step] || ""}`.trim()} : null,
   });
   // 2026-11-30 (split Filled -> Hired -> Placed): antes un solo paso "Placed (Start Date)" con
   // p.hire. Ahora 2 pasos reales: Hired (contrato firmado, p.hire) y Placed (primer dia,
@@ -8789,22 +8907,23 @@ function buildFlowSteps(p){
   // "to Placed" ya NO sirve para encontrar la hora de Hired: antes de hoy "Hired" se mostraba como
   // "Placed" en los remarks, asi que ese texto ahora pertenece al paso Placed.
   steps.push({
-    key:"hired", label:"Hired (Contract Signed)", date:p.hire, color:STAGE_COLORS["Hired"],
+    key:"hired", stage:"Hired", label:"Hired (Contract Signed)", date:p.hire, color:STAGE_COLORS["Hired"],
     time: findActivityTime(p, t=>t.includes("to Hired")),
     pendingNote:"Contract not signed yet",
   });
   steps.push({
-    key:"placed", label:"Placed (Start Date)", date: p.status==="Placed" ? p.startDate : null, milestone:true, color:STAGE_COLORS["Placed"],
+    key:"placed", stage:"Placed", label:"Placed (Start Date)", date: p.status==="Placed" ? p.startDate : null, milestone:true, color:STAGE_COLORS["Placed"],
     time: findActivityTime(p, t=>t.includes("to Placed")),
     pendingNote: p.startDate ? `Starts ${p.startDate}` : "Start Date not confirmed yet",
   });
   if(p.status==="Cancelled" || p.status==="Filled (Internal Hire)"){
     const closeStr = findStatusTransitionDate(p, p.status);
-    steps.push({key:"outcome", label: statusLabel(p.status), date: closeStr, milestone:true, warn:true, color:STAGE_COLORS[p.status]});
+    steps.push({key:"outcome", stage:p.status, label: statusLabel(p.status), date: closeStr, milestone:true, warn:true, color:STAGE_COLORS[p.status]});
   } else if(SLA_PAUSING_STATUSES.includes(p.status)){
     const pauseInfo = computeSlaPauseInfo(p);
     const pausedStr = pauseInfo.pausedSinceDate ? pauseInfo.pausedSinceDate.toISOString().slice(0,10) : null;
-    steps.push({key:"outcome", label: statusLabel(p.status), date: pausedStr, milestone:true, square:true, warn:true, subNote:"Paused — clock frozen", color:STAGE_COLORS[p.status]});
+    // 2026-12-01: "Paused — clock frozen" -> sin raya larga (regla de estilo de Nicolas y del skill).
+    steps.push({key:"outcome", stage:p.status, label: statusLabel(p.status), date: pausedStr, milestone:true, square:true, warn:true, subNote:"Paused, SLA clock frozen", color:STAGE_COLORS[p.status]});
   }
   return steps;
 }
@@ -8841,55 +8960,186 @@ function computeFlowRowMeta(p, steps){
     return {step, state:"pending", dateLine: step.pendingNote || "Pending"};
   });
 }
+// REDISEÑO 2026-12-01, tercera vuelta (Nicolas: "no se ve bonito... literalmente los mismos colores para
+// todo", y no veia los sub-estados de ninguna etapa como estructura). Mismos datos de siempre
+// (buildFlowSteps()/computeFlowRowMeta(): mismas fechas, horas, duraciones y textos de pendiente), otra
+// presentacion (ver el CSS de .rf-stage para el lenguaje visual completo):
+//   1. Los pasos se agrupan en su etapa padre con ganttParentStages() (la misma lista, nombre y color
+//      del Progress Chart), cada etapa una franja con su color. La etapa donde esta el req ahora mismo
+//      (o su desenlace, si es terminal) va resaltada y marcada "Current"/"Outcome".
+//   2. El Intake se dibuja bifurcado (paso "intakeFork", ver buildFlowSteps()): Intake Held arriba,
+//      Intake Via Written Questionnaire abajo, solo el camino tomado en color.
+//   3. Sub-estados colgados debajo de su etapa (.rf-sub), en el color de esa etapa: los 5 pasos de la
+//      oferta bajo Filled (18-slas.md, en orden), las 4 rondas de entrevista bajo Client Review
+//      (06-tracker.md, sin orden fijo) y Hiring Manager Review bajo Submitted. Mientras esa etapa
+//      todavia no llega, solo una linea punteada ("5 offer steps") con la lista en el tooltip, para que
+//      se sepa que existen sin alargar el diagrama.
+// La sub-pista de la oferta conserva su regla de la version anterior: solo con el req en Filled, los
+// pasos anteriores al actual se ven "recorridos" pero no dicen "Done" ("se pueden saltar pasos": el
+// tracker no sabe si uno anterior se salto), y despues de Filled vienen Hired y Placed, que ya son
+// etapas propias del riel, no sub-estados.
 function renderRequisitionFlow(p){
   if(!positionStartDateStr(p)) return "";
-  const rows = computeFlowRowMeta(p, buildFlowSteps(p));
-  // PULIDO 2026-12-01 (ver el CSS de .flow-box): cada paso lleva su color de etapa como --step-color
-  // (la linea ya recorrida y el anillo del paso actual lo usan), y un tag opcional de sub-estado
-  // (step.tag: oferta actual en Filled, ronda actual en Client Review).
-  const stepsHtml = rows.map(({step, state, dateLine})=>`
-    <div class="flowh-step ${state}${step.warn?" warn":""}" style="--step-color:${step.color || "var(--brand)"};">
-      <div class="flowh-dot-row"><span class="flowh-line"></span>${flowRowDotHtml(step, state)}<span class="flowh-line"></span></div>
-      <div class="flow-row-name"><span class="flow-row-name-text">${escapeHtml(step.label)}</span></div>
-      <div class="flow-row-date">${escapeHtml(dateLine)}</div>
-      ${step.subNote ? `<div class="flow-subnote">${escapeHtml(step.subNote)}</div>` : ""}
-      ${step.tag ? `<span class="flow-step-tag" title="${escapeHtml(step.tag.title || step.tag.text)}">${escapeHtml(step.tag.text)}</span>` : ""}
-    </div>`).join("");
-  // Sub-pista de la oferta (Nicolas, enfatico: los sub-estados de la oferta no se veian en ningun
-  // lado y es lo que mas le preocupa). Solo con el req en Filled: los 5 CANDIDATE_OFFER_STEPS de
-  // 18-slas.md en orden, el actual resaltado, los anteriores como ya recorridos ("se pueden saltar
-  // pasos", asi que no dicen "Done": el tracker no sabe si un paso anterior se salto), y los
-  // siguientes como pendientes. Despues de Filled vienen Hired (contrato) y Placed, que ya son pasos
-  // propios del flujo de arriba, no sub-estados.
+  // El desenlace (Cancelled / Filled (Internal Hire) / On Hold) es un hecho, aunque su fecha no se
+  // haya podido leer de Activity: antes salia "Pending" (con el punto punteado de lo que no ha
+  // pasado), lo que contradecia el status. Sin fecha se muestra como "paso, sin fecha exacta".
+  const rows = computeFlowRowMeta(p, buildFlowSteps(p)).map(r=>
+    (r.step.key === "outcome" && r.state === "pending") ? {...r, state:"undocumented", dateLine:"No exact date logged"} : r);
+  const parents = ganttParentStages();
+  const parentOf = (status)=> parents.find(s=> s.statuses.includes(status)) || null;
+  const currentParent = parentOf(p.status);
+  const isTerminal = TERMINAL.includes(p.status);
   const offerInfo = positionOfferStep(p);
-  let offerTrackHtml = "";
-  if(offerInfo){
+  const rounds = clientReviewRounds(p);
+  const hmReview = submittedReviewCands(p);
+
+  // Agrupar pasos CONSECUTIVOS por etapa padre (el orden del riel nunca cambia).
+  const groups = [];
+  rows.forEach(r=>{
+    const par = parentOf(r.step.stage);
+    const label = par ? par.label : statusLabel(r.step.stage || "");
+    const last = groups[groups.length-1];
+    if(last && last.label === label){ last.rows.push(r); return; }
+    groups.push({label, color: (par && par.color) || r.step.color || "var(--neutral)", title: par && par.title, rows:[r]});
+  });
+
+  const lineCls = (on)=> on ? "on" : "";
+  // Texto de un carril/paso: nombre (en pill si esta en curso), linea de fecha, nota opcional.
+  const textHtml = (label, dateLine, subNote, extraHtml="")=> `
+      <div class="rf-name"><span>${escapeHtml(label)}</span></div>
+      <div class="rf-date">${escapeHtml(dateLine)}</div>
+      ${subNote ? `<div class="rf-subnote">${escapeHtml(subNote)}</div>` : ""}${extraHtml}`;
+
+  // --- Sub-estados por etapa (solo los que de verdad existen en el skill) ---
+  const offerSubHtml = ()=>{
+    if(!offerInfo) return "";
     const curIdx = CANDIDATE_OFFER_STEPS.indexOf(offerInfo.step);
-    offerTrackHtml = `
-      <div class="flow-offer-track">
-        <div class="flow-offer-head">
-          <span class="flow-offer-title">Filled: Offer Steps</span>
-          <span class="flow-offer-sub">${offerInfo.candidate ? `Offer for ${escapeHtml(offerInfo.candidate.name)}. ` : ""}Steps can be skipped. Next after the offer: Hired (contract signed), then Placed (start date).</span>
-        </div>
-        <div class="flow-offer-list">
+    const who = offerInfo.candidate ? `Offer for ${escapeHtml(offerInfo.candidate.name)}` : "";
+    return `
+      <div class="rf-sub">
+        <div class="rf-sub-head" title="The offer's sub-status, only while the requisition is Filled (from the Offer Request until the contract is signed). Steps can be skipped: only the contract date (moves it to Hired) and the start date (moves it to Placed) are required.">Offer Steps${who ? `<span class="rf-sub-who">${who}</span>` : ""}</div>
+        <ol class="rf-offer-list">
           ${CANDIDATE_OFFER_STEPS.map((s,i)=>{
             const st = i < curIdx ? "passed" : i === curIdx ? "current" : "pending";
-            const k = st === "current" ? "Current" : "";
-            return `<div class="flow-offer-step ${st}" title="${escapeHtml(`${s}: ${CANDIDATE_TREE_HINTS[s] || ""}`)}"><span class="fo-dot"></span><span>${escapeHtml(s)}${k ? `<span class="fo-k">${k}</span>` : ""}</span></div>`;
+            const tip = `${s}: ${CANDIDATE_TREE_HINTS[s] || ""}${st === "current" ? " This is the current offer step." : st === "passed" ? " Already behind the current offer step (it may have been skipped)." : " Not reached yet."}`;
+            return `<li class="${st}" title="${escapeHtml(tip)}"><span class="rf-sub-dot"></span><span>${escapeHtml(s)}</span>${st === "current" ? `<span class="rf-sub-k">Now</span>` : ""}</li>`;
+          }).join("")}
+        </ol>
+      </div>`;
+  };
+  const roundsSubHtml = ()=>{
+    if(!rounds) return "";
+    return `
+      <div class="rf-sub">
+        <div class="rf-sub-head" title="Interview rounds inside Client Review. The order varies by role and any round can repeat. Each candidate's round is set on their card in Candidates Submitted.">Interview Rounds</div>
+        <div class="rf-rounds">
+          ${rounds.rounds.map(r=>{
+            const n = r.cands.length;
+            const tip = n
+              ? `${r.type}: ${r.cands.map(c=>c.name).join(", ")}. ${CANDIDATE_TREE_HINTS[r.type] || ""}`
+              : `${r.type}: no candidate in this round right now. ${CANDIDATE_TREE_HINTS[r.type] || ""}`;
+            return `<span class="rf-round${n ? " active" : ""}" title="${escapeHtml(tip.trim())}">${escapeHtml(r.type.replace(/ (Interview|Review)$/, ""))}${n ? `<b>${n}</b>` : ""}</span>`;
           }).join("")}
         </div>
+        ${rounds.total ? "" : `<div class="rf-sub-empty">No candidate in an interview round right now.</div>`}
       </div>`;
-  }
+  };
+  const hmReviewSubHtml = ()=>{
+    if(!hmReview) return "";
+    const n = hmReview.length;
+    const tip = n
+      ? `Hiring Manager Review: ${hmReview.map(c=>c.name).join(", ")}. ${CANDIDATE_TREE_HINTS["Hiring Manager Review"]}`
+      : `No candidate is waiting in Hiring Manager Review right now. ${CANDIDATE_TREE_HINTS["Hiring Manager Review"]}`;
+    return `
+      <div class="rf-sub">
+        <div class="rf-sub-head" title="${escapeHtml(tip)}">Candidates</div>
+        <div class="rf-rounds"><span class="rf-round${n ? " active" : ""}" title="${escapeHtml(tip)}">Hiring Manager Review${n ? `<b>${n}</b>` : ""}</span></div>
+      </div>`;
+  };
+  // Etapa con sub-estados que todavia no llega: solo la pista, con la lista completa en el tooltip.
+  const hintHtml = (key, state)=>{
+    if(state !== "pending") return "";
+    if(key === "filled") return `<span class="rf-hint" title="${escapeHtml(`Filled has 5 offer steps, shown here once the hiring manager requests the offer: ${CANDIDATE_OFFER_STEPS.join(", ")}. Steps can be skipped.`)}">5 offer steps</span>`;
+    if(key === "clientInterview") return `<span class="rf-hint" title="${escapeHtml(`Client Review has 4 kinds of interview rounds, shown here with each candidate's round once the requisition gets here: ${CANDIDATE_INTERVIEW_TYPES.join(", ")}. The order varies by role and any round can repeat.`)}">4 interview rounds</span>`;
+    return "";
+  };
+  const subFor = (step, state)=>{
+    if(step.key === "filled") return offerSubHtml() || hintHtml("filled", state);
+    if(step.key === "clientInterview") return roundsSubHtml() || hintHtml("clientInterview", state);
+    if(step.key === "submitted") return hmReviewSubHtml();
+    return "";
+  };
+
+  // --- Un paso normal ---
+  const stepHtml = ({step, state, dateLine})=> `
+    <div class="rf-step s-${state}${step.warn ? " warn" : ""}${(step.key === "filled" && offerInfo) || (step.key === "clientInterview" && rounds) ? " wide" : ""}">
+      <div class="rf-rail"><span class="rf-ln l ${lineCls(state !== "pending")}"></span>${flowDotHtml(step, state)}<span class="rf-ln r ${lineCls(state === "done" || state === "undocumented")}"></span></div>
+      ${textHtml(step.label, dateLine, step.subNote, subFor(step, state))}
+    </div>`;
+
+  // --- La bifurcacion del Intake ---
+  // Sin decidir (sin fecha y nada despues): Held con su texto de pendiente, el cuestionario como
+  // opcion de ultimo recurso. Paso sin fecha pero con pasos posteriores fechados ("undocumented"):
+  // si no hay cuestionario registrado, fue la reunion en vivo (siempre se asume).
+  const forkHtml = ({step, state, dateLine})=>{
+    const taken = step.fork.taken || (state !== "pending" ? "held" : null);
+    const passed = state === "done" || state === "undocumented";
+    const heldState = taken === "questionnaire" ? "nottaken" : state;
+    const qState = taken === "questionnaire" ? state : taken === "held" ? "nottaken" : "option";
+    const heldDate = taken === "questionnaire" ? "Not taken: no live meeting" : dateLine;
+    const qDate = taken === "questionnaire" ? dateLine : taken === "held" ? "Not taken" : "Only if no live meeting can happen";
+    const heldLabel = statusLabel("Intake Pending");
+    const qLabel = statusLabel("Intake Meeting Waived");
+    const altOn = taken === "questionnaire" ? (state !== "pending" ? "on" : "") : (taken === "held" ? "nottaken" : "");
+    const altRightOn = taken === "questionnaire" ? (passed ? "on" : "") : (taken === "held" ? "nottaken" : "");
+    const mainL = taken === "questionnaire" ? "nottaken" : lineCls(state !== "pending");
+    const mainR = taken === "questionnaire" ? "nottaken" : lineCls(passed);
+    const orTip = "The Intake Meeting has two real, mutually exclusive paths: the live Intake Meeting (always assumed) or, as a last resort for an urgent or special case, the hiring manager answers the Intake Guide questions in writing. Only the path this requisition took is in color.";
+    return `
+    <div class="rf-step rf-fork wide">
+      <span class="rf-fork-edge l ${altOn}"></span><span class="rf-fork-edge r ${altRightOn}"></span>
+      <div class="rf-rail lane-main"><span class="rf-ln l ${mainL}"></span>${flowDotHtml(step, heldState)}<span class="rf-ln r ${mainR}"></span></div>
+      <div class="rf-lane-text lane-main s-${heldState}" title="${escapeHtml("Intake Held: the live Intake Meeting path, always assumed. Its date is the Intake Meeting Date.")}">${textHtml(heldLabel, heldDate, null)}</div>
+      <span class="rf-fork-or" title="${escapeHtml(orTip)}">or</span>
+      <div class="rf-rail lane-alt"><span class="rf-ln l ${altOn}"></span>${flowDotHtml(step, qState)}<span class="rf-ln r ${altRightOn}"></span></div>
+      <div class="rf-lane-text lane-alt s-${qState}" title="${escapeHtml("Intake Via Written Questionnaire: last resort only, when no live Intake Meeting can happen. The hiring manager answers the Intake Guide questions in writing.")}">${textHtml(qLabel, qDate, taken === "questionnaire" ? step.subNote : null)}<span class="rf-lane-k">Last resort</span></div>
+    </div>`;
+  };
+
+  const groupsHtml = groups.map(g=>{
+    const isCurrent = !!currentParent && currentParent.label === g.label;
+    const reached = g.rows.some(r=> r.state !== "pending");
+    const gState = isCurrent ? "current" : reached ? "done" : "pending";
+    const weight = g.rows.reduce((sum,r)=> sum + ((r.step.fork || (r.step.key === "filled" && offerInfo) || (r.step.key === "clientInterview" && rounds)) ? 1.55 : 1), 0);
+    const stageTip = `${g.title || g.label}. ${gState === "current" ? (isTerminal ? "This is the requisition's final outcome." : "The requisition is in this stage right now.") : gState === "done" ? "Already behind this requisition." : "Not reached yet."} Same color as this stage in the Progress Chart.`;
+    return `
+    <div class="rf-stage ${gState}" style="--c:${g.color}; flex:${weight} 1 0; min-width:${Math.round(weight*100)}px;">
+      <div class="rf-stage-head" title="${escapeHtml(stageTip)}"><span class="rf-stage-sw"></span><span class="rf-stage-name">${escapeHtml(g.label)}</span>${gState === "current" ? `<span class="rf-stage-now">${isTerminal ? "OUTCOME" : "CURRENT"}</span>` : ""}</div>
+      <div class="rf-steps">${g.rows.map(r=> r.step.fork ? forkHtml(r) : stepHtml(r)).join("")}</div>
+    </div>`;
+  }).join("");
+
+  // "Now: <etapa> · <sub-estado>": el resumen de una linea, en el color de la etapa actual.
+  let nowSub = "";
+  if(offerInfo) nowSub = `Offer step: ${offerInfo.step}`;
+  else if(rounds && rounds.total) nowSub = rounds.rounds.filter(r=>r.cands.length).map(r=> `${r.cands.length} in ${r.type}`).join(", ");
+  else if(hmReview && hmReview.length) nowSub = `${hmReview.length} in Hiring Manager Review`;
+  const nowColor = currentParent ? currentParent.color : (STAGE_COLORS[p.status] || "var(--neutral)");
+  const nowHtml = `<span class="rf-now" style="--c:${nowColor};" title="${escapeHtml(`${isTerminal ? "Final outcome" : "Where this requisition is right now"}: ${statusLabel(p.status)}${nowSub ? `, ${nowSub}` : ""}.`)}"><span class="rf-now-k">${isTerminal ? "Outcome" : "Now"}</span><span class="rf-now-sw"></span>${escapeHtml(statusLabel(p.status))}${nowSub ? `<span class="rf-now-sub">· ${escapeHtml(nowSub)}</span>` : ""}</span>`;
+
   const legendHtml = `<div class="flow-legend">
-      <span><span class="flow-row-dot" style="background:var(--seq-400);"></span>Done</span>
-      <span><span class="flow-row-dot" style="background:var(--seq-400); box-shadow:0 0 0 2px var(--surface-1), 0 0 0 3.5px var(--seq-400);"></span>In progress</span>
-      <span><span class="flow-row-dot undocumented"></span>Passed, no exact date logged</span>
-      <span><span class="flow-row-dot pending"></span>Pending</span>
+      <span><span class="rf-dot done"></span>Done</span>
+      <span><span class="rf-dot ongoing" style="animation:none;"></span>In progress</span>
+      <span><span class="rf-dot undocumented"></span>Passed, no exact date logged</span>
+      <span><span class="rf-dot pending"></span>Pending</span>
+      <span><span class="rf-legend-dash"></span>Path not taken</span>
     </div>`;
   return `<section class="flow-box">
-      <div class="flow-box-head"><span class="flow-box-title">Requisition Flow</span>${legendHtml}</div>
-      <div class="flowh-scroll"><div class="flowh-list">${stepsHtml}</div></div>
-      ${offerTrackHtml}
+      <div class="flow-box-head">
+        <div class="flow-box-title-wrap"><span class="flow-box-title" title="Every step of this requisition, grouped by stage. Each stage keeps its own color, the same one it has in the Progress Chart.">Requisition Flow</span>${nowHtml}</div>
+        ${legendHtml}
+      </div>
+      <div class="rf-scroll"><div class="rf-track">${groupsHtml}</div></div>
     </section>`;
 }
 function renderDetailModal(){
@@ -8993,12 +9243,13 @@ function renderDetailModal(){
   // Editable en los dos modos (a diferencia de Compensation, que en edicion vive dentro de Edit
   // reqs ya existentes tambien necesitan poder agruparse retroactivamente por headcount, no
   // solo las que se crean nuevas desde SSOT Management.
-  if(isView){
-    if(p.headcountGroup) statusFacts.push({label:"Headcount Group", value:escapeHtml(p.headcountGroup)});
-  } else {
-    const hgDisplay = p.headcountGroup ? escapeHtml(p.headcountGroup) : `<span style="color:var(--text-muted);">Not set</span>`;
-    statusFacts.push({label:"Headcount Group", value:`${hgDisplay} <button class="fact-edit-link" type="button" id="editHeadcountGroupBtn">${p.headcountGroup ? "Edit" : "Add"}</button>`});
-  }
+  // REUBICADO 2026-12-01 (Nicolas: Headcount Group va a la derecha de Status & Outcome, donde antes
+  // estaba People). Antes era una celda de statusFacts DENTRO de Status & Outcome, y la lista de
+  // hermanas vivia aparte, mucho mas abajo. Ahora el nombre del grupo, su Edit/Add y las hermanas son
+  // UN solo recuadro propio (headcountBoxHtml, mas abajo). Mismo boton #editHeadcountGroupBtn (Edit o
+  // Add segun haya valor), mismo listener, mismos modos: en vista sin grupo no se dibuja nada; en
+  // edicion siempre (para poder agrupar un req viejo retroactivamente, ver arriba).
+  const hgEditBtnHtml = isView ? "" : `<button class="fact-edit-link" type="button" id="editHeadcountGroupBtn">${p.headcountGroup ? "Edit" : "Add"}</button>`;
 
   // Las 3 URLs (Irth/Spott/LinkedIn) van en su propia fila de 3 columnas, en los dos modos —
   // antes en modo vista vivian mezcladas dentro de positionFacts, y segun cuantos campos
@@ -9326,20 +9577,30 @@ function renderDetailModal(){
   // sortByKickoffDesc() en vez del orden crudo de PositionsTable. La tarjeta "You're viewing this
   // one" sigue fija de primera: es el ancla de contexto del modal, no un elemento de la lista.
   const groupSiblings = p.headcountGroup ? sortByKickoffDesc(POSITIONS.filter(x=>x.headcountGroup===p.headcountGroup && x.id!==p.id)) : [];
+  // RECUADRO PROPIO 2026-12-01 (Nicolas: Headcount Group sube a la derecha de Status & Outcome). Antes
+  // era una seccion suelta mas abajo ("Headcount Group — <nombre>" + un .sla-grid de 3 columnas) y el
+  // nombre/Edit vivian aparte como celda de Status & Outcome. Ahora todo junto en una caja de media
+  // fila: el nombre del grupo con su Edit/Add (hgEditBtnHtml, arriba), la misma frase de siempre, y las
+  // mismas tarjetas .sla-card/.hg-sibling-card (mismo data-goto-id, mismo listener de navegacion) en
+  // una sola columna (.hg-sibling-list), porque 3 columnas no caben en media fila. Mismo contenido, en
+  // vista y en Public Access igual que antes. El codigo del req + su titulo se nombran juntos siempre.
+  // Sin grupo: en edicion, "Not set" + Add y para que sirve; en vista, nada (el recuadro no se dibuja
+  // y Status & Outcome se queda con la fila entera, ver .req-info-boxes).
   const headcountGroupHtml = p.headcountGroup ? `
-    <div class="modal-section-title">Headcount Group — "${escapeHtml(p.headcountGroup)}"</div>
-    <p class="panel-sub" style="margin:0 0 10px;">${groupSiblings.length+1} requisitions share this group: a candidate submitted on any one of them is shared with all of them (one role, one working job).</p>
-    <div class="sla-grid">
-      <div class="sla-card" style="opacity:.7;">
-        <div class="sla-name"><span>${escapeHtml(p.id)} — ${escapeHtml(p.title)}</span></div>
-        <div style="font-size:11px; color:var(--text-muted);">You're viewing this one</div>
+    <div class="hg-name">${escapeHtml(p.headcountGroup)}${hgEditBtnHtml}</div>
+    <p class="panel-sub hg-note">${groupSiblings.length+1} requisitions share this group: a candidate submitted on any one of them is shared with all of them (one role, one working job).</p>
+    <div class="hg-sibling-list">
+      <div class="sla-card hg-self-card">
+        <div class="sla-name"><span>${escapeHtml(p.id)} (${escapeHtml(p.title)})</span><span class="hg-self-k">You're viewing this one</span></div>
       </div>
       ${groupSiblings.map(s=>`
-        <div class="sla-card hg-sibling-card" data-goto-id="${escapeHtml(s.id)}" style="cursor:pointer;">
-          <div class="sla-name"><span>${escapeHtml(s.id)} — ${escapeHtml(s.title)}</span></div>
-          ${statusChip(s.status)}
+        <div class="sla-card hg-sibling-card" data-goto-id="${escapeHtml(s.id)}" style="cursor:pointer;" title="Open ${escapeHtml(s.id)} (${escapeHtml(s.title)})">
+          <div class="sla-name"><span>${escapeHtml(s.id)} (${escapeHtml(s.title)})</span>${statusChip(s.status)}</div>
         </div>`).join("")}
-    </div>` : "";
+    </div>`
+    : (isView ? "" : `
+    <div class="hg-name is-empty">Not set${hgEditBtnHtml}</div>
+    <p class="panel-sub hg-note">Only for several headcounts of the same role (same hiring manager, one working job). Give each of them the same label, and every candidate submitted on one of them is shared with all of them.</p>`);
   // CANDIDATES SUBMITTED (2026-12-01): reemplaza a "Submission Batches". Skill
   // irth-solutions-recruiting-workflows v3.0: los batches y follow-up batches ya no existen, "ahora se
   // envia de a uno" (SKILL.md, "Lo que ya no existe"; 18-slas.md, "Envios continuos"). Nombre de la
@@ -9397,19 +9658,32 @@ function renderDetailModal(){
       ${title ? `<div class="req-info-box-head"><span class="req-info-box-title">${title}</span>${actionHtml}</div>` : ""}
       ${innerHtml}
     </section>` : "";
-  // 2026-12-01: People en una sola columna (.facts-grid.stacked) para que el orden pedido se lea de
-  // arriba a abajo, con el control de invitar al pie; Status & Outcome = status grande, Placed
-  // Candidate resaltado, las 3 fechas, y abajo las celdas que queden (Headcount Group).
-  const peopleBoxHtml = reqInfoBoxHtml("People", `<div class="facts-grid stacked">${factCellsHtml(peopleFacts)}</div>${inviteBlockHtml}`);
+  // Status & Outcome = status grande, Placed Candidate resaltado, las 3 fechas, y abajo las celdas que
+  // queden en statusFacts (hoy ninguna: Headcount Group se mudo a su propio recuadro, ver abajo).
+  // LAYOUT 2026-12-01, segunda vuelta (Nicolas):
+  //   1. Fila de arriba: Status & Outcome a la IZQUIERDA (antes a la derecha) y Headcount Group a la
+  //      DERECHA, en el lugar que dejo Status & Outcome. Mismo .req-info-boxes (grid auto-fit de
+  //      siempre): sin recuadro de Headcount Group (vista, req sin grupo) Status & Outcome se queda
+  //      con la fila entera solo, sin hueco vacio a la derecha.
+  //   2. People baja y queda PEGADO a Compensation & Location: los 2 recuadros de siempre dentro de
+  //      .req-info-pair, un solo borde por fuera y una linea entre los dos (ver su CSS), con "Edit
+  //      People, Compensation & Location" justo debajo del par, que es exactamente lo que edita.
+  //   3. People pasa de vertical (.facts-grid.stacked, una celda debajo de otra) a HORIZONTAL: Hiring
+  //      Manager, Recruiter, Requisition Accepted e Invited To Help en una fila (.pair-grid, la misma
+  //      grilla de 4 columnas que Compensation & Location justo debajo, para que las columnas de los
+  //      2 recuadros queden alineadas), que se parte sola en 2 columnas cuando el ancho no alcanza.
+  //      El control de invitar sigue al pie del recuadro.
+  // Mismos ids y mismos listeners de siempre en todos los botones (Edit/Add, Reassign, Invite...).
+  const peopleBoxHtml = reqInfoBoxHtml("People", `<div class="facts-grid pair-grid">${factCellsHtml(peopleFacts)}</div>${inviteBlockHtml}`);
   const statusBoxHtml = reqInfoBoxHtml("Status &amp; Outcome", `${statusHeroHtml}${placedCardHtml}${outcomeDatesHtml}${statusFacts.length ? `<div class="facts-grid outcome-facts">${factCellsHtml(statusFacts)}</div>` : ""}`);
-  const compBoxHtml = reqInfoBoxHtml("Compensation &amp; Location", `<div class="facts-grid">${factCellsHtml(compFacts)}</div>`);
+  const headcountBoxHtml = reqInfoBoxHtml("Headcount Group", headcountGroupHtml);
+  const compBoxHtml = reqInfoBoxHtml("Compensation &amp; Location", `<div class="facts-grid pair-grid">${factCellsHtml(compFacts)}</div>`);
   const linksBoxHtml = reqInfoBoxHtml("Links", urlFactsHtml);
   document.getElementById("modalFacts").innerHTML =
-    `<div class="req-info-boxes">${peopleBoxHtml}${statusBoxHtml}</div>` +
-    compBoxHtml +
+    `<div class="req-info-boxes">${statusBoxHtml}${headcountBoxHtml}</div>` +
+    `<div class="req-info-pair">${peopleBoxHtml}${compBoxHtml}</div>` +
     editBasicInfoBtnHtml +
     linksBoxHtml +
-    reqInfoBoxHtml("", headcountGroupHtml) +
     reqInfoBoxHtml("", timelineHtml) +
     reqInfoBoxHtml("", candidatesHtml);
   // Navegacion entre hermanas de Headcount Group — SIEMPRE conectada (nunca dentro del if(!isView)
@@ -9736,7 +10010,7 @@ function renderDetailModal(){
   // se pintan las ultimas ACTIVITY_VISIBLE_ENTRIES (lo mas nuevo arriba, igual que siempre) dentro
   // de la caja de alto fijo de #modalTimeline (ver su CSS), y un "Show all N entries" debajo si hay
   // mas, para que el historial completo siga a un clic (dentro de la misma caja con scroll, el modal
-  // no crece). Abrir OTRO req vuelve solo a las ultimas 10 (activityShowAllForId guarda el id).
+  // no crece). Abrir OTRO req vuelve solo a las ultimas 7 (activityShowAllForId guarda el id).
   const timeline = buildTimeline(p).slice().reverse();
   const showAllActivity = activityShowAllForId === p.id;
   const visibleTimeline = showAllActivity ? timeline : timeline.slice(0, ACTIVITY_VISIBLE_ENTRIES);
