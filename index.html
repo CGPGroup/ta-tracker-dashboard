@@ -834,6 +834,14 @@
      frases completas (flex-wrap), nunca dentro de una. */
   .gantt-row-dates { font-size: 10px; color: var(--text-secondary); margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
   .gantt-row-dates span { white-space: nowrap; }
+  /* BUG REAL 2026-12-01 (Nicolas: en algunos reqs del Progress Chart, cuando el rango de salario es
+     largo, el texto "se sale" de su cajita). El salario era un <span> con nowrap como las demas
+     frases, pero a diferencia de "Kickoff Nov 3" puede medir mas que los 220px fijos de
+     .gantt-row-label (ej. "INR ₹25,00,000-₹35,00,000/yr (USD $30,000-$42,000/yr)"), y nowrap lo
+     empujaba por encima del canvas del Gantt. Mismo patron de una linea con ellipsis que ya usan
+     .cand-card-name/.cand-card-email (min-width:0 + overflow:hidden + text-overflow:ellipsis),
+     con el valor completo en el title (ver ganttRowHtml()). */
+  .gantt-row-dates .gantt-row-salary { display: block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: help; }
   .gantt-row-quarter-note { font-size: 9.5px; font-weight: 600; color: var(--warning); margin-top: 3px; cursor: help; }
   .gantt-avatar {
     width: 14px; height: 14px; border-radius: 50%; flex: none;
@@ -1743,6 +1751,46 @@
   .flowh-step.pending .flow-row-date { font-style: italic; }
   .flowh-step.undocumented .flow-row-date { font-style: italic; opacity: .8; }
   .flow-subnote { font-size: 10.5px; color: var(--text-muted); white-space: normal; }
+  /* PULIDO 2026-12-01 (Nicolas: "mas bonito, mas profesional" + "los sub-estados no se ven en
+     ningun lado del tracker", lo que mas le preocupa). El timeline vive ahora dentro de un recuadro
+     con el mismo borde/radio de .req-info-box, con una leyenda chica de los 4 estados de cada paso,
+     linea mas gruesa en el color de la etapa ya recorrida, el paso actual resaltado (anillo +
+     nombre en una pill), y, cuando el req esta en Filled, la sub-pista de la oferta
+     (CANDIDATE_OFFER_STEPS) colgando debajo del paso Filled. Mismos datos de siempre
+     (buildFlowSteps()/computeFlowRowMeta()), solo presentacion. */
+  .flow-box { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); padding: 12px 14px 10px; }
+  .flow-box-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; }
+  .flow-box-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); cursor: default; }
+  .flow-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: 10.5px; color: var(--text-muted); }
+  .flow-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .flow-legend .flow-row-dot { width: 8px; height: 8px; }
+  .flow-box .flowh-dot-row { height: 18px; }
+  .flow-box .flowh-line { height: 3px; border-radius: 2px; }
+  .flow-box .flowh-step.done .flowh-line, .flow-box .flowh-step.ongoing .flowh-line:first-child { background: var(--step-color, var(--brand)); opacity: .55; }
+  .flow-box .flowh-step.ongoing .flowh-line:last-child { background: var(--border); opacity: 1; }
+  .flow-box .flowh-step:first-child .flowh-line:first-child,
+  .flow-box .flowh-step:last-child .flowh-line:last-child { background: transparent; }
+  .flow-box .flow-row-dot { width: 11px; height: 11px; }
+  .flow-box .flow-row-dot.diamond { width: 9px; height: 9px; }
+  .flow-box .flowh-step.ongoing .flow-row-dot { box-shadow: 0 0 0 3px var(--surface-1), 0 0 0 5px var(--step-color, var(--brand)); }
+  .flow-box .flowh-step .flow-row-name { font-size: 11.5px; line-height: 1.3; margin-top: 8px; }
+  .flow-box .flowh-step.ongoing .flow-row-name-text { background: color-mix(in srgb, var(--step-color, var(--brand)) 20%, var(--surface-1)); border: 1px solid var(--step-color, var(--brand)); border-radius: 999px; padding: 1px 8px; }
+  .flow-box .flow-row-date { font-size: 10.5px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .flow-box .flowh-step.ongoing .flow-row-date { color: var(--text-secondary); font-weight: 600; }
+  /* Tag de sub-estado colgado de un paso (oferta actual en Filled, ronda actual en Client Review). */
+  .flow-step-tag { display: inline-block; margin-top: 5px; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; background: var(--brand-wash); color: var(--text-primary); border: 1px solid rgba(var(--brand-rgb),0.35); white-space: normal; line-height: 1.3; cursor: help; }
+  .flow-offer-track { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  .flow-offer-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 8px; }
+  .flow-offer-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); }
+  .flow-offer-sub { font-size: 11px; color: var(--text-muted); }
+  .flow-offer-list { display: flex; align-items: stretch; gap: 6px; }
+  .flow-offer-step { flex: 1 1 0; min-width: 96px; border: 1px solid var(--grid); border-radius: 8px; padding: 6px 8px; font-size: 11px; font-weight: 600; color: var(--text-muted); display: flex; align-items: flex-start; gap: 6px; cursor: help; }
+  .flow-offer-step .fo-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; margin-top: 3px; border: 1.5px dashed var(--text-muted); }
+  .flow-offer-step.passed { color: var(--text-secondary); }
+  .flow-offer-step.passed .fo-dot { border: none; background: var(--good); }
+  .flow-offer-step.current { color: var(--text-primary); border-color: var(--good); background: rgba(var(--good-rgb),0.10); }
+  .flow-offer-step.current .fo-dot { border: none; background: var(--good); box-shadow: 0 0 0 3px rgba(var(--good-rgb),0.25); }
+  .flow-offer-step .fo-k { display: block; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--good); margin-top: 1px; }
   /* Dropdown de Status inline: el trigger reusa .status-chip tal cual (mismo punto de color +
      texto blanco que se ve en todos lados), solo agrega cursor y quita el borde de <button>. El
      menu es una lista simple debajo, cada item con su propio punto de color via STAGE_COLORS. */
@@ -1813,6 +1861,70 @@
   .req-info-box > :last-child { margin-bottom: 0 !important; }
   .req-info-box > .modal-section-title:first-child,
   .modal-overlay.expanded .modal-col-left .req-info-box > .modal-section-title:first-child { margin: 0 0 10px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); }
+  /* PULIDO DEL MODAL 2026-12-01 (Nicolas: "mas bonito, mas profesional", varias veces). Todo lo de
+     abajo reusa los tokens que ya existen (--chip-color sale de STAGE_COLORS, --good/--grid/--border/
+     --surface-*), nunca una paleta nueva; el pase final de Figma lo puede ajustar sin tocar el JS.
+     1. Status como lo mas importante del modal (Nicolas: "deberia ser lo mas importante, de hecho"):
+        el MISMO .status-chip de siempre (punto de color de STAGE_COLORS + texto), solo que en este
+        lugar puntual mas grande, mas pesado y con el color de su etapa como borde + tinte de fondo,
+        para que pese mas que el titulo del req (18px) y que cualquier otro chip del modal. Aplica al
+        chip fijo (vista) y al trigger del dropdown (edicion), los dos con la misma clase. */
+  .status-hero { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--grid); }
+  .status-chip.status-chip-hero {
+    --chip-color: var(--neutral);
+    font-size: 17px; font-weight: 700; letter-spacing: .01em; gap: 9px; padding: 9px 20px 9px 15px;
+    color: var(--text-primary); background: color-mix(in srgb, var(--chip-color) 22%, var(--surface-1));
+    /* El borde mezcla un poco de --text-primary para que las etapas claras (--seq-100 de Assigned/
+       Kickoff) no se pierdan sobre fondo blanco en el tema claro; en oscuro casi no cambia el tono. */
+    border: 1.5px solid color-mix(in srgb, var(--chip-color) 78%, var(--text-primary));
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--chip-color) 14%, transparent);
+  }
+  .status-chip.status-chip-hero .dot { width: 11px; height: 11px; }
+  .status-chip-hero .sh-caret { font-size: 10px; opacity: .65; margin-left: 2px; }
+  .status-hero-meta { display: flex; flex-direction: column; gap: 4px; flex: 1 1 180px; min-width: 0; }
+  .status-hero-sub { font-size: 11.5px; color: var(--text-secondary); line-height: 1.4; }
+  /* Sub-estado de la oferta (Filled -> Offer letter sent, etc.) pegado al status, mismo tono
+     informativo que .pos-handoff-badge (brand-wash), nunca warning: no es una alerta. */
+  .status-hero-step { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--brand-wash); color: var(--text-primary); border: 1px solid rgba(var(--brand-rgb),0.35); cursor: help; }
+  .status-hero-step .sh-step-k { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+  /* 2. Placed Candidate resaltado + sus 3 fechas (Fill/Hire/Placement). Verde (--good) solo cuando de
+     verdad hay un placed; antes de eso, tarjeta neutra con el candidato que esta en la oferta, si hay. */
+  .placed-cand-card { border: 1px solid var(--grid); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); margin-bottom: 10px; }
+  .placed-cand-card.is-placed { border-color: rgba(var(--good-rgb),0.55); background: rgba(var(--good-rgb),0.09); box-shadow: inset 3px 0 0 var(--good); }
+  .placed-cand-card .fact-label { margin-bottom: 4px; }
+  .placed-cand-name { font-size: 15px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+  .placed-cand-card.is-placed .placed-cand-name::before { content: "\2713"; color: var(--good); font-size: 14px; }
+  .placed-cand-name.is-empty { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+  .placed-cand-note { font-size: 11px; color: var(--text-secondary); margin-top: 3px; }
+  .outcome-dates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .outcome-date { border: 1px solid var(--grid); border-radius: 8px; padding: 7px 10px; min-width: 0; cursor: help; }
+  .outcome-date .fact-label { margin-bottom: 2px; }
+  .outcome-date .fact-value { font-size: 13px; }
+  .outcome-date .fact-value.is-empty { color: var(--text-muted); font-weight: 600; }
+  .outcome-date-hint { font-size: 10px; color: var(--text-muted); margin-top: 1px; }
+  .outcome-date-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; font-size: 9.5px; font-weight: 700; background: var(--brand-wash); color: var(--text-primary); vertical-align: 1px; }
+  .outcome-facts { margin-top: 10px; }
+  /* 3. People: una sola columna (Hiring Manager, Recruiter + Reassign debajo, Requisition Accepted,
+     Invited To Help solo si hay alguien) y el control de invitar como UNA sola pieza con el look de
+     .multiselect-trigger/.form-field select (mismo borde, radio y fondo), en vez de la fila suelta de
+     "Shared With / Nobody else yet / <select> / boton" que Nicolas dijo que "no cuadra con todo el
+     tracker". */
+  .req-info-box .facts-grid.stacked { grid-template-columns: 1fr; gap: 10px; }
+  .people-reassign-btn { display: block; margin-top: 6px; }
+  .invitee-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .invitee-chip { background: rgba(var(--brand-rgb),0.12); color: var(--text-primary); gap: 6px; }
+  .invitee-chip .fact-edit-link { margin-left: 2px; }
+  .invite-block { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--grid); }
+  .invite-control { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); overflow: hidden; transition: border-color .15s ease; }
+  .invite-control:focus-within { border-color: var(--brand); }
+  .invite-control select { flex: 1; min-width: 0; border: none; background: transparent; color: var(--text-primary); font-family: inherit; font-size: 12.5px; font-weight: 400; padding: 8px 10px; cursor: pointer; outline: none; }
+  .invite-control select option { background: var(--surface-1); color: var(--text-primary); }
+  .invite-control .invite-btn { flex: none; border: none; border-left: 1px solid var(--border); background: var(--brand); color: #fff; font-family: inherit; font-size: 12px; font-weight: 700; padding: 0 14px; cursor: pointer; }
+  .invite-control .invite-btn:hover { background: var(--brand-dark); }
+  .invite-control .invite-btn:disabled { background: var(--surface-2); color: var(--text-muted); cursor: not-allowed; }
+  .invite-help { font-size: 10.5px; color: var(--text-muted); margin-top: 5px; line-height: 1.4; }
+  /* 4. "Edit People, Compensation & Location" entre los recuadros Compensation & Location y Links. */
+  .req-info-action-row { display: flex; justify-content: flex-end; margin: -2px 0 12px; }
   /* Dropdown desplegable con checkboxes adentro (Country/Market en New Position y Edit Basic
      Info) — mismo mecanismo de abrir/cerrar que .status-dropdown de arriba, pero el trigger se
      ve como un input/select normal (no un chip de color), y clickear un checkbox adentro NUNCA
@@ -2503,7 +2615,8 @@
 <div class="modal-overlay" id="editReqInfoModal">
   <div class="modal-card" style="max-width:520px;">
     <div class="modal-head">
-      <div><h2 style="margin:0; font-size:16px;">Edit Basic Info</h2></div>
+      <!-- 2026-12-01: "Edit Basic Info" -> el mismo nombre del boton que lo abre (#editReqInfoBtn). -->
+      <div><h2 style="margin:0; font-size:16px;">Edit People, Compensation &amp; Location</h2></div>
       <button class="modal-close" id="editReqInfoClose" type="button">&times;</button>
     </div>
     <div class="form-grid">
@@ -6409,8 +6522,10 @@ function ganttRowHtml(p, cal){
   // formatSalary() (nunca inventa un numero: null hasta que Currency+Min esten confirmados, igual
   // que en el resto del tracker) — sin compensacion confirmada, esta linea simplemente no aparece.
   const salaryText = formatSalary(p);
+  // 2026-12-01: clase propia .gantt-row-salary (ellipsis) + title con el valor completo, para que un
+  // rango largo nunca se salga de los 220px de la etiqueta (ver el BUG REAL en su CSS).
   const extraInfoHtml = (salaryText || p.hiringManager)
-    ? `<div class="gantt-row-dates">${salaryText ? `<span>${escapeHtml(salaryText)}</span>` : ""}${p.hiringManager ? `<span>${salaryText ? "· " : ""}HM ${escapeHtml(p.hiringManager)}</span>` : ""}</div>`
+    ? `<div class="gantt-row-dates">${salaryText ? `<span class="gantt-row-salary" title="Compensation: ${escapeHtml(salaryText)}">${escapeHtml(salaryText)}</span>` : ""}${p.hiringManager ? `<span>${salaryText ? "· " : ""}HM ${escapeHtml(p.hiringManager)}</span>` : ""}</div>`
     : "";
   return `<div class="gantt-row" data-id="${escapeHtml(p.id)}" style="border-left-color:${recName ? colorForName(recName) : "transparent"};">
     <div class="gantt-row-label">
@@ -8405,6 +8520,65 @@ function nextKnownIndex(steps, i, includeOutcome){
 // despues de comparar ambas en el demo. Mismos `steps` de siempre (mismas fechas reales, mismo
 // texto de pendiente/handoff/etc.) — nunca una fuente de datos nueva, solo una presentacion
 // distinta sin el calendario.
+// NUEVO 2026-12-01 (Nicolas: Placed Candidate resaltado + Fill/Hire/Placement Date en Status &
+// Outcome, "sincronizadas con el candidato de la grilla de abajo"). El candidato que de verdad cierra
+// ESTE req: el que recibio la oferta de este headcount (offerTargetPosition(), la misma regla que usan
+// saveCandidateFillDate()/HireDate()/StartDate()), aunque viva en la tarjeta de una hermana del
+// Headcount Group. Prioridad: el que coincide con p.placedCandidate; si no, el mas avanzado
+// (Placed > Hired > Filled), y entre empates el de Fill Date mas reciente (una oferta anterior que se
+// cayo no gana). Por que no basta con p.fill/p.hire/p.startDate: esos espejos de posicion solo se
+// escriben "si estaban vacios" (if(!tp.fill) tp.fill = ...), asi que despues de una oferta declinada
+// y una segunda oferta pueden quedarse con la fecha del PRIMER candidato. La fuente de verdad es la
+// fila del candidato; el espejo de posicion solo se usa de respaldo (reqs viejos sin candidatos
+// logueados, caso real RD-011). Devuelve {c, host} (host = el req donde vive la tarjeta, que es donde
+// candidateOfferStep() lee su Activity) o null.
+function outcomeCandidateFor(p){
+  const rank = {"Placed":3, "Hired":2, "Filled":1};
+  const seen = new Set();
+  const pool = [];
+  POSITIONS.forEach(host=>{
+    (host.batchCandidates||[]).forEach(c=>{
+      if(!c || seen.has(c.id) || !rank[c.status]) return;
+      if(c.closedForPositionId && c.closedForPositionId !== p.id) return;
+      const target = offerTargetPosition(host, c);
+      if(target.id !== p.id && c.closedForPositionId !== p.id) return;
+      seen.add(c.id);
+      pool.push({c, host});
+    });
+  });
+  if(!pool.length) return null;
+  const byName = p.placedCandidate ? pool.find(x=> x.c.name === p.placedCandidate) : null;
+  if(byName) return byName;
+  pool.sort((a,b)=> (rank[b.c.status]-rank[a.c.status]) || String(b.c.fillDate||"").localeCompare(String(a.c.fillDate||"")));
+  return pool[0];
+}
+// Sub-estado de la oferta que se muestra para el REQ (status hero y Requisition Flow): el del
+// candidato de outcomeCandidateFor() si esta en Filled (candidateOfferStep(), la misma lectura de
+// Activity que ya usa su tarjeta), si no la columna "Offer Sub-Status" del req, si no el piso
+// "Offer request" (Filled siempre arranca ahi, 18-slas.md). Solo tiene sentido con el req en Filled.
+function positionOfferStep(p){
+  if(p.status !== "Filled") return null;
+  const oc = outcomeCandidateFor(p);
+  if(oc && CANDIDATE_OFFER_STAGE_STATUSES.includes(oc.c.status)) return {step: candidateOfferStep(oc.host, oc.c), candidate: oc.c};
+  const step = CANDIDATE_OFFER_STEPS.includes(p.offerSubStatus) ? p.offerSubStatus : "Offer request";
+  return {step, candidate: oc ? oc.c : null};
+}
+// 2026-12-01 (mismo pedido de sub-estados visibles): el otro nivel de sub-estado real del arbol del
+// candidato es la ronda de entrevista dentro de Client Review (CANDIDATE_INTERVIEW_TYPES). Mientras el
+// req esta en Client Review, el paso del Requisition Flow lleva un tag con la ronda de cada candidato
+// activo. Solo lectura, de los mismos candidatos de Candidates Submitted. null si no aplica.
+function clientReviewInterviewTag(p){
+  if(p.status !== "Client Interview") return null;
+  const interviewing = (p.batchCandidates||[]).filter(c=> c && !c.closedForPositionId && CANDIDATE_INTERVIEW_TYPES.includes(c.status));
+  if(interviewing.length === 1){
+    const c = interviewing[0];
+    return {text: statusLabel(c.status), title: `${c.name} is in ${statusLabel(c.status)}. ${CANDIDATE_TREE_HINTS[c.status] || ""}`.trim()};
+  }
+  if(interviewing.length > 1){
+    return {text: `${interviewing.length} candidates in interviews`, title: interviewing.map(c=> `${c.name}: ${statusLabel(c.status)}`).join(" · ")};
+  }
+  return null;
+}
 function buildFlowSteps(p){
   const steps = [];
   // 2026-12-01 (modelo de estados del skill, ver STATUS_ORDER): con fecha de asignacion, el orden real
@@ -8444,8 +8618,10 @@ function buildFlowSteps(p){
       time: findActivityTime(p, t=>t.includes("to Intake Meeting Requested")),
       pendingNote:"Not requested yet",
     });
+    // 2026-12-01 (Nicolas): "Intake Meeting Held" -> "Intake Meeting Date", el mismo nombre que ya
+    // usan el Timeline y STATUS_DATE_FIELD para esta fecha (p.intake). Solo la etiqueta.
     steps.push({
-      key:"intakeHeld", label:"Intake Meeting Held", date:p.intake, color:STAGE_COLORS["Intake Pending"],
+      key:"intakeHeld", label:"Intake Meeting Date", date:p.intake, color:STAGE_COLORS["Intake Pending"],
       time: findActivityTime(p, t=>t.includes("to Intake Held") || t.includes("to Intake Pending")),
       pendingNote: p.intakeRequestedDate ? "Waiting on the hiring manager" : "Not requested yet",
     });
@@ -8476,13 +8652,20 @@ function buildFlowSteps(p){
     key:"clientInterview", label:statusLabel("Client Interview"), date: findStatusTransitionDate(p,"Client Interview"), color:STAGE_COLORS["Client Interview"],
     time: findActivityTime(p, t=>t.includes("to Client Interview") || t.includes("to Client Review")),
     pendingNote:"No candidate advanced yet",
+    tag: clientReviewInterviewTag(p),
   });
   // 2026-12-01 (fusion de Offer Request dentro de Filled): el paso aparte "Offer Request"
   // (p.offerRequestDate) se quito; Filled empieza en el Offer Request (18-slas.md), con la Fill Date.
+  // 2026-12-01 (sub-estados visibles, Nicolas: "los sub-estados no se ven en ningun lado del
+  // tracker"): con el req en Filled, el paso lleva el sub-estado actual de la oferta como tag
+  // (positionOfferStep()), y renderRequisitionFlow() cuelga debajo la sub-pista completa de
+  // CANDIDATE_OFFER_STEPS.
+  const offerInfo = positionOfferStep(p);
   steps.push({
     key:"filled", label:"Filled (Offer Requested)", date:p.fill, color:STAGE_COLORS["Filled"],
     time: findActivityTime(p, t=>t.includes("to Filled") || t.includes("to Offer")),
     pendingNote:"Offer not requested yet",
+    tag: offerInfo ? {text: `Offer step: ${offerInfo.step}`, title: `Current offer step${offerInfo.candidate ? ` for ${offerInfo.candidate.name}` : ""}: ${offerInfo.step}. ${CANDIDATE_TREE_HINTS[offerInfo.step] || ""}`.trim()} : null,
   });
   // 2026-11-30 (split Filled -> Hired -> Placed): antes un solo paso "Placed (Start Date)" con
   // p.hire. Ahora 2 pasos reales: Hired (contrato firmado, p.hire) y Placed (primer dia,
@@ -8546,21 +8729,64 @@ function computeFlowRowMeta(p, steps){
 function renderRequisitionFlow(p){
   if(!positionStartDateStr(p)) return "";
   const rows = computeFlowRowMeta(p, buildFlowSteps(p));
+  // PULIDO 2026-12-01 (ver el CSS de .flow-box): cada paso lleva su color de etapa como --step-color
+  // (la linea ya recorrida y el anillo del paso actual lo usan), y un tag opcional de sub-estado
+  // (step.tag: oferta actual en Filled, ronda actual en Client Review).
   const stepsHtml = rows.map(({step, state, dateLine})=>`
-    <div class="flowh-step ${state}${step.warn?" warn":""}">
+    <div class="flowh-step ${state}${step.warn?" warn":""}" style="--step-color:${step.color || "var(--brand)"};">
       <div class="flowh-dot-row"><span class="flowh-line"></span>${flowRowDotHtml(step, state)}<span class="flowh-line"></span></div>
       <div class="flow-row-name"><span class="flow-row-name-text">${escapeHtml(step.label)}</span></div>
       <div class="flow-row-date">${escapeHtml(dateLine)}</div>
       ${step.subNote ? `<div class="flow-subnote">${escapeHtml(step.subNote)}</div>` : ""}
+      ${step.tag ? `<span class="flow-step-tag" title="${escapeHtml(step.tag.title || step.tag.text)}">${escapeHtml(step.tag.text)}</span>` : ""}
     </div>`).join("");
-  return `<div class="modal-section-title">Requisition Flow</div>
-    <div class="flowh-scroll"><div class="flowh-list">${stepsHtml}</div></div>`;
+  // Sub-pista de la oferta (Nicolas, enfatico: los sub-estados de la oferta no se veian en ningun
+  // lado y es lo que mas le preocupa). Solo con el req en Filled: los 5 CANDIDATE_OFFER_STEPS de
+  // 18-slas.md en orden, el actual resaltado, los anteriores como ya recorridos ("se pueden saltar
+  // pasos", asi que no dicen "Done": el tracker no sabe si un paso anterior se salto), y los
+  // siguientes como pendientes. Despues de Filled vienen Hired (contrato) y Placed, que ya son pasos
+  // propios del flujo de arriba, no sub-estados.
+  const offerInfo = positionOfferStep(p);
+  let offerTrackHtml = "";
+  if(offerInfo){
+    const curIdx = CANDIDATE_OFFER_STEPS.indexOf(offerInfo.step);
+    offerTrackHtml = `
+      <div class="flow-offer-track">
+        <div class="flow-offer-head">
+          <span class="flow-offer-title">Filled: Offer Steps</span>
+          <span class="flow-offer-sub">${offerInfo.candidate ? `Offer for ${escapeHtml(offerInfo.candidate.name)}. ` : ""}Steps can be skipped. Next after the offer: Hired (contract signed), then Placed (start date).</span>
+        </div>
+        <div class="flow-offer-list">
+          ${CANDIDATE_OFFER_STEPS.map((s,i)=>{
+            const st = i < curIdx ? "passed" : i === curIdx ? "current" : "pending";
+            const k = st === "current" ? "Current" : "";
+            return `<div class="flow-offer-step ${st}" title="${escapeHtml(`${s}: ${CANDIDATE_TREE_HINTS[s] || ""}`)}"><span class="fo-dot"></span><span>${escapeHtml(s)}${k ? `<span class="fo-k">${k}</span>` : ""}</span></div>`;
+          }).join("")}
+        </div>
+      </div>`;
+  }
+  const legendHtml = `<div class="flow-legend">
+      <span><span class="flow-row-dot" style="background:var(--seq-400);"></span>Done</span>
+      <span><span class="flow-row-dot" style="background:var(--seq-400); box-shadow:0 0 0 2px var(--surface-1), 0 0 0 3.5px var(--seq-400);"></span>In progress</span>
+      <span><span class="flow-row-dot undocumented"></span>Passed, no exact date logged</span>
+      <span><span class="flow-row-dot pending"></span>Pending</span>
+    </div>`;
+  return `<section class="flow-box">
+      <div class="flow-box-head"><span class="flow-box-title">Requisition Flow</span>${legendHtml}</div>
+      <div class="flowh-scroll"><div class="flowh-list">${stepsHtml}</div></div>
+      ${offerTrackHtml}
+    </section>`;
 }
 function renderDetailModal(){
   const p = POSITIONS.find(x=>x.id===activeDetailId);
   if(!p) return;
   document.getElementById("modalTitle").innerHTML = posLabel(p);
-  document.getElementById("modalSub").textContent = `${p.client} · ${formatLocation(p)}`;
+  // 2026-12-01 (Nicolas): el subtitulo decia "<cliente> · <pais> (<modalidad>)" (ej. "Irth Solutions ·
+  // United States (Remote)"); el cliente casi siempre es el mismo y no dice nada. Ahora: "<Hiring
+  // Manager> (<pais>)", lo que de verdad identifica el req de un vistazo. Mismo lugar y mismo estilo
+  // (.modal-sub). textContent con los valores crudos (formatLocation() devuelve HTML ya escapado, que
+  // aqui se veia como "&amp;" literal si el dato traia un "&").
+  document.getElementById("modalSub").textContent = `${p.hiringManager || "Hiring manager not set"} (${p.country || "Country not set"})`;
   const isView = activeDetailMode === "view";
 
   // RECUADROS 2026-11-30 (Nicolas: "ordenemos de mejor manera lo de la informacion del rec... que lo
@@ -8579,32 +8805,68 @@ function renderDetailModal(){
   // City). En edicion lleva un "Edit" que abre el MISMO #editReqInfoModal de "Edit Basic Info"
   // (ahi es donde de verdad se edita, junto con el resto de los datos basicos).
   peopleFacts.push({label:"Hiring Manager", value: (p.hiringManager ? escapeHtml(p.hiringManager) : `<span style="color:var(--text-muted);">Not set</span>`)
-    + (isView ? "" : ` <button class="fact-edit-link" type="button" id="editReqInfoHmBtn" title="Opens Edit Basic Info, where the hiring manager is edited">Edit</button>`)});
-  // Reassign solo en modo edicion (Tracking) — es una accion de gestion, no algo que un
-  // viewer de solo lectura (drill-down desde Dashboard/Positions) deba poder disparar.
-  peopleFacts.push({label:"Recruiter", value: escapeHtml(p.recruiter)});
-  // Invitados a ayudar (2026-11-30, ver positionInvitees()): ya se veian abajo en la zona de acceso
-  // ("Shared With"), pero son PERSONAS del req, asi que tambien se leen aqui. Solo lectura: invitar/
-  // revocar sigue viviendo en esa zona (renderModalAccessZone()), un solo lugar para la accion.
+    + (isView ? "" : ` <button class="fact-edit-link" type="button" id="editReqInfoHmBtn" title="Opens Edit People, Compensation &amp; Location, where the hiring manager is edited">Edit</button>`)});
+  // PEOPLE REORGANIZADO 2026-12-01 (Nicolas). Orden: Hiring Manager, Recruiter (con Reassign / Handoff
+  // justo debajo), Requisition Accepted, y Invited To Help SOLO si de verdad hay alguien invitado (sin
+  // fila vacia de "Nobody"). El control de invitar y el de Reassign vivian sueltos en la zona de acceso
+  // de arriba (renderModalAccessZone(), fila "Shared With / Nobody else yet / <select> / Invite To Help
+  // / Reassign"); Nicolas: "esa caja esta como que no cuadra con todo el tracker". Ahora son parte de
+  // este recuadro: mismos ids (#modalReassignBtn, #inviteRecruiterSelect, #inviteRecruiterBtn,
+  // .inviteRevokeBtn), mismas funciones (openReassignModal(), savePositionInvitees()) y mismos gates
+  // de siempre (canManagePositionAccess(), y isConnected() para Reassign); solo cambio donde se ven.
   const peopleInvitees = positionInvitees(p);
-  peopleFacts.push({label:"Invited To Help", value: peopleInvitees.length
-    ? peopleInvitees.map(escapeHtml).join(", ")
-    : `<span style="color:var(--text-muted);">Nobody</span>`});
+  const canManageAccess = canManagePositionAccess(p);
+  const peopleOwner = p.recruiter || "the assigned recruiter";
+  const reassignBtnHtml = (canManageAccess && isConnected())
+    ? `<button type="button" class="btn ghost small people-reassign-btn" id="modalReassignBtn" title="Reassign this requisition to another recruiter, or hand it off with its context.">Reassign / Handoff</button>`
+    : "";
+  peopleFacts.push({label:"Recruiter", value: escapeHtml(p.recruiter) + reassignBtnHtml});
   // Antes esto no se mostraba en NINGUN lado del modal — la unica señal de que una req estaba
   // aceptada era indirecta (la ausencia del banner de pendientes o del badge "Pending Accept"
   // en posLabel). Eso genero confusion real (RD-020: Nicolas no tenia forma de confirmar a
   // simple vista que si la habia aceptado). Visible en los dos modos, nunca editable aqui — ver
   // la regla contra backdatear este campo (riesgo de manipulacion de KPI).
+  // 2026-12-01 (Nicolas: "que se vea que es, a que se refiere"): "Accepted" a secas -> "Requisition
+  // Accepted", el mismo nombre del paso "Accept Requisition" de Requisition Completion. Va justo
+  // despues de Recruiter (quien acepto) y antes de Invited To Help.
   peopleFacts.push(p.handoffFrom
     ? {label:"Handoff Context", value: p.handoffAcceptedDate
         ? `<span class="sla-chip within"><span class="dot" style="background:${STATUS_META.within.color}"></span>Confirmed ${escapeHtml(p.handoffAcceptedDate)}</span>`
         : `<span class="sla-chip risk"><span class="dot" style="background:${STATUS_META.risk.color}"></span>Not confirmed yet</span>`}
-    : {label:"Accepted", value: p.recruiterAcceptedDate
+    : {label:"Requisition Accepted", value: p.recruiterAcceptedDate
         ? `<span class="sla-chip within"><span class="dot" style="background:${STATUS_META.within.color}"></span>${escapeHtml(p.recruiterAcceptedDate)}</span>`
         : `<span class="sla-chip out"><span class="dot" style="background:${STATUS_META.out.color}"></span>Not accepted yet</span>`});
+  // Invited To Help: solo si hay alguien. Cada nombre es una pill (el mismo .status-chip con tinte de
+  // marca que usaba "Shared With") con su Revoke para quien puede manejar el acceso.
+  if(peopleInvitees.length){
+    peopleFacts.push({label:"Invited To Help", value: `<div class="invitee-chips">${peopleInvitees.map(n=>`
+      <span class="status-chip invitee-chip" title="${escapeHtml(n)} can edit this requisition and it counts toward ${escapeHtml(n)}'s workload too, as a helper of ${escapeHtml(peopleOwner)}.">
+        ${escapeHtml(n)}
+        ${canManageAccess ? `<button type="button" class="fact-edit-link inviteRevokeBtn" data-name="${escapeHtml(n)}" title="Remove ${escapeHtml(n)}'s access to this requisition">Revoke</button>` : ""}
+      </span>`).join("")}</div>`});
+  }
+  // El control de invitar, UNA sola pieza (select + boton pegados, ver .invite-control): el
+  // placeholder del select reemplaza al viejo "Nobody else yet" suelto, y el boton se habilita
+  // recien cuando se elige a alguien. Sin nadie mas a quien invitar, no se dibuja (antes decia
+  // "Every other recruiter is already invited" aunque no hubiera ningun otro reclutador).
+  const inviteOptions = (typeof RECRUITERS !== "undefined" ? RECRUITERS : [])
+    .filter(n=> n && n !== p.recruiter && !peopleInvitees.includes(n));
+  const inviteBlockHtml = (canManageAccess && inviteOptions.length) ? `
+    <div class="invite-block">
+      <div class="fact-label" title="The person you invite can edit this requisition, and it counts toward their workload too. ${escapeHtml(peopleOwner)} stays the assigned recruiter.">Invite A Recruiter To Help</div>
+      <div class="invite-control">
+        <select id="inviteRecruiterSelect" aria-label="Recruiter to invite to help on this requisition">
+          <option value="" selected disabled>${peopleInvitees.length ? "Choose another recruiter…" : "Nobody invited yet. Choose a recruiter…"}</option>
+          ${inviteOptions.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
+        </select>
+        <button type="button" class="invite-btn" id="inviteRecruiterBtn" disabled title="The person you invite can edit this requisition, and it counts toward their workload too. ${escapeHtml(peopleOwner)} stays the assigned recruiter.">Invite</button>
+      </div>
+      <div class="invite-help">They can edit this requisition and it counts toward their workload too. ${escapeHtml(peopleOwner)} stays the assigned recruiter.</div>
+    </div>` : "";
   // Status: chip fijo en vista; en edicion, el mismo dropdown propio de siempre (statusDropdownHtml,
   // definido mas abajo, se inserta al armar el recuadro porque depende de ese HTML).
-  if(isView) statusFacts.push({label:"Status", value:statusChip(p.status)});
+  // 2026-12-01: el Status ya no es una celda mas de statusFacts; es la fila principal del recuadro
+  // (statusHeroHtml, mas abajo), en los 2 modos.
   // Compensation & Location: los mismos 4 datos en los 2 modos (antes en vista eran 3 celdas
   // sueltas dentro de positionFacts, y en edicion 4 dentro de basicInfoEditHtml junto con Hiring
   // Manager y Status). Se editan con "Edit Basic Info" (en el encabezado del recuadro, edicion).
@@ -8633,13 +8895,13 @@ function renderDetailModal(){
   // Workable), luego Spott (el sistema interno), luego LinkedIn — ahora 4 campos, siempre en
   // una sola fila (ver el grid-template-columns:repeat(4,1fr) mas abajo, en los 2 modos).
   const urlFacts = [];
+  // 2026-12-01 (Nicolas): "Irth Careers Page URL" se quita de Links, en los 2 modos (aqui y en
+  // urlFactsHtml mas abajo). El dato (p.careersUrl, columna "Irth Careers Page") no se toca, solo deja
+  // de mostrarse/editarse en el modal; quedan Workable, Spott y LinkedIn Recruiter.
   if(p.workableUrl) urlFacts.push({label:"Workable URL", value: linkifyIfUrl(p.workableUrl, "View In Workable")});
-  if(p.careersUrl) urlFacts.push({label:"Irth Careers Page URL", value: linkifyIfUrl(p.careersUrl, "View Posting")});
   if(p.spottJobId) urlFacts.push({label:"Spott Job URL", value: linkifyIfUrl(p.spottJobId, "View In Spott")});
   if(p.linkedinRecruiterUrl) urlFacts.push({label:"LinkedIn Recruiter URL", value: linkifyIfUrl(p.linkedinRecruiterUrl, "View Job Post")});
 
-  const outcomeFacts = [];
-  if(p.placedCandidate) outcomeFacts.push({label:"Placed Candidate", value:escapeHtml(p.placedCandidate)});
   // Nicolas, 2026-09-27: "los modales del gantt no muestran toda la informacion de campos como
   // fill y hire" — BUG REAL encontrado: p.fill/p.hire (las fechas reales que TODO el resto del
   // tracker ya usa — SLA, el cierre del Gantt, Actual Placements por trimestre) solo se mostraban
@@ -8651,14 +8913,57 @@ function renderDetailModal(){
   // Submission Batches — ver el "2026-09-23/24" mas abajo) que SIEMPRE se muestran si el campo
   // tiene valor, sin importar si hay o no un candidato de batch detras.
   // 2026-12-01: la etiqueta dice que es la fecha del Offer Request (18-slas.md: "fillDate (Offer Request)").
-  if(p.fill) outcomeFacts.push({label:"Fill Date (Offer Requested)", value:escapeHtml(p.fill)});
-  if(p.status === "Filled" && p.offerSubStatus) outcomeFacts.push({label:"Offer Step", value:escapeHtml(p.offerSubStatus)});
   // 2026-11-30 (split Filled -> Hired -> Placed): p.hire ya no es "Hire (Start)", es el contrato
   // firmado; el primer dia real vive aparte en p.startDate (columna nueva "Start Date").
-  if(p.hire) outcomeFacts.push({label:"Hire Date (Contract Signed)", value:escapeHtml(p.hire)});
-  if(p.startDate) outcomeFacts.push({label:"Start Date", value:escapeHtml(p.startDate)});
-  const readOnlyOutcomeFactsHtml = outcomeFacts.filter(f=>f.label!=="Placed Candidate")
-    .map(f=>`<div><div class="fact-label">${f.label}</div><div class="fact-value">${f.value}</div></div>`).join("");
+  // STATUS & OUTCOME REHECHO 2026-12-01 (Nicolas: el Placed Candidate "tiene que resaltar mas", y
+  // debajo Fill Date, Hire Date y Placement Date, sincronizadas con el candidato de la grilla de
+  // abajo). Antes: celdas planas sueltas (Placed Candidate, Fill Date, Offer Step, Hire Date, Start
+  // Date) que solo aparecian si tenian valor. Ahora: una tarjeta resaltada para el Placed Candidate
+  // (verde solo cuando el req de verdad quedo Placed) y un grupo fijo de 3 fechas, SIEMPRE visible
+  // ("-" si todavia no hay), cada una leida PRIMERO del candidato que cierra este req
+  // (outcomeCandidateFor(): c.fillDate/c.hireDate/c.startDate, lo que se captura en su tarjeta) y solo
+  // de respaldo del espejo de posicion (p.fill/p.hire/p.startDate, para reqs viejos sin candidatos
+  // logueados como RD-011, el BUG REAL de arriba). "Start Date" se muestra como "Placement Date"
+  // (Nicolas), con el hint "Start date" debajo para que nunca se confunda con el Hire Date.
+  // "Offer Step" se movio al status de arriba (statusHeroHtml), pegado a Filled, que es de lo que es
+  // sub-estado. Nunca editables aca: se siguen capturando por candidato en Candidates Submitted.
+  const outcomeCand = outcomeCandidateFor(p);
+  const oc = outcomeCand ? outcomeCand.c : null;
+  const outFill = (oc && oc.fillDate) || p.fill || null;
+  const outHire = (oc && oc.hireDate) || p.hire || null;
+  const outStart = (oc && oc.startDate) || p.startDate || null;
+  const syncedFrom = oc ? `Synced from ${oc.name}'s card in Candidates Submitted.` : "Logged on the candidate's card in Candidates Submitted.";
+  const outcomeDateCell = (label, hint, value, tip, tagHtml="")=> `
+    <div class="outcome-date" title="${escapeHtml(tip)}">
+      <div class="fact-label">${label}</div>
+      <div class="fact-value${value ? "" : " is-empty"}">${value ? escapeHtml(value) : "-"}${tagHtml}</div>
+      <div class="outcome-date-hint">${hint}</div>
+    </div>`;
+  const startUpcoming = outStart && outStart > localTodayStr() && p.status !== "Placed";
+  const outcomeDatesHtml = `<div class="outcome-dates">
+      ${outcomeDateCell("Fill Date", "Offer requested", outFill, `Fill Date: the day the hiring manager requested the offer (Offer Request). It ends Time To Fill. ${syncedFrom}`)}
+      ${outcomeDateCell("Hire Date", "Contract signed", outHire, `Hire Date: the day the candidate signed the contract, which moves the requisition to Hired. ${syncedFrom}`)}
+      ${outcomeDateCell("Placement Date", "Start date", outStart, `Placement Date: the candidate's start date, their first day. The requisition becomes Placed on its own once this date arrives. ${syncedFrom}`, startUpcoming ? `<span class="outcome-date-tag">Upcoming</span>` : "")}
+    </div>`;
+  const isPlacedOutcome = !!p.placedCandidate && (p.status === "Placed" || p.status === "Filled (Internal Hire)");
+  let placedNameHtml, placedNoteHtml = "";
+  if(p.placedCandidate){
+    placedNameHtml = `<span>${escapeHtml(p.placedCandidate)}</span>`;
+    if(!isPlacedOutcome && oc && oc.name === p.placedCandidate && oc.status !== "Placed"){
+      placedNoteHtml = `Not started yet: ${oc.status === "Hired" ? "contract signed, Placed once the start date arrives" : "still in the offer stage"}.`;
+    }
+  } else {
+    placedNameHtml = `<span>Not placed yet</span>`;
+    if(oc && oc.status === "Hired") placedNoteHtml = `Contract signed: ${escapeHtml(oc.name)}. Placed once the start date arrives.`;
+    else if(oc && CANDIDATE_OFFER_STAGE_STATUSES.includes(oc.status)) placedNoteHtml = `In the offer stage: ${escapeHtml(oc.name)} (${escapeHtml(candidateOfferStep(outcomeCand.host, oc))}).`;
+  }
+  const placedEditBtnHtml = isView ? "" : `<button class="fact-edit-link" type="button" id="editPlacedCandidateBtn">${p.placedCandidate ? "Edit" : "Add"}</button>`;
+  const placedCardHtml = `
+    <div class="placed-cand-card${isPlacedOutcome ? " is-placed" : ""}">
+      <div class="fact-label" title="The candidate who closed this requisition. Set on its own when a candidate reaches Placed; it can also be written here by hand.">Placed Candidate</div>
+      <div class="placed-cand-name${p.placedCandidate ? "" : " is-empty"}">${placedNameHtml}${placedEditBtnHtml}</div>
+      ${placedNoteHtml ? `<div class="placed-cand-note">${placedNoteHtml}</div>` : ""}
+    </div>`;
   // Antes esto SOLO se mostraba (fact de solo lectura, y solo si ya tenia valor) — no habia
   // ninguna forma de escribirlo desde el tracker, el unico modo de que aparezca era alguien
   // editando el Excel directo. Nicolas: "no veo un campo para poner al candidato que quedo
@@ -8668,10 +8973,8 @@ function renderDetailModal(){
   // 2026-11-30 (recuadros): antes esto era su propio facts-grid suelto al FINAL del modal, debajo de
   // todos los candidatos. Ahora son celdas del recuadro "Status & Outcome" (el desenlace del req va
   // junto a su status), mismas celdas y mismo boton editPlacedCandidateBtn de siempre.
-  const outcomeCellsHtml = isView
-    ? outcomeFacts.map(f=>`<div><div class="fact-label">${f.label}</div><div class="fact-value">${f.value}</div></div>`).join("")
-    : `${editableFactCell("Placed Candidate", p.placedCandidate ? escapeHtml(p.placedCandidate) : "", "editPlacedCandidateBtn")}
-      ${readOnlyOutcomeFactsHtml}`;
+  // 2026-12-01: placedCardHtml (arriba), mismo boton editPlacedCandidateBtn de siempre, ahora dentro
+  // de la tarjeta resaltada.
 
   // Intake Waived vive DENTRO de la celda de Intake Requested Date (debajo de su input), no
   // como celda propia aparte ni debajo de Intake Meeting Date — ahi es donde tiene sentido:
@@ -8724,6 +9027,10 @@ function renderDetailModal(){
   // editarlas ahora es por candidato en Submission Batches (ver candidateOfferDatesHtml()); el
   // valor de posicion (p.fill/p.hire) sigue existiendo internamente (SLA, Gantt, etc.), solo dejo
   // de tener su propio campo aqui.
+  // 2026-12-01 (Nicolas): debajo de la grilla del Timeline (edicion) vivia la nota "Fill Date (...),
+  // Hire Date (...) and Start Date are logged on each candidate's card in Candidates Submitted
+  // below...". Quitada: esas 3 fechas ahora se ven directo en Status & Outcome (outcomeDatesHtml,
+  // sincronizadas con el candidato), asi que la nota que mandaba a buscarlas abajo quedo obsoleta.
   // TIMELINE AUDITADO CONTRA EL SKILL (2026-12-01, Nicolas: "no esta basado en el skill todo ese tema
   // del modal de edicion"). Fuente: irth-solutions-recruiting-workflows v3.0, 06-tracker.md (tabla
   // "Actualizar fechas": Kickoff email leido -> kickoff; Kickoff note enviado -> recruiterAcceptedDate,
@@ -8781,7 +9088,6 @@ function renderDetailModal(){
             <button type="button" class="fact-date-input" id="submissionDateTrigger" style="text-align:left;"${!p.intake ? " disabled" : ""}>Set by the first submitted candidate &rarr;</button>
           </div>`}
     </div>
-    <div class="panel-sub" style="margin:-4px 0 24px;">Fill Date (the day the hiring manager requested the offer), Hire Date (contract signed) and Start Date are logged on each candidate's card in Candidates Submitted below: the Fill Date when the candidate moves to Filled, the other two after it.</div>
     <div style="margin-bottom:24px;">
       <button class="btn primary small" id="modalDatesSave" type="button">Save Dates</button>
       <span id="modalDatesMsg" style="font-size:11px; color:var(--text-muted); margin-left:8px;"></span>
@@ -8795,10 +9101,13 @@ function renderDetailModal(){
   // statusDropdownItemHtml()/wireStatusDropdown() mas abajo en esta funcion. Sin boton Edit ni
   // modal para elegirlo; el modal chiquito (#editStatusModal) solo aparece si el status elegido
   // exige una fecha.
+  // 2026-12-01: el trigger lleva ademas .status-chip-hero (ver su CSS: el status como lo mas
+  // importante del modal) y una flechita, para que se note que es clickeable.
+  const heroColor = STAGE_COLORS[p.status] || "var(--neutral)";
   const statusDropdownHtml = `
     <div class="status-dropdown" id="statusDropdown">
-      <button type="button" class="status-chip status-dropdown-trigger" id="statusDropdownTrigger">
-        <span class="dot" style="background:${STAGE_COLORS[p.status] || "var(--neutral)"}"></span>${escapeHtml(statusLabel(p.status))}
+      <button type="button" class="status-chip status-chip-hero status-dropdown-trigger" id="statusDropdownTrigger" style="--chip-color:${heroColor};" title="Change this requisition's status">
+        <span class="dot" style="background:${heroColor}"></span>${escapeHtml(statusLabel(p.status))}<span class="sh-caret" aria-hidden="true">&#9662;</span>
       </button>
       <div class="status-dropdown-menu" id="statusDropdownMenu">
         ${STATUS_ORDER.map(st=>`
@@ -8811,8 +9120,35 @@ function renderDetailModal(){
   // Work Arrangement + Compensation en una sola grilla, con "Edit Basic Info" debajo) se repartio:
   // Hiring Manager a People, Status a Status & Outcome, y el resto a Compensation & Location, con
   // "Edit Basic Info" (mismo id editReqInfoBtn, mismo modal) en el encabezado de ese recuadro.
-  if(!isView) statusFacts.unshift({label:"Status", value:statusDropdownHtml});
-  const editBasicInfoBtnHtml = isView ? "" : `<button type="button" class="btn ghost small" id="editReqInfoBtn" title="Edit the hiring manager, country, city, work arrangement and compensation">Edit Basic Info</button>`;
+  // STATUS COMO LO MAS IMPORTANTE DEL MODAL (2026-12-01, Nicolas: "deberia ser lo mas importante, de
+  // hecho"). Antes era una celda mas de statusFacts, del mismo tamaño que "Headcount Group". Ahora es
+  // la primera fila del recuadro Status & Outcome: el chip grande (.status-chip-hero, mismo color de
+  // STAGE_COLORS de siempre) y al lado lo que dice de el: su aclaracion (STATUS_SUBTITLE), cuantos
+  // dias lleva en esta etapa (daysInCurrentStage(), el mismo numero del chip del Progress Chart) y, en
+  // Filled, el sub-estado actual de la oferta (positionOfferStep(); antes la celda "Offer Step").
+  const heroSubtitle = STATUS_SUBTITLE[p.status]
+    ? (STATUS_SUBTITLE_IS_ALIAS.has(p.status) ? `Also Known As: ${STATUS_SUBTITLE[p.status]}` : STATUS_SUBTITLE[p.status])
+    : "";
+  const heroDays = TERMINAL.includes(p.status) ? null : daysInCurrentStage(p);
+  const heroOffer = positionOfferStep(p);
+  const statusHeroHtml = `
+    <div class="fact-label">Current Status</div>
+    <div class="status-hero">
+      ${isView
+        ? `<span class="status-chip status-chip-hero" style="--chip-color:${heroColor};"><span class="dot" style="background:${heroColor}"></span>${escapeHtml(statusLabel(p.status))}</span>`
+        : statusDropdownHtml}
+      <div class="status-hero-meta">
+        ${heroOffer ? `<span class="status-hero-step" title="${escapeHtml(`Current offer step${heroOffer.candidate ? ` for ${heroOffer.candidate.name}` : ""}. ${CANDIDATE_TREE_HINTS[heroOffer.step] || ""} The full list of offer steps is in the Requisition Flow.`)}"><span class="sh-step-k">Offer Step</span>${escapeHtml(heroOffer.step)}</span>` : ""}
+        ${heroDays != null ? `<span class="status-hero-sub">${heroDays} day${heroDays===1?"":"s"} in this stage</span>` : ""}
+        ${heroSubtitle ? `<span class="status-hero-sub">${escapeHtml(heroSubtitle)}</span>` : ""}
+      </div>
+    </div>`;
+  // RENOMBRADO Y REUBICADO 2026-12-01 (Nicolas): "Edit Basic Info" no decia que editaba. El modal que
+  // abre (#editReqInfoModal) edita exactamente People (Hiring Manager), Compensation y Location
+  // (Country, City, Work Arrangement), asi que el boton se llama asi. Ya no va en el encabezado del
+  // recuadro Compensation & Location: va solo, entre ese recuadro y Links (ver el armado de
+  // #modalFacts mas abajo). Mismo id editReqInfoBtn, mismo listener.
+  const editBasicInfoBtnHtml = isView ? "" : `<div class="req-info-action-row"><button type="button" class="btn ghost small" id="editReqInfoBtn" title="Edit the hiring manager (People), the compensation, and the location (country, city, work arrangement)">Edit People, Compensation &amp; Location</button></div>`;
 
   // En vista: texto fijo (los mismos urlFacts de arriba). En edicion (Tracking): compacto (link
   // + boton Edit) si ya tiene valor, formulario de captura si no; Edit/Add abren el modal
@@ -8830,13 +9166,13 @@ function renderDetailModal(){
   // linea" — grid-template-columns explicito (repeat(4,1fr)) en vez del repeat(3,1fr)/auto-fit
   // que .facts-grid trae por defecto, en LOS DOS modos (vista y edicion), para que las 4 URLs
   // siempre queden juntas en una sola fila sin importar cuantos otros campos vengan antes.
+  // 2026-12-01: sin Irth Careers Page (ver urlFacts arriba) son 3, repeat(3,1fr), misma regla.
   const urlFactsHtml = isView
-    ? (urlFacts.length ? `<div class="facts-grid" style="grid-template-columns:repeat(4,1fr);">${urlFacts.map(f=>
+    ? (urlFacts.length ? `<div class="facts-grid" style="grid-template-columns:repeat(3,1fr);">${urlFacts.map(f=>
         `<div><div class="fact-label">${f.label}</div><div class="fact-value">${f.value}</div></div>`).join("")}</div>` : "")
     : `
-    <div class="facts-grid" style="grid-template-columns:repeat(4,1fr);">
+    <div class="facts-grid" style="grid-template-columns:repeat(3,1fr);">
       ${urlFactCell("Workable URL", p.workableUrl, "View In Workable", "editWorkableUrlBtn")}
-      ${urlFactCell("Irth Careers Page URL", p.careersUrl, "View Posting", "editCareersUrlBtn")}
       ${urlFactCell("Spott Job URL", p.spottJobId, "View In Spott", "editSpottIdBtn", sourcingLockMsg)}
       ${urlFactCell("LinkedIn Recruiter URL", p.linkedinRecruiterUrl, "View Job Post", "editLinkedinUrlBtn", sourcingLockMsg)}
     </div>`;
@@ -8935,13 +9271,17 @@ function renderDetailModal(){
       ${title ? `<div class="req-info-box-head"><span class="req-info-box-title">${title}</span>${actionHtml}</div>` : ""}
       ${innerHtml}
     </section>` : "";
-  const peopleBoxHtml = reqInfoBoxHtml("People", `<div class="facts-grid">${factCellsHtml(peopleFacts)}</div>`);
-  const statusBoxHtml = reqInfoBoxHtml("Status &amp; Outcome", `<div class="facts-grid">${factCellsHtml(statusFacts)}${outcomeCellsHtml}</div>`);
-  const compBoxHtml = reqInfoBoxHtml("Compensation &amp; Location", `<div class="facts-grid">${factCellsHtml(compFacts)}</div>`, editBasicInfoBtnHtml);
+  // 2026-12-01: People en una sola columna (.facts-grid.stacked) para que el orden pedido se lea de
+  // arriba a abajo, con el control de invitar al pie; Status & Outcome = status grande, Placed
+  // Candidate resaltado, las 3 fechas, y abajo las celdas que queden (Headcount Group).
+  const peopleBoxHtml = reqInfoBoxHtml("People", `<div class="facts-grid stacked">${factCellsHtml(peopleFacts)}</div>${inviteBlockHtml}`);
+  const statusBoxHtml = reqInfoBoxHtml("Status &amp; Outcome", `${statusHeroHtml}${placedCardHtml}${outcomeDatesHtml}${statusFacts.length ? `<div class="facts-grid outcome-facts">${factCellsHtml(statusFacts)}</div>` : ""}`);
+  const compBoxHtml = reqInfoBoxHtml("Compensation &amp; Location", `<div class="facts-grid">${factCellsHtml(compFacts)}</div>`);
   const linksBoxHtml = reqInfoBoxHtml("Links", urlFactsHtml);
   document.getElementById("modalFacts").innerHTML =
     `<div class="req-info-boxes">${peopleBoxHtml}${statusBoxHtml}</div>` +
     compBoxHtml +
+    editBasicInfoBtnHtml +
     linksBoxHtml +
     reqInfoBoxHtml("", headcountGroupHtml) +
     reqInfoBoxHtml("", timelineHtml) +
@@ -8957,6 +9297,25 @@ function renderDetailModal(){
       openDetailModal(el.dataset.gotoId, detailModeFor(el.dataset.gotoId), activeDetailAllowDelete, activeDetailFromDashboard, wasExpanded);
     });
   });
+  // Acceso compartido + Reassign del recuadro People (2026-12-01, antes en renderModalAccessZone()):
+  // mismo cableado de siempre, fuera del if(!isView) igual que antes (su gate real es
+  // canManagePositionAccess(), que ya decidio si estos controles se dibujan o no).
+  document.querySelectorAll("#modalFacts .inviteRevokeBtn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const name = btn.dataset.name;
+      if(!confirm(`Remove ${name}'s access to ${p.id} (${p.title})? They won't be able to edit it anymore, and it stops counting toward their workload.`)) return;
+      savePositionInvitees(p, positionInvitees(p).filter(n=>n!==name), `Removed ${name}'s invite to help on this requisition.`);
+    });
+  });
+  const inviteSelectEl = document.getElementById("inviteRecruiterSelect");
+  const inviteBtnEl = document.getElementById("inviteRecruiterBtn");
+  inviteSelectEl?.addEventListener("change", ()=>{ if(inviteBtnEl) inviteBtnEl.disabled = !inviteSelectEl.value; });
+  inviteBtnEl?.addEventListener("click", ()=>{
+    const name = inviteSelectEl ? inviteSelectEl.value : "";
+    if(!name) return;
+    savePositionInvitees(p, [...positionInvitees(p), name], `Invited ${name} to help on this requisition (can edit it, and it counts toward ${name}'s workload too).`);
+  });
+  document.getElementById("modalReassignBtn")?.addEventListener("click", ()=> openReassignModal([p]));
   if(!isView){
     document.getElementById("submitCandBtn").addEventListener("click", ()=> openSubmitCandidateModal(p));
     wireCandidateEvents(p);
@@ -9039,22 +9398,9 @@ function renderDetailModal(){
         },
       });
     });
-    document.getElementById("editCareersUrlBtn").addEventListener("click", ()=>{
-      openEditFieldModal({
-        title: "Edit Irth Careers Page URL",
-        label: "Irth Careers Page URL",
-        placeholder: "e.g. https://apply.workable.com/irth-solutions/j/964C4C5AFF",
-        value: p.careersUrl,
-        requireUrl: true,
-        onSave: async (newVal)=>{
-          p.careersUrl = newVal;
-          if(isConnected()) await graphUpdatePositionFieldByHeader(p.id, "Irth Careers Page", newVal || "");
-          await logFieldEdit(p, newVal ? "Irth Careers Page URL updated." : "Irth Careers Page URL cleared.");
-          renderDetailModal();
-          renderPositions();
-        },
-      });
-    });
+    // 2026-12-01: aqui vivia el listener de #editCareersUrlBtn ("Edit Irth Careers Page URL"). La celda
+    // se quito de Links (Nicolas), asi que el boton ya no existe; sin quitar esto, el
+    // getElementById(...).addEventListener sin "?." tronaba y cortaba el resto de este bloque.
     document.getElementById("editLinkedinUrlBtn")?.addEventListener("click", ()=>{
       openEditFieldModal({
         title: "Edit LinkedIn Recruiter URL",
@@ -9145,11 +9491,18 @@ function renderDetailModal(){
     // Request Intake", con los 2 chips contados desde el kickoff. Ahora: "Accept" se cuenta desde la
     // asignacion (Assigned), y el segundo chip es el Kickoff Note (que es el correo que pide el intake),
     // contado desde el Kickoff Email, a mas tardar el dia 2.
+    // 2026-12-01 (Nicolas): la tarjeta combinada ("Accept Requisition & Send Kickoff Note", antes
+    // "Accept the requisition and request intake meeting date") se parte en 2 pasos con su propio
+    // nombre: "Accept Requisition" (contado desde la asignacion) y "Send Kickoff Note" (contado desde
+    // el Kickoff Email), con una linea que dice para que es el Kickoff Note (pide el Intake Meeting) y
+    // que el grupo de Teams del rol con el hiring manager sirve como canal en paralelo. Mismos chips,
+    // mismos datos (c.stepAccept / c.stepIntakeRequest), misma razon del waiver bajo el Kickoff Note.
     const completionCards = [
-      p.handoffFrom ? null : {label:"Accept Requisition & Send Kickoff Note", tag:"Recruiter Owned", chips: [
-          {subLabel:"Accept (from assignment)", chip: recruiterChip(c.stepAccept)},
-          {subLabel:"Kickoff Note (from Kickoff Email)", chip: recruiterChip(c.stepIntakeRequest, "Written Questionnaire")},
-        ], note: c.stepIntakeRequest.waived ? p.intakeWaivedReason : null, noteIsWaived: c.stepIntakeRequest.waived},
+      p.handoffFrom ? null : {label:"Accept Requisition", tag:"Recruiter Owned", chip: recruiterChip(c.stepAccept),
+          hint: assignedDateStr(p) ? "Counted from the moment this requisition was assigned." : "Counted from the Kickoff Email (this requisition has no assignment date on file)."},
+      p.handoffFrom ? null : {label:"Send Kickoff Note", tag:"Recruiter Owned", chip: recruiterChip(c.stepIntakeRequest, "Written Questionnaire"),
+          hint: "Counted from the Kickoff Email. The Kickoff Note is what requests the Intake Meeting from the hiring manager. If needed, the role's Teams group with the hiring manager can be used in parallel.",
+          note: c.stepIntakeRequest.waived ? p.intakeWaivedReason : null, noteIsWaived: c.stepIntakeRequest.waived},
       p.handoffFrom
         // BUG REAL encontrado 2026-09-15 (Nicolas, RD-019: handed off a David con un intake
         // waived de antes del handoff) — esta tarjeta reemplaza por completo a "Request Intake
@@ -9165,7 +9518,9 @@ function renderDetailModal(){
         // Kickoff Email, extensibles a 5 solo con una razon registrada; si no hay hueco, se flaguea en el
         // grupo de Teams. Sin nombres de personas (SKILL.md regla 7). El boton de la razon vive aqui
         // (#intakeExtensionBtn, ver mas abajo).
-        : (c.step2.waived ? null : {label:"Intake Meeting Held", tag:"Follow-Up Only", chip: followUpChip(c.step2),
+        // 2026-12-01 (Nicolas): "Intake Meeting Held" -> "Intake Meeting Date", el mismo nombre del
+        // Timeline para esta fecha. Solo la etiqueta.
+        : (c.step2.waived ? null : {label:"Intake Meeting Date", tag:"Follow-Up Only", chip: followUpChip(c.step2),
             note: c.step2.status==="done" ? `Held on ${p.intake}.`
               : c.step2.extended ? `Extended to 5 business days from the Kickoff Email. Reason: ${p.intakeExtensionReason}`
               : c.step2.needsExtensionReason ? "The Intake Meeting has not been held yet and 3 business days have passed since the Kickoff Email. Why could it not be held? A reason is required to extend to 5 business days. If the hiring manager's calendar has no slot, flag it in the role's Teams group."
@@ -9188,6 +9543,7 @@ function renderDetailModal(){
       <div class="sla-card">
         <div class="sla-name"><span>${cc.label}</span><span class="tag ${cc.tag==="Recruiter Owned"?"official":"internal"}" title="${TAG_EXPLANATIONS[cc.tag] || ""}">${cc.tag}</span></div>
         ${cc.chips ? `<div class="sla-subchip-row">${cc.chips.map(x=>`<div class="sla-subchip"><span class="sla-subchip-label">${x.subLabel}</span>${x.chip}</div>`).join("")}</div>` : cc.chip}
+        ${cc.hint ? `<div class="panel-sub" style="margin:6px 0 0; font-size:11px;">${escapeHtml(cc.hint)}</div>` : ""}
         ${cc.note ? (cc.noteIsWaived
             ? `<div class="alert-banner tier-yellow compact" style="margin:6px 0 0;">${escapeHtml(cc.note)}${evidenceLinkHtml}</div>`
             : `<div class="panel-sub" style="margin:6px 0 0; font-size:11px;">${escapeHtml(cc.note)}</div>`) : ""}
@@ -9308,45 +9664,12 @@ function renderModalAccessZone(p, isView){
   } else {
     accessLine = `View only. Only ${escapeHtml(owner)} (the assigned recruiter), recruiters ${escapeHtml(owner)} invites to help, and the Lead Talent Partner can edit this requisition.`;
   }
-  const sharedChips = invitees.map(n=>`
-    <span class="status-chip" style="background:rgba(var(--brand-rgb),0.12); color:var(--text-primary); gap:6px;" title="${escapeHtml(n)} can edit this requisition and it counts toward ${escapeHtml(n)}'s workload too, as a helper of ${escapeHtml(owner)}.">
-      ${escapeHtml(n)}
-      ${canManage ? `<button type="button" class="fact-edit-link inviteRevokeBtn" data-name="${escapeHtml(n)}" title="Remove ${escapeHtml(n)}'s access to this requisition">Revoke</button>` : ""}
-    </span>`).join(" ");
-  const inviteOptions = (typeof RECRUITERS !== "undefined" ? RECRUITERS : [])
-    .filter(n=> n && n !== p.recruiter && !invitees.includes(n));
-  const inviteFormHtml = canManage
-    ? (inviteOptions.length
-        ? `<span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <select id="inviteRecruiterSelect">${inviteOptions.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}</select>
-            <button type="button" class="btn ghost small" id="inviteRecruiterBtn" title="The person you invite can edit this requisition, and it counts toward their workload too. ${escapeHtml(owner)} stays the assigned recruiter.">Invite To Help</button>
-          </span>`
-        : `<span class="panel-sub" style="margin:0;">Every other recruiter is already invited.</span>`)
-    : "";
-  const reassignHtml = (canManage && isConnected())
-    ? `<button type="button" class="btn ghost small" id="modalReassignBtn">Reassign / Handoff</button>`
-    : "";
-  zone.innerHTML = `
-    <div class="panel-sub" style="margin:0 0 6px;">${accessLine}</div>
-    ${(invitees.length || canManage) ? `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px;">
-      <span class="fact-label" style="margin:0;" title="Recruiters invited to help on this requisition: they can edit it, and it counts toward their workload as well as ${escapeHtml(owner)}'s.">Shared With</span>
-      ${invitees.length ? sharedChips : `<span style="color:var(--text-muted);">Nobody else yet</span>`}
-      ${inviteFormHtml}
-      ${reassignHtml}
-    </div>` : ""}`;
-  zone.querySelectorAll(".inviteRevokeBtn").forEach(btn=>{
-    btn.addEventListener("click", ()=>{
-      const name = btn.dataset.name;
-      if(!confirm(`Remove ${name}'s access to ${p.id} (${p.title})? They won't be able to edit it anymore, and it stops counting toward their workload.`)) return;
-      savePositionInvitees(p, positionInvitees(p).filter(n=>n!==name), `Removed ${name}'s invite to help on this requisition.`);
-    });
-  });
-  document.getElementById("inviteRecruiterBtn")?.addEventListener("click", ()=>{
-    const name = document.getElementById("inviteRecruiterSelect").value;
-    if(!name) return;
-    savePositionInvitees(p, [...positionInvitees(p), name], `Invited ${name} to help on this requisition (can edit it, and it counts toward ${name}'s workload too).`);
-  });
-  document.getElementById("modalReassignBtn")?.addEventListener("click", ()=> openReassignModal([p]));
+  // 2026-12-01 (Nicolas: "esa caja esta como que no cuadra con todo el tracker"): la fila "Shared With"
+  // (invitados + Revoke + <select> + "Invite To Help") y el boton Reassign / Handoff se mudaron al
+  // recuadro People de renderDetailModal() (Invited To Help + el control de invitar en una sola pieza,
+  // y Reassign justo debajo de Recruiter), con los mismos ids, gates y funciones. Aqui queda solo la
+  // linea de quien puede editar.
+  zone.innerHTML = `<div class="panel-sub" style="margin:0;">${accessLine}</div>`;
 }
 // Escribe la columna "Invited Recruiters" (ver INVITED_RECRUITERS_HEADER) y deja rastro en Activity
 // (mismo patron que logFieldEdit(): el log va DESPUES del write real, nunca antes). A diferencia de
