@@ -2238,7 +2238,7 @@
               <thead><tr>
                 <th id="positionsSelectAllHeader" style="display:none;"><input type="checkbox" id="positionsSelectAllCheckbox"></th>
                 <th>Position</th><th>Code</th><th>Client</th><th>Hiring Manager</th><th>Recruiter</th><th>Market Location</th><th>Arrangement</th><th>Compensation</th><th>Status</th><th>Kickoff Date</th>
-                <th title="Time To Submit">TTS</th><th title="Time To Fill">TTF</th><th title="Time To Hire">TTH</th><th title="When the hiring manager asked to move forward with an offer">Offer Request Date</th><th>Fill Date</th><th title="The candidate's actual start date — logging it moves this requisition to Hired automatically.">Start Date</th><th>Placement</th>
+                <th title="Time To Submit">TTS</th><th title="Time To Fill">TTF</th><th title="Time To Hire">TTH</th><th title="When the hiring manager asked to move forward with an offer">Offer Request Date</th><th>Fill Date</th><th title="The date the candidate signed the contract. Logging it moves this requisition to Hired.">Hire Date</th><th title="The candidate's actual first day. This requisition moves to Placed automatically once it arrives.">Start Date</th><th>Placement</th>
               </tr></thead>
               <tbody></tbody>
             </table>
@@ -2547,7 +2547,7 @@
             <p style="margin:12px 0 0;">Time To Fill and Time To Hire are internal health metrics, not contractual KPIs with the client, they exist to flag when a requisition needs attention.</p>
             <ul>
               <li><b>Time To Fill (TTF):</b> same start point as TTS, ends when Irth confirms by email that the hiring manager sent the Offer Request. This is the edge of Cornerstone's scope in the process. Target: <b>30-40 calendar days.</b></li>
-              <li><b>Time To Hire (TTH):</b> same start point, ends on the candidate's actual first day, not when they sign the offer (a candidate can still fall through between those two dates). Target: <b>40-50 calendar days.</b></li>
+              <li><b>Time To Hire (TTH):</b> same start point, ends when the candidate signs the contract (the requisition moves to Hired), not on their first day. The first day is tracked separately: once it arrives, the requisition moves to Placed. Target: <b>40-50 calendar days.</b></li>
             </ul>
             <p style="margin:12px 0 0; font-weight:600; color:var(--text-primary);">Health buckets (reference only, not a hard pass/fail rule):</p>
             <ul>
@@ -3309,12 +3309,30 @@
 // Waived — el req entra aqui automaticamente al confirmar el envio de las notas del intake (ver
 // confirmIntakeSummarySent()), y sale hacia Sourcing solo una vez se loguea el Spott Job (ver
 // REQUIRES_SPOTT_JOB_LOGGED). Tiene su propia alerta de 24 horas (ver isJobCreationOverdue()).
-const STATUS_ORDER = ["Kickoff","Intake Meeting Requested","Intake Meeting Waived","Intake Pending","Job Creation","Sourcing","Submitted","Client Interview","Offer Request","Filled","Hired","Filled (Internal Hire)","On Hold","On Hold — Internal Candidates","Cancelled"];
-// Tramo de STATUS_ORDER que SI tiene un "siguiente" lineal real (Kickoff -> ... -> Hired) — el
+// SPLIT REAL 2026-11-30 (Recruiting Workflows v3.0, ver 18-slas.md "Seguimiento de la oferta"):
+// la oferta ya no son 2 pasos (Filled -> "Hired" mostrado como "Placed") sino 3 etapas REALES,
+// cada una con su propio valor guardado: Filled (el HM pidio la oferta, hasta que el candidato
+// firma el contrato) -> Hired (contrato firmado, esperando que llegue la fecha de inicio) ->
+// Placed (la fecha de inicio llego, terminal). "Placed" ahora es un valor de verdad en el Excel,
+// no un label de STATUS_DISPLAY, antes "Hired" ERA el estado terminal disfrazado de "Placed", y
+// con el split ya no hay forma de representar "contrato firmado pero todavia no empezo" sin que
+// los dos sean valores distintos. Ver STATUS_DISPLAY (historia completa) y la migracion de una
+// sola vez migrateLegacyHiredToPlaced_20261130() (las filas viejas guardadas como "Hired" en
+// realidad significan Placed).
+// "Offer Request" se QUEDA aqui a proposito, aunque en v3.0 se funde dentro de Filled (pasa a ser
+// el primer sub-estado de la oferta, offerSubStatus): quitarlo exige tocar el arbol de estados del
+// CANDIDATO (BATCH_CANDIDATE_STATUSES/CANDIDATE_STATUS_TO_POSITION_STATUS, donde "Offer Request"
+// tambien es un estado de candidato), el fallback de oferta declinada (fallbackStatusFromOwnCandidates)
+// y la columna Offer Request Date, todo eso es una tarea aparte, fuera del alcance de este split.
+// Hasta entonces, el significado de Filled en este archivo sigue siendo el viejo (Fill Date logueado).
+const STATUS_ORDER = ["Kickoff","Intake Meeting Requested","Intake Meeting Waived","Intake Pending","Job Creation","Sourcing","Submitted","Client Interview","Offer Request","Filled","Hired","Placed","Filled (Internal Hire)","On Hold","On Hold — Internal Candidates","Cancelled"];
+// Tramo de STATUS_ORDER que SI tiene un "siguiente" lineal real (Kickoff -> ... -> Placed), el
 // resto (Filled Internal Hire, Fell Through, On Hold, On Hold Internal, Cancelled) son ramas
 // aparte / decisiones de negocio, no el proximo paso de nada. Usado por confirmNextStepDone()
-// para el preview de "Up Next" (ver ahi).
-const PIPELINE_SEQUENCE = STATUS_ORDER.slice(0, STATUS_ORDER.indexOf("Hired")+1);
+// para el preview de "Up Next" (ver ahi). 2026-11-30: el final lineal ahora es "Placed" (antes
+// "Hired", que era el terminal disfrazado), Hired ya es un paso intermedio real con su propio
+// "siguiente".
+const PIPELINE_SEQUENCE = STATUS_ORDER.slice(0, STATUS_ORDER.indexOf("Placed")+1);
 // Nicolas: "por que este req sigue en kickoff por tanto tiempo si ya pediste el intake meeting,
 // o por que sigue en intake meeting held si ya pusiste la fecha en la que se tuvo el intake
 // meeting... basado en la logica de negocio" — un chequeo de "los datos ya implican mas progreso
@@ -3363,8 +3381,18 @@ const STATUS_SUBTITLE = {
 // cada fila ya existente en el archivo real (riesgo real de romper filtros/comparaciones en filas
 // viejas) por ningun beneficio real sobre solo cambiar el texto que se ve. Usar statusLabel(status)
 // en vez de mostrar status crudo en cualquier lugar nuevo que se agregue.
+// ACTUALIZADO 2026-11-30 (Recruiting Workflows v3.0, split Filled -> Hired -> Placed, ver
+// STATUS_ORDER): lo de arriba fue cierto hasta hoy, "Hired" era el valor guardado del estado
+// TERMINAL (la fecha de inicio ya llego) y aqui se mostraba como "Placed". Eso dejo de servir en
+// cuanto "Hired" paso a significar una etapa REAL distinta (contrato firmado, todavia no empieza):
+// un solo valor ya no puede ser las dos cosas. Se resolvio al reves de lo que este comentario
+// recomendaba en su momento, ahora SI se migraron las filas viejas (ver
+// migrateLegacyHiredToPlaced_20261130(): cada req guardado como "Hired" pasa a "Placed" de verdad),
+// porque la alternativa (seguir guardando "Hired" para el terminal y buscarle otro nombre a la
+// etapa nueva) habria dejado el Excel diciendo lo contrario de lo que significa. La entrada
+// "Hired": "Placed" se quito: "Hired" se muestra como "Hired", "Placed" como "Placed", ambos son
+// valores reales. statusLabel() sigue siendo la regla para cualquier lugar nuevo.
 const STATUS_DISPLAY = {
-  "Hired": "Placed",
   // "Intake Pending" sonaba como si la reunion todavia no hubiera pasado ("pending" = pendiente
   // de ocurrir) — pero STATUS_DATE_FIELD exige la fecha REAL de una reunion ya sostenida para
   // poder entrar a este status (nunca una fecha futura, ver capToday en saveModalDates()), asi
@@ -3405,6 +3433,9 @@ const STATUS_DATE_FIELD = {
   // onStatusOptionClick(), nunca elegibles a mano; Fill Date/Start Date se capturan por candidato
   // en Submission Batches (ver candidateOfferDatesHtml()/saveCandidateFillDate()/
   // checkArrivedStartDates()), no via un prompt de fecha en este dropdown.
+  // 2026-11-30: "Placed" (nuevo valor real, ver STATUS_ORDER) tampoco esta aqui, por la misma
+  // razon, Hired sale del Hire Date (contrato firmado) del candidato, Placed de su Start Date ya
+  // llegado (ver saveCandidateHireDate()/saveCandidateStartDate()/checkArrivedStartDates()).
   // "Submitted" (nuevo status, ver STATUS_ORDER) — elegirlo a mano exige la misma Submission Date
   // que ya usa logBatchSave().
   "Submitted": {key:"submit", col:"I", label:"Submission Date"},
@@ -3466,8 +3497,14 @@ const STATUS_GUIDANCE = {
   // CANDIDATE_STATUS_TO_POSITION_STATUS/checkArrivedStartDates()). Reescritas para describir lo
   // que YA paso y lo que sigue, nunca lo ya hecho como si fuera pendiente.
   "Offer Request": "The hiring manager wants to move forward with an offer — hand this off to Immy Nader at Irth and ask her, on the same email thread, for (1) the exact date the Offer Request goes out and (2) the confirmed start date once it's coordinated. Irth processes Offer Requests on Wednesdays (verbal offer first, formal letter to HR/IT/Payroll after) and prefers start dates between the 1st and 15th of the month. Once the candidate accepts, log their Fill Date in Submission Batches — this requisition moves to Filled automatically once you do.",
-  "Filled": "The candidate's Fill Date is already logged (the offer was accepted) — this is where Cornerstone's scope on this requisition ends. It's not fully closed until the candidate's actual start date arrives: once Immy confirms it, log it as the Start Date on their row in Submission Batches, and this requisition moves to Placed automatically once that date is reached.",
-  "Hired": "The candidate's confirmed Start Date has arrived — this is the real placement, not the offer signature, and this requisition is now closed. Cornerstone's scope here is complete.",
+  // 2026-11-30 (split Filled -> Hired -> Placed, ver STATUS_ORDER): Filled ya no dice "log the
+  // Start Date... moves to Placed", entre Filled y Placed ahora hay una etapa real (Hired) que
+  // arranca con el CONTRATO FIRMADO, no con la fecha de inicio. Hired es nuevo (antes era el texto
+  // del terminal); el texto del terminal se movio, casi igual, a "Placed". Seguimiento cada 5 dias
+  // calendario al coordinador de Irth = 18-slas.md punto 9.
+  "Filled": "The candidate's Fill Date is already logged (the offer was accepted). The offer paperwork now sits with Irth (offer letter, acceptance, pre-employment checks). Check in with Irth's coordinator on this candidate's status every 5 calendar days. Once the candidate signs the contract, log the Hire Date on their row in Submission Batches, and this requisition moves to Hired automatically once you do.",
+  "Hired": "The candidate signed the contract (their Hire Date is logged), now it's just waiting on their first day. Log the confirmed Start Date on their row in Submission Batches as soon as Irth shares it; this requisition moves to Placed automatically once that date arrives.",
+  "Placed": "The candidate's confirmed Start Date has arrived. This is the real placement, not the contract signature, and this requisition is now closed. Cornerstone's scope here is complete.",
   "Filled (Internal Hire)": "The client filled this requisition on their own — an internal employee move or an intern conversion — without a Cornerstone placement. This requisition is closed and does not count as a placement or an SLA miss; add a remark noting who filled it and how, if known.",
   "On Hold": "This requisition is on hold — either an automatic hold from a missed hiring manager feedback SLA (escalated to Immy Nader) or a client-driven pause. Keep a periodic check-in with the hiring manager even without a fixed deadline; don't let it go silent indefinitely.",
   // Distinto de "On Hold" normal: no es un incumplimiento de SLA, es una razon de negocio
@@ -3818,7 +3855,9 @@ function nextStepCtaHtml(p){
   // accion" — Offer Request se une a este mismo grupo: el handoff a Immy pasa por correo (el
   // tracker no puede confirmarlo), pero la accion que SI se registra aqui es el Fill Date del
   // candidato una vez acepte — eso vive en el mismo lugar que Submitted/Client Interview/Filled.
-  if(p.status === "Offer Request" || p.status === "Submitted" || p.status === "Client Interview" || p.status === "Filled"){
+  // 2026-11-30: "Hired" se suma, su accion (loguear el Start Date) tambien vive por candidato en
+  // Submission Batches, ver STATUS_GUIDANCE["Hired"].
+  if(p.status === "Offer Request" || p.status === "Submitted" || p.status === "Client Interview" || p.status === "Filled" || p.status === "Hired"){
     // La accion real vive en Submission Batches (actualizar el status de un candidato, o loguear
     // su Fill/Start Date) — nunca una eleccion de status a nivel de req (ver
     // CANDIDATE_STATUS_TO_POSITION_STATUS/updateCandidateStatus()/candidateOfferDatesHtml()). El
@@ -3953,7 +3992,13 @@ const STAGE_COLORS = {
   // Mismo azul que ya usa la tarjeta KPI "Filled" (round 7), para que sea el mismo concepto en los
   // dos lugares.
   "Filled": "var(--stage-blue)",
-  "Hired": "var(--good)",
+  // 2026-11-30 (split Filled -> Hired -> Placed): "Hired" ya no es el terminal, necesita su propio
+  // tono, distinto tanto de Filled (azul) como del exito real (verde), para que "contrato firmado
+  // pero todavia no empieza" nunca se lea como un placement confirmado (misma leccion que el
+  // comentario de Filled arriba). Teal = a medio camino visual entre los dos. "Placed" hereda el
+  // verde que antes tenia "Hired" (era el mismo estado terminal, ahora con su nombre real).
+  "Hired": "var(--stage-teal)",
+  "Placed": "var(--good)",
   "Filled (Internal Hire)": "var(--neutral)",
   "On Hold": "var(--neutral)",
   "On Hold — Internal Candidates": "var(--neutral)",
@@ -4175,12 +4220,15 @@ function renderPendingAssignments(){
   // inicio" — checkArrivedStartDates() llena esta lista cada vez que una req pasa de Filled a
   // Hired en automatico (su Start Date confirmado ya llego); se muestra hasta que se descarta,
   // mismo patron/estilo que acceptedConfirmations arriba.
+  // 2026-11-30 (split Filled -> Hired -> Placed): ahora el salto automatico es Hired -> Placed
+  // (valor real "Placed", ver STATUS_ORDER), y la fecha viene en n.startDate (antes n.hireDate,
+  // cuando "hire" todavia significaba la fecha de inicio).
   justPlacedNotifications.forEach(n=>{
     // n.title viene de posLabel(p) — YA es HTML real (spans de titulo+codigo), no texto plano;
     // escapeHtml() lo habria mostrado como markup crudo en vez de renderizarlo (mismo patron que
     // el resto de este archivo ya usa posLabel() sin escapar, ver el banner de arriba).
     html += `<div class="alert-banner tier-good" style="flex-direction:column; align-items:stretch;">
-      <div>🎉 <b>${escapeHtml(n.candidateName)} started on ${escapeHtml(n.hireDate)}</b> — ${n.title} moved to "${statusLabel("Hired")}" automatically.</div>
+      <div>🎉 <b>${escapeHtml(n.candidateName)} started on ${escapeHtml(n.startDate)}</b>: ${n.title} moved to "${statusLabel("Placed")}" automatically.</div>
       <div style="text-align:right;"><button class="btn ghost small" type="button" data-dismiss-placed-id="${escapeHtml(n.id)}">Got It</button></div>
     </div>`;
   });
@@ -4352,7 +4400,10 @@ function renderRecentReqs(){
     });
   });
 }
-const TERMINAL = ["Hired","Cancelled","Filled (Internal Hire)"];
+// 2026-11-30 (split Filled -> Hired -> Placed, ver STATUS_ORDER): el terminal de exito ahora es
+// "Placed" (valor real). "Hired" dejo de ser terminal, contrato firmado, todavia falta que llegue
+// la fecha de inicio, y paso a NOT_ACTIVELY_WORKED justo abajo.
+const TERMINAL = ["Placed","Cancelled","Filled (Internal Hire)"];
 // Estados NO terminales pero donde no hay trabajo de reclutamiento activo pasando: Filled ya
 // no tiene nada pendiente de Cornerstone (oferta aceptada, ver STATUS_GUIDANCE["Filled"]) y
 // ambos On Hold estan pausados por definicion — Nicolas fue explicito 2026-09-19: que el
@@ -4369,7 +4420,10 @@ const TERMINAL = ["Hired","Cancelled","Filled (Internal Hire)"];
 // inicio, nada de eso lo hace el reclutador). Sigue contando en Potential Placements/Filled
 // (renderKpis(), sin relacion con esta constante) — solo deja de pesar como carga de trabajo
 // activa.
-const NOT_ACTIVELY_WORKED = ["Filled","On Hold","On Hold — Internal Candidates","Offer Request"];
+// 2026-11-30: "Hired" (etapa nueva real, contrato firmado esperando la fecha de inicio) entra aqui
+// por la misma razon que Filled, no queda trabajo de reclutamiento activo, solo esperar el primer
+// dia y loguearlo. Antes no hacia falta: "Hired" era terminal y ya lo excluia TERMINAL.
+const NOT_ACTIVELY_WORKED = ["Filled","Hired","On Hold","On Hold — Internal Candidates","Offer Request"];
 // Nicolas, 2026-11-11: una req cuyo Recruiter no es nadie de Cornerstone (ver pos-client-badge en
 // posLabel()) quedo con el dia a dia del lado del cliente -- como RPO, nosotros no la tenemos
 // activa, sin importar que tan avanzado vaya su status real. Hoisted aqui para que CADA lugar que
@@ -4776,8 +4830,23 @@ function slaFor(p, key, closeDateStr){
   if(close) status = elapsed<=target ? "within" : "out";
   return {status, elapsed, target, handoffInfo};
 }
+// Fecha de cierre real del TTH. 2026-11-30 (Recruiting Workflows v3.0, 18-slas.md: "el TTH termina
+// en el contrato firmado (Hired)"): p.hire (columna K) AHORA es la fecha del contrato firmado, el
+// campo no cambio, cambio lo que se escribe en el (ver saveCandidateHireDate()), asi que el TTH
+// queda bien apuntado sin tocar slaFor(). El unico caso especial: los reqs YA Placed migrados del
+// modelo viejo (ver migrateLegacyHiredToPlaced_20261130()) nunca capturaron la fecha del contrato ,
+// su columna K se movio a Start Date y quedo vacia. Sin este fallback, un req terminal sin p.hire
+// volveria a tener el reloj de TTH corriendo contra HOY para siempre (se veria "Out of SLA" de la
+// nada). Para esos se usa el Start Date: es exactamente el mismo numero que el TTH ya mostraba
+// antes del split (con la definicion vieja), asi que ningun historico cambia de golpe. Solo aplica a
+// Placed, un Filled/Hired sin p.hire de verdad sigue corriendo, como debe.
+function tthCloseDate(p){
+  if(p.hire) return p.hire;
+  if(p.status === "Placed" && p.startDate) return p.startDate;
+  return null;
+}
 function computeSla(p){
-  return { TTS: slaFor(p,"TTS",p.submit), TTF: slaFor(p,"TTF",p.fill), TTH: slaFor(p,"TTH",p.hire) };
+  return { TTS: slaFor(p,"TTS",p.submit), TTF: slaFor(p,"TTF",p.fill), TTH: slaFor(p,"TTH",tthCloseDate(p)) };
 }
 
 // Checklist del tramo Kickoff -> Intake (ver COMPLETION_TARGETS arriba). step1 es la unica
@@ -5163,7 +5232,9 @@ const BATCH_CANDIDATE_STATUSES = ["Hiring Manager Review","Technical Interview",
 const BATCH_CANDIDATE_STATUS_TONE = {
   "Hiring Manager Review": "within", "Technical Interview": "within",
   "Hiring Manager Interview": "within", "Executive Review": "within", "Offer Request": "within",
-  "Filled": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Keep Warm / Hold": "risk",
+  // "Hired" (2026-11-30): valor automatico nuevo de candidato, contrato firmado (ver
+  // saveCandidateHireDate()), mismo tono que Filled/Placed, nunca seleccionable a mano.
+  "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Keep Warm / Hold": "risk",
 };
 // Mapea el status de un candidato individual al status del REQ que deberia empujar hacia adelante
 // (ver updateCandidateStatus()) — Technical/Hiring/Executive colapsan en un solo "Client Interview"
@@ -5241,11 +5312,18 @@ function candidateFeedbackChipHtml(p, c){
 // Arreglo aqui: unificar con el resto de la fila, mostrando un texto fijo de solo lectura en vez
 // del input fantasma cuando isView es true — autoexplicativo (dice literalmente "view only, switch
 // to your own workspace to log it"), nunca una zona que parece interactiva y no hace nada.
+// SPLIT 2026-11-30 (Recruiting Workflows v3.0, ver STATUS_ORDER): ahora son 3 fechas, no 2 ,
+// Fill Date -> Hire Date (NUEVO significado: contrato firmado, columna "Hire Date" de
+// BatchCandidatesTable, mueve el req a Hired) -> Start Date (primer dia real, columna "Start Date"
+// que ya existia y ya significaba esto, mueve el req a Placed cuando llega). Antes de hoy, c.hireDate
+// guardaba el Start Date (se leia de la columna "Start Date"), ahora c.hireDate es el contrato y
+// c.startDate es el primer dia, cada uno de su propia columna (ver mergeBatchCandidates()). Mismo
+// progressive disclosure de siempre: cada fecha aparece solo una vez la anterior ya esta logueada.
 function candidateOfferDatesHtml(c, isView){
   if(c.status === "Placed"){
-    return `<div class="batch-candidate-offer-dates placed">🎉 Placed${c.hireDate ? ` — started ${escapeHtml(c.hireDate)}` : ""}</div>`;
+    return `<div class="batch-candidate-offer-dates placed">🎉 Placed${c.startDate ? ` (started ${escapeHtml(c.startDate)})` : ""}</div>`;
   }
-  if(c.status !== "Offer Request" && !c.fillDate && !c.hireDate) return "";
+  if(c.status !== "Offer Request" && !c.fillDate && !c.hireDate && !c.startDate) return "";
   const parts = [];
   if(!c.fillDate){
     parts.push(isView
@@ -5259,14 +5337,28 @@ function candidateOfferDatesHtml(c, isView){
     parts.push(`<span class="offer-date-fact">Fill Date <b>${escapeHtml(c.fillDate)}</b></span>`);
     if(!c.hireDate){
       parts.push(isView
-        ? `<span class="offer-date-fact" style="color:var(--text-muted);">Start Date not logged yet (view only — switch to your own workspace to log it)</span>`
+        ? `<span class="offer-date-fact" style="color:var(--text-muted);">Hire Date (contract signed) not logged yet (view only, switch to your own workspace to log it)</span>`
         : `<span class="offer-date-field">
-          <span class="offer-date-label" title="The candidate's real confirmed start date, from Immy — this requisition moves to Hired automatically once this date arrives.">Start Date</span>
-          <input type="date" class="candidateHireDateInput" data-candidate-id="${escapeHtml(c.id)}">
+          <span class="offer-date-label" title="The date the candidate signed the contract, from Irth. Logging it moves this requisition to Hired right away. It can't be a future date.">Hire Date</span>
+          <input type="date" class="candidateHireDateInput" data-candidate-id="${escapeHtml(c.id)}" max="${localTodayStr()}">
           <button type="button" class="fact-edit-link candidateSaveHireDateBtn" data-candidate-id="${escapeHtml(c.id)}">Save</button>
         </span>`);
     } else {
-      parts.push(`<span class="offer-date-fact" title="This requisition moves to Hired automatically once this date arrives.">Starts <b>${escapeHtml(c.hireDate)}</b></span>`);
+      parts.push(`<span class="offer-date-fact" title="The date the candidate signed the contract.">Contract Signed <b>${escapeHtml(c.hireDate)}</b></span>`);
+    }
+    // Start Date se muestra una vez hay Hire Date (orden normal), o si ya existia de antes (dato
+    // capturado con el modelo viejo, cuando el Start Date se pedia justo despues del Fill Date ,
+    // caso real RD-014/Mariam Gaafar) para no esconder una fecha real que ya esta guardada.
+    if(c.startDate){
+      parts.push(`<span class="offer-date-fact" title="The candidate's confirmed first day. This requisition moves to Placed automatically once this date arrives, as long as the contract signature (Hire Date) is logged.">Starts <b>${escapeHtml(c.startDate)}</b></span>`);
+    } else if(c.hireDate){
+      parts.push(isView
+        ? `<span class="offer-date-fact" style="color:var(--text-muted);">Start Date not logged yet (view only — switch to your own workspace to log it)</span>`
+        : `<span class="offer-date-field">
+          <span class="offer-date-label" title="The candidate's real confirmed first day, from Irth. This requisition moves to Placed automatically once this date arrives.">Start Date</span>
+          <input type="date" class="candidateStartDateInput" data-candidate-id="${escapeHtml(c.id)}">
+          <button type="button" class="fact-edit-link candidateSaveStartDateBtn" data-candidate-id="${escapeHtml(c.id)}">Save</button>
+        </span>`);
     }
   }
   return `<div class="batch-candidate-offer-dates">${parts.join("")}</div>`;
@@ -5305,8 +5397,12 @@ function candidateRowHtml(c, p, isView){
   // saveCandidateFillDate()), mismo patron exacto de badge fijo en vez de select.
   const statusControlHtml = (c.status === "Placed")
     ? `<span class="status-chip" style="background:rgba(var(--good-rgb),0.16); color:var(--good);" title="Set automatically once the candidate's confirmed Start Date arrived — never chosen manually.">🎉 Placed</span>`
+    // "Hired" (2026-11-30, split Filled -> Hired -> Placed): mismo patron de badge fijo, se
+    // pone solo al loguear el Hire Date (contrato firmado), ver saveCandidateHireDate().
+    : (c.status === "Hired")
+    ? `<span class="status-chip" style="background:rgba(var(--brand-rgb),0.16); color:var(--brand-dark);" title="Set automatically once this candidate's Hire Date (contract signed) was logged, never chosen manually. Becomes Placed once their Start Date arrives.">✍️ Hired</span>`
     : (c.status === "Filled")
-    ? `<span class="status-chip" style="background:rgba(var(--brand-rgb),0.16); color:var(--brand-dark);" title="Set automatically once this candidate's Fill Date was logged (offer accepted) — never chosen manually. Becomes Placed once their Start Date arrives.">✅ Filled</span>`
+    ? `<span class="status-chip" style="background:rgba(var(--brand-rgb),0.16); color:var(--brand-dark);" title="Set automatically once this candidate's Fill Date was logged (offer accepted), never chosen manually. Becomes Hired once their Hire Date (contract signed) is logged, then Placed once their Start Date arrives.">✅ Filled</span>`
     : isView
     ? `<span class="status-chip" style="background:rgba(var(--brand-rgb),0.12); color:var(--brand);">${escapeHtml(statusLabel(c.status))}</span>`
     : `<select class="candidateStatusSelect" data-candidate-id="${escapeHtml(c.id)}">
@@ -5807,7 +5903,11 @@ function ganttRenderAxis(cal, granularity, axisId="ganttAxis", gridId="ganttGrid
 function ganttIsTerminal(p){ return TERMINAL.includes(p.status); }
 function ganttIsPaused(p){ return SLA_PAUSING_STATUSES.includes(p.status); }
 function ganttCloseDate(p){
-  if(p.status === "Hired") return parseD(p.hire);
+  // 2026-11-30 (split Filled -> Hired -> Placed): el cierre real ahora es Placed + su Start Date
+  // (p.startDate, columna nueva de Positions). "Hired" ya no cierra nada. Fallback a p.hire solo
+  // para una fila Placed sin Start Date (no deberia existir despues de la migracion, pero sin el
+  // la barra correria hasta hoy en vez de cerrarse).
+  if(p.status === "Placed") return parseD(p.startDate || p.hire);
   if(p.status === "Cancelled" || p.status === "Filled (Internal Hire)"){
     const t = findStatusTransitionDate(p, p.status);
     return t ? parseD(t) : new Date();
@@ -5873,6 +5973,12 @@ function ganttSegments(p){
     {key:"Submitted", date:submitDate},
     {key:"Client Interview", date:ciDate},
     {key:"Offer Request", date:offerDate},
+    // 2026-11-30 (split Filled -> Hired -> Placed): Filled (p.fill) y Hired (p.hire = contrato
+    // firmado) ya tienen fecha real propia, sin estos 2 checkpoints, un req Placed (terminal, que
+    // NO pasa por la re-etiqueta del ultimo tramo de mas abajo) se quedaba con el ultimo tramo
+    // conocido (Offer Request) estirado hasta el Start Date, y el tramo Hired nunca se veia.
+    {key:"Filled", date:parseD(p.fill)},
+    {key:"Hired", date:parseD(p.hire)},
   ].filter(c=>c.date);
 
   // Fuerza orden cronologico monotono por si dos fechas reales quedaron invertidas en los datos
@@ -6015,9 +6121,21 @@ function ganttRowHtml(p, cal){
   segs.forEach((seg, segIdx)=>{
     if(seg.start < visStart || seg.start > visEnd) return;
     const leftPct = (cal.pctOf(seg.start) - trackLeftPct) / trackWidthPct * 100;
+    // 2026-11-30 (split Filled -> Hired -> Placed): el limite de Hired ES el primer "real,
+    // confirmado" del par TTH, la fecha del contrato firmado (p.hire), siempre en el pasado, asi
+    // que vive aqui en el track solido con los demas hitos reales, no en la proyeccion punteada de
+    // mas abajo (esa queda para el Start Date futuro). Se nombra explicito para que no se confunda
+    // con el primer dia del candidato, que es lo que p.hire significaba antes de hoy.
+    // Comparado por fecha exacta: un tramo re-etiquetado a "Hired" sin fecha propia (ver la
+    // correccion del ultimo tramo en ganttSegments()) arranca en OTRA fecha y no debe decir esto.
+    const hireD = parseD(p.hire);
+    const isHireConfirmed = seg.key === "Hired" && !!hireD && seg.start.toDateString() === hireD.toDateString();
+    const tipHtml = isHireConfirmed
+      ? `<b>Hire Date Confirmed (Contract Signed)</b><br><span class="muted">${ganttFmtDate(seg.start)} · real date, ends Time To Hire. Not the candidate's first day.</span>`
+      : `<b>${escapeHtml(seg.boundaryLabel)} started</b><br><span class="muted">${ganttFmtDate(seg.start)}</span>`;
     milestoneEntries.push({date: seg.start, rank: segIdx, size: 7, html: offsetPx => `<div class="gantt-milestone" style="left:calc(${leftPct.toFixed(3)}% + ${offsetPx}px);">
       <span class="gantt-milestone-shape"></span>
-      <div class="gantt-tooltip" style="bottom:14px;"><b>${escapeHtml(seg.boundaryLabel)} started</b><br><span class="muted">${ganttFmtDate(seg.start)}</span></div>
+      <div class="gantt-tooltip${isHireConfirmed ? " wide" : ""}" style="bottom:14px;">${tipHtml}</div>
     </div>`});
   });
 
@@ -6051,7 +6169,7 @@ function ganttRowHtml(p, cal){
     // que no puede compartir el rojo de "critical" con Cancelled (bug real senalado por Nicolas:
     // "por que le pones closed - placed y closed - cancelled... no deberia ser solo placed y
     // cancelled" llevo a revisar el resto de la leyenda y encontrar este tambien).
-    const outcomeClass = p.status==="Hired" ? "outcome-good" : (p.status==="Cancelled" ? "outcome-critical" : "outcome-neutral");
+    const outcomeClass = p.status==="Placed" ? "outcome-good" : (p.status==="Cancelled" ? "outcome-critical" : "outcome-neutral");
     milestoneEntries.push({date: end, rank: Infinity, size: 9, html: offsetPx => `<div class="gantt-milestone ${outcomeClass}" style="left:calc(100% + ${offsetPx}px);">
       <span class="gantt-milestone-shape"></span>
       <div class="gantt-tooltip" style="bottom:16px;"><b>${escapeHtml(statusLabel(p.status))}</b><br><span class="muted">${ganttFmtDate(end)}</span></div>
@@ -6096,7 +6214,7 @@ function ganttRowHtml(p, cal){
   const intakeD = parseD(effectiveIntakeDate);
   const slaStart = intakeD ? nextBizDay(intakeD) : null;
   const ttfInfo = slaFor(p, "TTF", p.fill);
-  const tthInfo = slaFor(p, "TTH", p.hire);
+  const tthInfo = slaFor(p, "TTH", tthCloseDate(p));
   const targetDateTTF = (slaStart && ttfInfo.target) ? ganttAddDays(slaStart, ttfInfo.target) : null;
   const targetDateTTH = (slaStart && tthInfo.target) ? ganttAddDays(slaStart, tthInfo.target) : null;
   const targetDate = targetDateTTF; // se sigue usando para el chip/meta de la izquierda (TTF)
@@ -6111,11 +6229,25 @@ function ganttRowHtml(p, cal){
   // real (p.fill) — redundante, ya no es una "proyeccion" de nada, el propio segmento de color ya
   // marca ese hito real. drawTTF (nunca para un req ya Filled) y drawTTHReal/drawTTHProjected (el
   // real manda si existe, sin importar si la meta calculada ya quedo atras) separan estos 2 casos.
+  // SPLIT 2026-11-30 (Recruiting Workflows v3.0, ver STATUS_ORDER/tthCloseDate()): antes habia UN
+  // solo marcador "real" (realHireDate = p.hire, etiquetado "Start Date Confirmed") porque p.hire
+  // era la fecha de inicio. Ahora p.hire es el CONTRATO FIRMADO (fin real del TTH) y la fecha de
+  // inicio vive aparte en p.startDate, son 2 fechas reales distintas:
+  //  - Contrato firmado (p.hire): siempre pasado (no se puede loguear a futuro), asi que se dibuja
+  //    en el track solido como un hito real mas ("Hire Date Confirmed", ver milestoneEntries
+  //    arriba), nunca en esta proyeccion. Una vez existe, el TTH proyectado deja de dibujarse ,
+  //    ya no es una proyeccion de nada, mismo criterio que drawTTF con p.fill.
+  //  - Fecha de inicio (p.startDate): normalmente futura mientras el req esta en Hired, es la que
+  //    ocupa el diamante solido al final de la proyeccion ("Start Date Confirmed"), el mismo lugar
+  //    que antes ocupaba realHireDate. Cuando llega, el req pasa a Placed (terminal) y el desenlace
+  //    final la marca en su lugar.
+  // targetDateTTH sigue siendo la proyeccion de "contrato firmado si el ritmo se mantiene".
   const drawTTF = !p.fill && targetDateTTF;
-  const realHireDate = p.hire ? parseD(p.hire) : null;
-  const tthMarkerDate = realHireDate || targetDateTTH;
-  const tthIsConfirmed = !!realHireDate;
-  const dashEndReal = tthMarkerDate || targetDateTTF;
+  const drawTTHProjected = !p.hire && targetDateTTH;
+  const realStartDate = p.startDate ? parseD(p.startDate) : null;
+  const tthMarkerDate = realStartDate || (drawTTHProjected ? targetDateTTH : null);
+  const tthIsConfirmed = !!realStartDate;
+  const dashEndReal = tthMarkerDate || (drawTTF ? targetDateTTF : null);
   // El gate de "dashEndReal > now" solo tiene sentido para la version HIPOTETICA (no mostrar un
   // "si el ritmo se mantiene" que ya quedo en el pasado) — una fecha REAL confirmada vale la pena
   // mostrarla aunque el ritmo ya se haya perdido, por eso nunca aplica cuando tthIsConfirmed.
@@ -6137,10 +6269,22 @@ function ganttRowHtml(p, cal){
         <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Fill target</b><br><span class="muted">Internal goal, ${ttfInfo.target}d from the intake meeting (business-day start) — ${ganttFmtDate(targetDateTTF)} if pace holds${clipTTF<targetDateTTF ? " · beyond this view" : ""}</span></div>
       </div>`;
     }
+    // Caso de borde (2026-11-30): Start Date ya conocido pero el contrato todavia sin loguear (dato
+    // capturado con el modelo viejo, ej. RD-014/RD-015), el diamante del final ya lo ocupa el
+    // Start Date real, asi que el TTH proyectado se dibuja adentro, en su propia posicion, igual
+    // que el de TTF.
+    if(tthIsConfirmed && drawTTHProjected){
+      const clipTTH = targetDateTTH > cal.rangeEnd ? cal.rangeEnd : targetDateTTH;
+      const tthLeftPct = projWidthPct>0 ? Math.max(0, Math.min(100, (cal.pctOf(clipTTH)-projLeftPct)/projWidthPct*100)) : 100;
+      innerMilestones += `<div class="gantt-milestone target-tth" style="left:${tthLeftPct.toFixed(3)}%;">
+        <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2,1.6"/></svg>
+        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Hire target</b><br><span class="muted">Internal goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTH)} if pace holds${clipTTH<targetDateTTH ? " · beyond this view" : ""}</span></div>
+      </div>`;
+    }
     if(tthMarkerDate){
       const tthTooltip = tthIsConfirmed
-        ? `<b>Start Date Confirmed</b><br><span class="muted">${ganttFmtDate(tthMarkerDate)}${clipEnd<tthMarkerDate ? " · beyond this view" : ""} — real date, from Immy, not a projection.</span>`
-        : `<b>Projected Time To Hire target</b><br><span class="muted">Internal goal, ${tthInfo.target}d from the intake meeting (business-day start) — ${ganttFmtDate(tthMarkerDate)} if pace holds${clipEnd<tthMarkerDate ? " · beyond this view" : ""}</span>`;
+        ? `<b>Start Date Confirmed</b><br><span class="muted">${ganttFmtDate(tthMarkerDate)}${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. The candidate's real first day, from Irth, not a projection. This requisition moves to Placed when it arrives.</span>`
+        : `<b>Projected Time To Hire target</b><br><span class="muted">Internal goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(tthMarkerDate)} if pace holds${clipEnd<tthMarkerDate ? " · beyond this view" : ""}</span>`;
       innerMilestones += `<div class="gantt-milestone target-tth${tthIsConfirmed ? " confirmed" : ""}" style="left:100%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" ${tthIsConfirmed ? "" : `stroke-dasharray="2.2,1.6"`}/></svg>
         <div class="gantt-tooltip wide" style="bottom:16px;">${tthTooltip}</div>
@@ -6152,7 +6296,7 @@ function ganttRowHtml(p, cal){
   let chipClass, chipLabel, chipTitle = "";
   if(paused){ chipClass = "paused"; chipLabel = `Paused — ${statusLabel(p.status)}`; }
   else if(terminal){
-    chipClass = p.status==="Hired" ? "good" : (p.status==="Cancelled" ? "critical" : "neutral");
+    chipClass = p.status==="Placed" ? "good" : (p.status==="Cancelled" ? "critical" : "neutral");
     chipLabel = `${statusLabel(p.status)} · ${ganttFmtDate(end)}`;
   }
   else {
@@ -6195,7 +6339,7 @@ function ganttRowHtml(p, cal){
       <div class="gantt-row-title">${escapeHtml(p.title||"")}</div>
       <div class="gantt-row-code">${escapeHtml(p.id)}</div>
       <div class="gantt-row-meta">${avatarHtml}<b>${escapeHtml(recName||"—")}</b></div>
-      <div class="gantt-row-dates"><span>Kickoff ${ganttFmtDate(kickoff)}</span><span>· ${terminal ? "Closed "+ganttFmtDate(end) : (p.status==="Filled" ? (p.hire ? "Start Date "+ganttFmtDate(parseD(p.hire)) : "Start Date Pending") : (targetDate ? "TTF target "+ganttFmtDate(targetDate) : "No intake meeting date yet"))}</span></div>
+      <div class="gantt-row-dates"><span>Kickoff ${ganttFmtDate(kickoff)}</span><span>· ${terminal ? "Closed "+ganttFmtDate(end) : (p.status==="Filled" ? (p.hire ? "Contract Signed "+ganttFmtDate(parseD(p.hire)) : "Contract Signature Pending") : p.status==="Hired" ? (p.startDate ? "Start Date "+ganttFmtDate(parseD(p.startDate)) : "Start Date Pending") : (targetDate ? "TTF target "+ganttFmtDate(targetDate) : "No intake meeting date yet"))}</span></div>
       ${extraInfoHtml}
       ${ganttRowDisclosureHtml(kickoff)}
     </div>
@@ -6516,9 +6660,10 @@ function renderGanttGroup(key){
       <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--warning);"></span>${escapeHtml(statusLabel("Offer Request"))}</div>
       <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--stage-blue);"></span>${escapeHtml(statusLabel("Filled"))}</div>
       <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:transparent; border:1.5px dashed var(--brand);"></span>Projected Time To Fill (internal goal)</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:transparent; border:1.5px dashed var(--good);"></span>Projected Time To Hire (internal goal)</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:transparent; border:1.5px solid var(--good);"></span>Start Date Confirmed (real date, not a projection)</div>
-      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:var(--good);"></span>${escapeHtml(statusLabel("Hired"))}</div>
+      <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--stage-teal);"></span>${escapeHtml(statusLabel("Hired"))} (contract signed, waiting on the start date; the diamond where it starts is the real Hire Date)</div>
+      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:transparent; border:1.5px dashed var(--good);"></span>Projected Time To Hire (internal goal, contract signed)</div>
+      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:transparent; border:1.5px solid var(--good);"></span>Start Date Confirmed (real first day, not a projection)</div>
+      <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:var(--good);"></span>${escapeHtml(statusLabel("Placed"))}</div>
       <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:var(--critical);"></span>Cancelled</div>
       <div class="gantt-legend-item"><span class="gantt-legend-diamond" style="background:var(--neutral);"></span>${escapeHtml(statusLabel("Filled (Internal Hire)"))} — client filled it internally, not a Cornerstone placement</div>
       <div class="gantt-legend-item"><span class="gantt-legend-swatch" style="background:var(--neutral);"></span>On Hold (On Hold & On Hold — Internal Candidates)</div>
@@ -6817,7 +6962,12 @@ function renderKpis(){
   // ordena por su propia fecha real de evento (nunca la de asignacion), mas nueva primero.
   const potentialPlacements = activeSourceSet.filter(p=>p.status === "Offer Request")
     .sort((a,b)=> (parseD(b.offerRequestDate)||0) - (parseD(a.offerRequestDate)||0));
-  const filledNow = activeSourceSet.filter(p=>p.status === "Filled")
+  // 2026-11-30 (split Filled -> Hired -> Placed): "Hired" (contrato firmado, todavia no empieza)
+  // cae en esta MISMA tarjeta en vez de una nueva, sigue siendo "ya no es trabajo activo, pero
+  // todavia no es un placement", exactamente lo que esta tarjeta ya cuenta. Sin esto, un req en
+  // Hired no aparecia en NINGUNA tarjeta (no es Active, no es Placed). Si se quiere separar en su
+  // propia tarjeta, es una decision de diseño aparte (ver el restyle pendiente en Figma).
+  const filledNow = activeSourceSet.filter(p=>p.status === "Filled" || p.status === "Hired")
     .sort((a,b)=> (parseD(b.fill)||0) - (parseD(a.fill)||0));
   // Placements (antes "Actual Placements") — un placement real exige DOS cosas: que el status
   // diga Hired Y que la fecha real de Start Date YA HAYA LLEGADO (hoy >= esa fecha). No basta con
@@ -6828,13 +6978,17 @@ function renderKpis(){
   // cargada directo (sin pasar por Submission Batches, ver checkArrivedStartDates()) con el
   // status adelantado a mano antes de que la fecha real llegara. Este guard hace que la tarjeta
   // nunca cuente de mas aunque ese campo status quede mal cargado — no depende de corregirlo.
+  // 2026-11-30 (split Filled -> Hired -> Placed): el status terminal ahora es literalmente
+  // "Placed" y su fecha real es p.startDate (columna nueva "Start Date" de Positions), p.hire
+  // paso a ser el contrato firmado, que NO es un placement. El guard de "fecha ya llego" se queda
+  // por la misma razon de siempre (datos con el status adelantado a mano).
   const actualPlacements = basePositions.filter(p=>{
-    if(p.status !== "Hired") return false;
-    const h = parseD(p.hire);
+    if(p.status !== "Placed") return false;
+    const h = parseD(p.startDate);
     if(!h || h > today) return false;
     if(!scopeWin) return true;
     return h >= scopeWin.start && h <= scopeWin.end;
-  }).sort((a,b)=> (parseD(b.hire)||0) - (parseD(a.hire)||0));
+  }).sort((a,b)=> (parseD(b.startDate)||0) - (parseD(a.startDate)||0));
   const funnelStats = [
     {key:"positions", label:"Positions", value:positionsForPeriod.length, positions:positionsForPeriod,
       desc: scopeWin
@@ -6901,11 +7055,11 @@ function renderKpis(){
         : "At Offer Request — an offer is out, waiting on the candidate's response. Not yet accepted."},
     {key:"filled", label:"Filled", value:filledNow.length, positions:filledNow,
       color:"var(--stage-blue)", desc: scopeWin
-        ? `Offer accepted right now (0 if ${scopeWin.label} is a past period — same rule as Active/Potential/On Hold). Waiting on the candidate's real Start Date to arrive — not yet a confirmed placement, even if a Start Date is already scheduled.`
-        : "Offer accepted, waiting on the candidate's real Start Date to arrive — not yet a confirmed placement, even if a Start Date is already scheduled."},
+        ? `Offer accepted right now, including those already Hired (contract signed). Always 0 if ${scopeWin.label} is a past period, same rule as Active/Potential/On Hold. Waiting on the contract signature and then the candidate's real Start Date to arrive. Not yet a confirmed placement, even if a Start Date is already scheduled.`
+        : "Offer accepted, including those already Hired (contract signed). Waiting on the contract signature and then the candidate's real Start Date to arrive. Not yet a confirmed placement, even if a Start Date is already scheduled."},
     {key:"actual", label:"Placements", value:actualPlacements.length, positions:actualPlacements,
       color:"var(--good)", desc: scopeWin
-        ? `Confirmed placements whose candidate's Start Date has actually arrived, falling within ${scopeWin.label}. A future Start Date never counts here, even if the status already says Hired.`
+        ? `Confirmed placements whose candidate's Start Date has actually arrived, falling within ${scopeWin.label}. A future Start Date never counts here, and neither does a signed contract (Hired) on its own.`
         : "Confirmed placements to date, by real Start Date already arrived — a running total, not a next step from the numbers on the left."},
   ];
   if(isCurrentPeriod){
@@ -7372,7 +7526,8 @@ function renderPositions(){
     if(rec && p.recruiter!==rec) return false;
     if(hm && p.hiringManager!==hm) return false;
     if(loc && !countryList(p).includes(loc)) return false;
-    if(placementF && (p.status==="Hired"?"yes":"no")!==placementF) return false;
+    // 2026-11-30: placement = el valor real "Placed" (antes "Hired", ver STATUS_ORDER).
+    if(placementF && (p.status==="Placed"?"yes":"no")!==placementF) return false;
     if(ttsF || ttfF || tthF){
       const s = computeSla(p);
       if(ttsF && s.TTS.status!==ttsF) return false;
@@ -7392,7 +7547,9 @@ function renderPositions(){
   // del de Overview otra vez, la misma clase de bug de un parrafo arriba).
   const activeCount = rows.filter(isActivelyWorkedByUs).length;
   const todayStr = localTodayStr();
-  const actualCount = rows.filter(p=>p.status==="Hired" && p.hire && p.hire <= todayStr).length;
+  // 2026-11-30 (split Filled -> Hired -> Placed): mismo criterio que actualPlacements en
+  // renderKpis(), "Placed" + Start Date real (p.startDate) ya llegado, nunca p.hire (contrato).
+  const actualCount = rows.filter(p=>p.status==="Placed" && p.startDate && p.startDate <= todayStr).length;
   document.getElementById("positionsCount").textContent =
     `${rows.length} positions · ${activeCount} Active Positions · ${actualCount} Placements`;
   // Checkbox de seleccion en lote: solo admin la ve (mismo criterio que borrar posiciones) —
@@ -7421,7 +7578,8 @@ function renderPositions(){
       <td>${escapeHtml(p.offerRequestDate)||'-'}</td>
       <td>${escapeHtml(p.fill)||'-'}</td>
       <td>${escapeHtml(p.hire)||'-'}</td>
-      <td>${p.status==="Hired" ? "Yes" : "No"}</td>
+      <td>${escapeHtml(p.startDate)||'-'}</td>
+      <td>${p.status==="Placed" ? "Yes" : "No"}</td>
     </tr>`;
   }).join("");
   document.querySelectorAll("#positionsTable tbody tr.clickable").forEach(tr=>{
@@ -7845,7 +8003,12 @@ function buildTimeline(p){
   if(p.intake && !hasStatusChangeTo("Intake Pending")) entries.push({date:p.intake, type:"auto", text:"Intake meeting held."});
   if(p.submit && !hasStatusChangeTo("Submitted")) entries.push({date:p.submit, type:"auto", text:"Candidate submitted to the hiring manager."});
   if(p.fill   && !hasStatusChangeTo("Filled")) entries.push({date:p.fill,   type:"auto", text:"Offer accepted, position filled."});
-  if(p.hire   && !hasStatusChangeTo("Hired")) entries.push({date:p.hire,   type:"auto", text:"Placement confirmed, candidate hired."});
+  // 2026-11-30 (split Filled -> Hired -> Placed): p.hire ahora es el contrato firmado (Hired), y
+  // el placement real es p.startDate ya llegado (Placed), 2 lineas sinteticas distintas, cada una
+  // con su propio "ya logueado" real. Placed solo si el status de verdad llego ahi (un Start Date
+  // futuro todavia no paso).
+  if(p.hire   && !hasStatusChangeTo("Hired")) entries.push({date:p.hire,   type:"auto", text:"Contract signed, candidate hired."});
+  if(p.startDate && p.status === "Placed" && !hasStatusChangeTo("Placed")) entries.push({date:p.startDate, type:"auto", text:"Candidate started, placement confirmed."});
   // Remarks de sesiones anteriores (traidos completos de HistorialTable, no solo el ultimo —
   // ver mergeLatestRemarks()), con su fecha real de cuando se escribieron. Filtra filas viejas
   // type="guidance" (el diseño anterior, ver commitStatusChange()) — ya no se escriben nuevas
@@ -8228,10 +8391,21 @@ function buildFlowSteps(p){
     time: findActivityTime(p, t=>t.includes("to Filled")),
     pendingNote:"Offer not accepted yet",
   });
+  // 2026-11-30 (split Filled -> Hired -> Placed): antes un solo paso "Placed (Start Date)" con
+  // p.hire. Ahora 2 pasos reales: Hired (contrato firmado, p.hire) y Placed (primer dia,
+  // p.startDate). Placed solo cuenta como hecho cuando el status de verdad llego ahi, un Start
+  // Date futuro ya agendado se muestra como nota de pendiente, nunca como un paso completado.
+  // "to Placed" ya NO sirve para encontrar la hora de Hired: antes de hoy "Hired" se mostraba como
+  // "Placed" en los remarks, asi que ese texto ahora pertenece al paso Placed.
   steps.push({
-    key:"hired", label:"Placed (Start Date)", date:p.hire, milestone:true, color:STAGE_COLORS["Hired"],
-    time: findActivityTime(p, t=>t.includes("to Placed") || t.includes("to Hired")),
-    pendingNote:"Start Date hasn't arrived yet",
+    key:"hired", label:"Hired (Contract Signed)", date:p.hire, color:STAGE_COLORS["Hired"],
+    time: findActivityTime(p, t=>t.includes("to Hired")),
+    pendingNote:"Contract not signed yet",
+  });
+  steps.push({
+    key:"placed", label:"Placed (Start Date)", date: p.status==="Placed" ? p.startDate : null, milestone:true, color:STAGE_COLORS["Placed"],
+    time: findActivityTime(p, t=>t.includes("to Placed")),
+    pendingNote: p.startDate ? `Starts ${p.startDate}` : "Start Date not confirmed yet",
   });
   if(p.status==="Cancelled" || p.status==="Filled (Internal Hire)"){
     const closeStr = findStatusTransitionDate(p, p.status);
@@ -8362,7 +8536,10 @@ function renderDetailModal(){
   // Submission Batches — ver el "2026-09-23/24" mas abajo) que SIEMPRE se muestran si el campo
   // tiene valor, sin importar si hay o no un candidato de batch detras.
   if(p.fill) outcomeFacts.push({label:"Fill Date", value:escapeHtml(p.fill)});
-  if(p.hire) outcomeFacts.push({label:"Hire (Start) Date", value:escapeHtml(p.hire)});
+  // 2026-11-30 (split Filled -> Hired -> Placed): p.hire ya no es "Hire (Start)", es el contrato
+  // firmado; el primer dia real vive aparte en p.startDate (columna nueva "Start Date").
+  if(p.hire) outcomeFacts.push({label:"Hire Date (Contract Signed)", value:escapeHtml(p.hire)});
+  if(p.startDate) outcomeFacts.push({label:"Start Date", value:escapeHtml(p.startDate)});
   const readOnlyOutcomeFactsHtml = outcomeFacts.filter(f=>f.label!=="Placed Candidate")
     .map(f=>`<div><div class="fact-label">${f.label}</div><div class="fact-value">${f.value}</div></div>`).join("");
   // Antes esto SOLO se mostraba (fact de solo lectura, y solo si ya tenia valor) — no habia
@@ -9170,19 +9347,21 @@ document.addEventListener("click", (e)=>{
 // legitimamente waived (ver p.intakeWaivedReason, "Waive This Intake Meeting") cuenta
 // igual que uno realmente sostenido para este bloqueo — la regla es "tenemos contexto real para
 // empezar a buscar", y un intake waived documentado ya demuestra eso tanto como uno en vivo.
-const REQUIRES_INTAKE_HELD = ["Job Creation", "Sourcing", "Submitted", "Client Interview", "Offer Request", "Filled", "Hired"];
+// 2026-11-30: "Placed" (nuevo valor real, ver STATUS_ORDER) se suma a estas 3 listas junto a
+// "Hired", sin el, el gate se saltaba para el estado terminal recien creado.
+const REQUIRES_INTAKE_HELD = ["Job Creation", "Sourcing", "Submitted", "Client Interview", "Offer Request", "Filled", "Hired", "Placed"];
 // Nicolas, 2026-10-01, corrigiendome: "Job Creation" es un status REAL en STATUS_ORDER (no un
 // sub-paso dentro de Intake Pending/Waived como lo habia construido antes) — el req entra ahi
 // automaticamente al confirmar el envio de las notas del intake (ver confirmIntakeSummarySent()),
 // y para salir de Job Creation hacia Sourcing (o cualquier status despues) hace falta haber
 // logueado el Spott Job (p.spottJobId) — eso es obligatorio, no una simple confirmacion aparte.
-const REQUIRES_SPOTT_JOB_LOGGED = ["Sourcing", "Submitted", "Client Interview", "Offer Request", "Filled", "Hired"];
+const REQUIRES_SPOTT_JOB_LOGGED = ["Sourcing", "Submitted", "Client Interview", "Offer Request", "Filled", "Hired", "Placed"];
 // 2026-09-18, Nicolas: mismo principio que Compensation->Log Batch — no tiene sentido entrevistar,
 // hacer una oferta, o marcar un placement si nunca se sometio ningun candidato para este req. Solo
 // bloquea transiciones NUEVAS hechas desde la UI (dropdown o Next Step) — datos ya existentes en
 // estos statuses (migrados, escritos directo a Graph) no se tocan retroactivamente, igual que
 // REQUIRES_INTAKE_HELD nunca revisa reqs que ya estan mas adelante.
-const REQUIRES_BATCH_LOGGED = ["Submitted", "Client Interview", "Offer Request", "Filled", "Hired"];
+const REQUIRES_BATCH_LOGGED = ["Submitted", "Client Interview", "Offer Request", "Filled", "Hired", "Placed"];
 // Extraido de renderDetailModal() (antes vivia solo dentro del click listener del boton de
 // Timeline) para poder abrirse tambien desde onStatusOptionClick() — elegir "Intake Meeting
 // Waived" a mano desde el dropdown de status, sin una razon todavia guardada, redirige aqui en
@@ -9425,8 +9604,14 @@ function onStatusOptionClick(p, newStatus){
     alert(`"${statusLabel("Filled")}" can't be set manually here — log the candidate's Fill Date in Submission Batches instead (once they've reached Offer Request), and this requisition will move to "${statusLabel("Filled")}" automatically.`);
     return;
   }
+  // 2026-11-30 (split Filled -> Hired -> Placed): misma puerta unica por candidato para las 2
+  // etapas nuevas, Hired sale del Hire Date (contrato firmado), Placed del Start Date ya llegado.
   if(newStatus === "Hired"){
-    alert(`"${statusLabel("Hired")}" can't be set manually here — it's set automatically once the placed candidate's confirmed Start Date (logged in Submission Batches) actually arrives.`);
+    alert(`"${statusLabel("Hired")}" can't be set manually here. Log the candidate's Hire Date (contract signed) in Submission Batches instead, and this requisition will move to "${statusLabel("Hired")}" automatically.`);
+    return;
+  }
+  if(newStatus === "Placed"){
+    alert(`"${statusLabel("Placed")}" can't be set manually here. It's set automatically once the hired candidate's confirmed Start Date (logged in Submission Batches) actually arrives.`);
     return;
   }
   // No se puede avanzar el pipeline sin antes aceptar la asignacion (o, si vino por Handoff, sin
@@ -9858,6 +10043,12 @@ function wireCandidateEvents(p){
   document.querySelectorAll(".candidateSaveHireDateBtn").forEach(btn=>{
     btn.addEventListener("click", ()=> saveCandidateHireDate(p, btn.dataset.candidateId));
   });
+  // 2026-11-30 (split Filled -> Hired -> Placed): Start Date tiene ahora su PROPIO input/boton
+  // (.candidateStartDateInput), .candidateHireDateInput paso a ser el contrato firmado. Mismos
+  // listeners blur+click y el mismo fix de foco de abajo, por las mismas razones.
+  document.querySelectorAll(".candidateSaveStartDateBtn").forEach(btn=>{
+    btn.addEventListener("click", ()=> saveCandidateStartDate(p, btn.dataset.candidateId));
+  });
   // Nicolas, 2026-10-09: "hay que darle dos veces a save en los fill y start date" — el picker
   // nativo de <input type="date"> se come el primer click en el boton de al lado (solo cierra el
   // calendario, nunca llega a disparar el click real), asi que depender solo del boton Save
@@ -9881,6 +10072,9 @@ function wireCandidateEvents(p){
   });
   document.querySelectorAll(".candidateHireDateInput").forEach(inp=>{
     inp.addEventListener("blur", ()=> saveCandidateHireDate(p, inp.dataset.candidateId));
+  });
+  document.querySelectorAll(".candidateStartDateInput").forEach(inp=>{
+    inp.addEventListener("blur", ()=> saveCandidateStartDate(p, inp.dataset.candidateId));
   });
   // INTENTO DE FIX PROBADO Y REVERTIDO EL MISMO DIA (Nicolas: "estoy eligiendo la fecha con el
   // calendario haciendo click" — elegir del calendario nunca dispara "blur", asi que el
@@ -9919,7 +10113,7 @@ function wireCandidateEvents(p){
   // conectado al click, aunque el foco ya estuviera bien puesto en "dd". No vale la pena el riesgo
   // de abrir el calendario solo si eso rompe la escritura manual, que es el flujo real que Nicolas
   // usa — se queda SOLO con la correccion de foco, sin showPicker().
-  document.querySelectorAll(".candidateFillDateInput, .candidateHireDateInput").forEach(inp=>{
+  document.querySelectorAll(".candidateFillDateInput, .candidateHireDateInput, .candidateStartDateInput").forEach(inp=>{
     inp.addEventListener("mousedown", (e)=>{
       if(document.activeElement === inp) return;
       const rect = inp.getBoundingClientRect();
@@ -10314,7 +10508,10 @@ async function saveCandidateFillDate(p, candidateId){
   // DEGRADA un candidato que ya llego a Placed (si el Start Date ya llego primero, poco probable
   // pero posible con datos migrados, se queda en Placed).
   const prevCandidateStatus = c.status;
-  if(c.status !== "Placed") c.status = "Filled";
+  // 2026-11-30: tampoco degrada a un candidato ya "Hired" (contrato firmado, etapa nueva, ver
+  // saveCandidateHireDate()), por la misma razon que con Placed.
+  const alreadyPastFilled = c.status === "Placed" || c.status === "Hired";
+  if(!alreadyPastFilled) c.status = "Filled";
   // Nicolas, 2026-09-30 audit: el Fill Date en si (el hecho de que Immy confirmo offer letter +
   // aceptacion) es un milestone real independiente de si el status del req avanza o no (ver el
   // bloque statusChanged mas abajo, que solo corre la PRIMERA vez que algun candidato llega aqui) —
@@ -10364,7 +10561,7 @@ async function saveCandidateFillDate(p, candidateId){
     // BatchCandidatesTable — este escribe sin depender de que Nicolas agregue nada nuevo al Excel.
     // Aislado en su propio try por la misma razon que el de arriba: nunca debe cancelar el guardado
     // del req si por algun motivo fallara.
-    if(prevCandidateStatus !== "Placed"){
+    if(!alreadyPastFilled){
       try {
         await graphUpdateBatchCandidateField(c.id, "Status", "Filled");
       } catch(err){ console.error("Could not save candidate Status=Filled (non-fatal for the requisition's Fill Date/status):", err); }
@@ -10391,11 +10588,19 @@ async function saveCandidateFillDate(p, candidateId){
   renderTracking();
   renderPositions();
 }
-// Start Date: la fecha real de inicio confirmada por Immy — a diferencia de Fill Date, guardarla
-// NO mueve el status todavia. El req se queda en "Filled" hasta que esa fecha efectivamente
-// llegue (ver checkArrivedStartDates()) — "una vez que llega esa fecha... es cuando se pone como
-// placed, y eso deberia ser automatico" (Nicolas). Por eso puede ser una fecha futura (a
-// diferencia de Fill Date, que registra algo que ya paso).
+// SPLIT REAL 2026-11-30 (Recruiting Workflows v3.0, 18-slas.md "Seguimiento de la oferta"): esta
+// funcion, con este mismo nombre, antes capturaba el START DATE (primer dia del candidato) en
+// c.hireDate/p.hire/columna K, porque hasta hoy "Hired" era el terminal y "hire" significaba
+// "empezo". Con el split Filled -> Hired -> Placed, "Hired" pasa a ser una etapa real que arranca
+// con el CONTRATO FIRMADO, y el nombre de la funcion/campos ya describe exactamente eso, asi que
+// se quedo con el nombre y cambio su significado: ahora guarda la fecha del contrato firmado en
+// c.hireDate (columna NUEVA "Hire Date" de BatchCandidatesTable) y p.hire (columna K de
+// PositionsTable, la misma de siempre, su significado real cambio debajo de ella, por eso las
+// filas viejas se migran aparte, ver migrateLegacyHiredToPlaced_20261130()). El Start Date (lo que
+// esta funcion hacia antes) se movio, casi sin cambios, a saveCandidateStartDate() justo abajo.
+// A diferencia del Start Date, el contrato firmado SI mueve el status de inmediato (Filled ->
+// Hired): es un hecho que ya paso, nunca una fecha futura, mismo patron que saveCandidateFillDate().
+// Es una accion del reclutador (lo loguea cuando Irth se lo cuenta), nunca un chequeo por fecha.
 async function saveCandidateHireDate(p, candidateId){
   const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
   const input = document.querySelector(`.candidateHireDateInput[data-candidate-id="${cssEscape(candidateId)}"]`);
@@ -10411,25 +10616,113 @@ async function saveCandidateHireDate(p, candidateId){
   // Mismo fix/razon que saveCandidateFillDate() — ver ese comentario.
   if(c.hireDate === dateStr) return;
   if(Number(dateStr.slice(0,4)) < 2000) return;
-  if(c.fillDate && dateStr < c.fillDate){ alert("Start Date can't be before the Fill Date — check the dates."); return; }
+  const today = localTodayStr();
+  if(dateStr > today){ alert("Hire Date can't be in the future. It logs something that already happened (the candidate signing the contract). If you only know the planned first day, that's the Start Date, logged after this."); return; }
+  if(c.fillDate && dateStr < c.fillDate){ alert("Hire Date (contract signed) can't be before the Fill Date. Check the dates."); return; }
   c.hireDate = dateStr;
   if(!p.hire) p.hire = dateStr;
-  // Nicolas, 2026-09-30 audit: esta funcion nunca habia logueado nada en Activity — a diferencia
-  // de Fill Date (que al menos loguea el auto-avance de status), el Start Date podia quedar
-  // guardado sin dejar ningun rastro hasta que, en el mejor de los casos, llegara la fecha y
-  // checkArrivedStartDates() logueara el avance a Hired por separado (y nunca, si esa fecha nunca
-  // se compara contra "hoy" por alguna razon).
-  const hireRemarkText = `Start Date logged for ${c.name} (${dateStr}).`;
+  // Mismo patron que "Filled" en saveCandidateFillDate(): el status del CANDIDATO tambien avanza
+  // solo, nunca degradando a uno que ya llego a Placed.
+  const alreadyPlaced = c.status === "Placed";
+  if(!alreadyPlaced) c.status = "Hired";
+  const hireRemarkText = `Hire Date (contract signed) logged for ${c.name} (${dateStr}).`;
   p.extra = p.extra || [];
   p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: hireRemarkText});
+  // Mismo formato canonico de cambio automatico que saveCandidateFillDate() (type "status"),
+  // forward-only/AUTO_STATUS_LOCKED de siempre.
+  let statusChanged = false;
+  let remarkText = null;
+  if(!AUTO_STATUS_LOCKED.includes(p.status) && STATUS_ORDER.indexOf("Hired") > STATUS_ORDER.indexOf(p.status)){
+    const fromStatus = p.status;
+    p.status = "Hired";
+    statusChanged = true;
+    remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("Hired")} (automatic — ${c.name} signed the contract on ${dateStr}).`;
+    p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remarkText});
+  }
+  renderDetailModal();
+  renderTracking();
+  renderPositions();
+  renderKpis();
+  if(isConnected()){
+    // Mismos 3 pasos independientes que saveCandidateFillDate() (BUG REAL 2026-10-01, RD-071): un
+    // fallo en la fila del candidato nunca se lleva de paso el guardado del req.
+    let candFieldFailed = null;
+    try {
+      await graphUpdateBatchCandidateField(c.id, "Hire Date", dateStr);
+    } catch(err){
+      candFieldFailed = err;
+      console.error("Could not save Hire Date on the candidate's own row (non-fatal for the requisition's Hire Date/status):", err);
+    }
+    if(!alreadyPlaced){
+      try {
+        await graphUpdateBatchCandidateField(c.id, "Status", "Hired");
+      } catch(err){ console.error("Could not save candidate Status=Hired (non-fatal for the requisition's Hire Date/status):", err); }
+    }
+    try {
+      await graphUpdatePositionField(p.id, "K", p.hire);
+      await graphAppendHistorial(p.id, p.title, hireRemarkText, currentAuthorName(), "action");
+      if(statusChanged){
+        await graphUpdatePositionField(p.id, "G", "Hired");
+        await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "status");
+      }
+    } catch(err){
+      console.error(err);
+      alert("Could not save this requisition's Hire Date.\n\n"+err.message);
+    }
+    if(candFieldFailed){
+      alert(`The requisition's Hire Date was saved, but couldn't be saved on ${c.name}'s own candidate row. It needs a "Hire Date" column on BatchCandidatesTable in the shared file. It's kept in this browser tab for now.\n\n`+candFieldFailed.message);
+    }
+  }
+  // Si el Start Date ya estaba guardado y ya llego (dato capturado con el modelo viejo, cuando el
+  // Start Date se pedia antes que el contrato, ej. RD-014), Hired -> Placed pasa de inmediato.
+  await checkArrivedStartDates();
+  await reconcileHeadcountGroups();
+  renderDetailModal();
+  renderTracking();
+  renderPositions();
+  renderKpis();
+}
+// Start Date: la fecha real de inicio confirmada por Irth (Immy), guardarla NO mueve el status
+// todavia. El req se queda en "Hired" hasta que esa fecha efectivamente llegue (ver
+// checkArrivedStartDates()), "una vez que llega esa fecha... es cuando se pone como placed, y eso
+// deberia ser automatico" (Nicolas). Por eso puede ser una fecha futura (a diferencia de Fill Date
+// y Hire Date, que registran algo que ya paso).
+// 2026-11-30 (split Filled -> Hired -> Placed): esto es, casi linea por linea, lo que antes era
+// saveCandidateHireDate(), mismo flujo, pero ahora escribe c.startDate/p.startDate en las columnas
+// "Start Date" (BatchCandidatesTable, que ya existia y ya significaba esto; y PositionsTable, columna
+// NUEVA, por header en vez de letra fija) en lugar de c.hireDate/p.hire/columna K, que pasaron a
+// ser el contrato firmado (ver saveCandidateHireDate() arriba).
+async function saveCandidateStartDate(p, candidateId){
+  const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
+  const input = document.querySelector(`.candidateStartDateInput[data-candidate-id="${cssEscape(candidateId)}"]`);
+  if(!c || !input) return;
+  if(!input.value){
+    // Mismo fix/razon que saveCandidateFillDate(), ver ese comentario (BUG REAL 2026-10-13).
+    if(input.validity && input.validity.badInput){
+      alert("That date didn't save — it looks incomplete or landed in the wrong part of the field (day/month/year). Click directly on the day first, then type the full date again.");
+    }
+    return;
+  }
+  const dateStr = input.value;
+  // Mismo fix/razon que saveCandidateFillDate(), ver ese comentario.
+  if(c.startDate === dateStr) return;
+  if(Number(dateStr.slice(0,4)) < 2000) return;
+  if(c.hireDate && dateStr < c.hireDate){ alert("Start Date can't be before the Hire Date (contract signed). Check the dates."); return; }
+  if(c.fillDate && dateStr < c.fillDate){ alert("Start Date can't be before the Fill Date — check the dates."); return; }
+  c.startDate = dateStr;
+  if(!p.startDate) p.startDate = dateStr;
+  // Nicolas, 2026-09-30 audit: el Start Date nunca habia logueado nada en Activity, podia quedar
+  // guardado sin dejar ningun rastro hasta que, en el mejor de los casos, llegara la fecha y
+  // checkArrivedStartDates() logueara el avance por separado.
+  const startRemarkText = `Start Date logged for ${c.name} (${dateStr}).`;
+  p.extra = p.extra || [];
+  p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: startRemarkText});
   renderDetailModal();
   renderTracking();
   renderPositions();
   if(isConnected()){
-    // Mismo fix que saveCandidateFillDate() justo arriba — ver ese comentario (BUG REAL
-    // 2026-10-01, RD-071/Lillia Harbar): la columna "Start Date" tampoco existe todavia en
-    // BatchCandidatesTable, y antes ese fallo se llevaba de paso el guardado de la columna K
-    // (fecha de Start Date) del REQ, que si existe y si funciona.
+    // Mismo patron de pasos independientes que saveCandidateFillDate() (BUG REAL 2026-10-01,
+    // RD-071/Lillia Harbar): la fila del candidato nunca bloquea el guardado del req.
     let candFieldFailed = null;
     try {
       await graphUpdateBatchCandidateField(c.id, "Start Date", dateStr);
@@ -10438,17 +10731,17 @@ async function saveCandidateHireDate(p, candidateId){
       console.error("Could not save Start Date on the candidate's own row (non-fatal for the requisition's Start Date):", err);
     }
     try {
-      await graphUpdatePositionField(p.id, "K", dateStr);
-      await graphAppendHistorial(p.id, p.title, hireRemarkText, currentAuthorName(), "action");
+      await graphUpdatePositionFieldByHeader(p.id, "Start Date", p.startDate);
+      await graphAppendHistorial(p.id, p.title, startRemarkText, currentAuthorName(), "action");
     } catch(err){
       console.error(err);
       alert("Could not save this requisition's Start Date.\n\n"+err.message);
     }
     if(candFieldFailed){
-      alert(`The requisition's Start Date was saved, but couldn't be saved on ${c.name}'s own candidate row — needs a "Start Date" column added to BatchCandidatesTable in the shared Excel file. It's kept in this browser tab for now.\n\n`+candFieldFailed.message);
+      alert(`The requisition's Start Date was saved, but couldn't be saved on ${c.name}'s own candidate row. It needs a "Start Date" column on BatchCandidatesTable in the shared file. It's kept in this browser tab for now.\n\n`+candFieldFailed.message);
     }
   }
-  // Si la fecha que se acaba de guardar ya llego (o es hoy), el auto-avance a Hired pasa de
+  // Si la fecha que se acaba de guardar ya llego (o es hoy), el auto-avance a Placed pasa de
   // inmediato, sin esperar al proximo refresh de 2 min. Misma razon para reconcileHeadcountGroups()
   // (ver ahi, "TODOS los pasos... congruentes... los hcs asi mismo") — sync instantaneo tambien.
   await checkArrivedStartDates();
@@ -10459,52 +10752,144 @@ async function saveCandidateHireDate(p, candidateId){
   renderKpis();
 }
 // "Placed" ya no se elige a mano en ningun lado (ver BATCH_CANDIDATE_STATUSES) — este es el UNICO
-// lugar donde un candidato pasa a Placed y un req pasa a Hired. Corre en cada carga real de datos
+// lugar donde un candidato pasa a Placed y un req pasa a Placed. Corre en cada carga real de datos
 // (loadFromGraph/demo init, ver esas llamadas) y justo despues de guardar un Start Date que ya
 // llego. Reusa applyPlacedCandidate() (el mismo helper que ya existia para esto, ver mas abajo)
 // para el nombre del Placed Candidate y el hook de Headcount Group — pero SIEMPRE con
 // targetP===sourceP, nunca abre el picker interactivo (pickHeadcountForPlacedCandidate): no hay
 // usuario presente para responderlo en este momento automatico.
+// SPLIT 2026-11-30 (Recruiting Workflows v3.0, ver STATUS_ORDER): antes el salto era Filled ->
+// "Hired" (el terminal, mostrado "Placed") leyendo c.hireDate/p.hire. Ahora el salto automatico es
+// Hired -> Placed (valor real), solo desde "Hired" (contrato ya firmado, 18-slas.md: lo unico
+// obligatorio para avanzar es la fecha del contrato y la de inicio, en ese orden), y lee la fecha
+// de inicio de c.startDate/p.startDate. Un req todavia en Filled con un Start Date ya llegado NO
+// salta solo a Placed: le falta el contrato firmado (ver saveCandidateHireDate(), que llama esto
+// de nuevo apenas se loguea, para que ese caso se resuelva en el mismo clic).
 let justPlacedNotifications = [];
 async function checkArrivedStartDates(){
   const today = localTodayStr();
   for(const p of POSITIONS){
-    if(p.status !== "Filled" || AUTO_STATUS_LOCKED.includes(p.status)) continue;
-    let c = (p.batchCandidates||[]).find(x=> x.hireDate && x.hireDate <= today && x.status !== "Placed");
+    if(p.status !== "Hired" || AUTO_STATUS_LOCKED.includes(p.status)) continue;
+    let c = (p.batchCandidates||[]).find(x=> x.startDate && x.startDate <= today && x.status !== "Placed");
     // BUG REAL (Nicolas, 2026-10-01: "por que sigue en Filled si ya llego la fecha de start date" —
-    // RD-007): esto dependia SOLO del Start Date propio del candidato (c.hireDate) — pero 2 casos
-    // reales dejan esto vacio aunque el req si tenga su Hire Date (p.hire, columna K de Positions,
-    // esa SI tiene columna real y SI persiste): (1) reqs llenados ANTES de que existiera el flujo
-    // por candidato (ej. RD-007/Prakash Singh) nunca tienen fila en BatchCandidatesTable para
-    // compararse; (2) BatchCandidatesTable todavia no tiene columna "Start Date" (ver
-    // saveCandidateHireDate()), asi que c.hireDate se pierde en cada recarga real aunque p.hire
-    // haya quedado bien guardado. En ambos casos la señal de verdad de "ya llego la fecha" es
-    // p.hire, no c.hireDate — asi que ahora es el fallback cuando no hay candidato con quien
-    // comparar.
-    const arrivedByPositionDate = !c && p.hire && p.hire <= today;
+    // RD-007): esto dependia SOLO de la fecha propia del candidato, pero 2 casos reales la dejan
+    // vacia aunque el req si tenga la suya: (1) reqs llenados ANTES de que existiera el flujo por
+    // candidato (ej. RD-007/Prakash Singh) nunca tienen fila en BatchCandidatesTable para
+    // compararse; (2) una columna de candidato que falla al guardarse se pierde en la siguiente
+    // recarga real aunque la del req haya quedado bien guardada. En ambos casos la señal de verdad
+    // de "ya llego la fecha" es la del REQ, asi que es el fallback cuando no hay candidato con quien
+    // comparar. 2026-11-30: la misma razon aplica intacta con los campos nuevos, antes eran
+    // p.hire/c.hireDate (cuando "hire" significaba la fecha de inicio), ahora son p.startDate/
+    // c.startDate (columna "Start Date" nueva de Positions / la que ya existia en BatchCandidates).
+    const arrivedByPositionDate = !c && p.startDate && p.startDate <= today;
     if(!c && !arrivedByPositionDate) continue;
-    const hireDateUsed = c ? c.hireDate : p.hire;
+    const startDateUsed = c ? c.startDate : p.startDate;
     const candidateName = c ? c.name : (p.placedCandidate || "the placed candidate");
     if(c) c.status = "Placed";
     const fromStatus = p.status;
-    p.status = "Hired";
-    if(!p.hire) p.hire = hireDateUsed;
+    p.status = "Placed";
+    if(!p.startDate) p.startDate = startDateUsed;
     // Mismo formato canonico que saveCandidateFillDate()/advancePositionForCandidateStatus() —
     // ver el comentario ahi (type "status", nunca "milestone", que no es un type real).
-    const remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("Hired")} (automatic — ${candidateName} started on ${hireDateUsed}).`;
+    const remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("Placed")} (automatic — ${candidateName} started on ${startDateUsed}).`;
     p.extra = p.extra || [];
     p.extra.push({date: today, time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remarkText});
-    justPlacedNotifications.push({id: p.id, title: posLabel(p), candidateName: candidateName, hireDate: hireDateUsed});
+    justPlacedNotifications.push({id: p.id, title: posLabel(p), candidateName: candidateName, startDate: startDateUsed});
     if(isConnected()){
       try {
         if(c) await graphUpdateBatchCandidateField(c.id, "Status", "Placed");
-        await graphUpdatePositionField(p.id, "G", "Hired");
-        await graphUpdatePositionField(p.id, "K", p.hire);
+        // Start Date ANTES que el status: si algo falla a mitad, nunca queda una fila "Placed" sin
+        // su fecha real de cierre (ganttCloseDate()/actualPlacements dependen de ella). Si falla
+        // antes del status, la fila sigue en Hired y se reintenta sola en el proximo refresh.
+        await graphUpdatePositionFieldByHeader(p.id, "Start Date", p.startDate);
+        await graphUpdatePositionField(p.id, "G", "Placed");
         await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "status");
       } catch(err){ console.error("Could not save the automatic Placed transition (non-fatal, will retry next refresh):", err); }
     }
     if(c) await applyPlacedCandidate(p, c, p);
   }
+}
+// ============================================================
+// MIGRACION DE UNA SOLA VEZ, 2026-11-30 (split Filled -> Hired -> Placed, ver STATUS_ORDER).
+// NO esta conectada a ningun boton ni a ninguna carga: NUNCA corre sola. Existe para que alguien la
+// llame A MANO, una vez, desde la consola del sitio en vivo ya desplegado con este codigo, con su
+// sesion real de Microsoft 365 (mismo metodo de siempre para correcciones de datos puntuales: usar
+// los helpers de escritura de la propia app, graphUpdatePositionField/ByHeader/graphAppendHistorial
+//, para que ningun token pase por fuera de la pagina).
+// POR QUE: hasta hoy, columna K ("Hire Date") guardaba el PRIMER DIA del candidato y el status
+// terminal se guardaba como "Hired" (mostrado "Placed"). Con el split, K pasa a ser el contrato
+// firmado y "Hired" una etapa intermedia real, cada fila vieja quedaria diciendo lo contrario de
+// lo que significa: un placement ya cerrado se veria como "contrato firmado, esperando la fecha de
+// inicio", con su fecha de inicio guardada como si fuera la del contrato. Por cada req de la lista:
+// el valor de K se mueve a "Start Date" (columna nueva), K queda vacia (la fecha real del contrato
+// nunca se capturo con el modelo viejo, se deja constancia en el remark, nunca se inventa), y los
+// que estaban en "Hired" pasan a "Placed". tthCloseDate() cubre el TTH de estos reqs sin K.
+// La lista es FIJA (leida del Excel real, solo lectura, el 2026-11-30), no "todo lo que hoy diga
+// Hired": despues del deploy, un req puede estar en Hired DE VERDAD (contrato firmado con el modelo
+// nuevo) y una regla generica lo romperia. Cada fila ademas se re-lee en vivo y se SALTA si ya no
+// coincide con lo observado ese dia (alguien la toco despues), nunca escribe sobre un dato que no
+// es el esperado. Tolera que checkArrivedStartDates() ya haya pasado a Placed por su cuenta, entre
+// el deploy y esta corrida, a los reqs que si tienen fila de candidato (pone Start Date pero deja K).
+// USO: desplegar el codigo primero, y en seguida (para que la ventana con datos viejos sea minima):
+//   await migrateLegacyHiredToPlaced_20261130()                 // dry run: solo reporta
+//   await migrateLegacyHiredToPlaced_20261130({dryRun:false})   // escribe de verdad
+//   await loadFromGraph()   // y revisar p.startDate/p.hire/p.status/p.remarksHistory de cada uno
+// Pendiente aparte, a mano en el Excel: las formulas de las columnas V/W de las filas existentes
+// siguen comparando contra "Hired" (ver graphAppendPosition(), que ya usa "Placed" para filas nuevas).
+const LEGACY_HIRED_MIGRATION_20261130 = [
+  // [Position ID, status observado, valor de K observado (era el Start Date), status nuevo o null]
+  ["RD-008","Hired","2026-08-17","Placed"], ["RD-018","Hired","2026-11-09","Placed"],
+  ["RD-019","Hired","2026-11-09","Placed"], ["RD-007","Hired","2026-09-29","Placed"],
+  ["RD-009","Hired","2026-09-21","Placed"], ["RD-011","Hired","2026-10-05","Placed"],
+  ["RD-071","Hired","2026-10-12","Placed"], ["SM-111","Hired","2026-09-28","Placed"],
+  ["GA-030","Hired","2026-08-04","Placed"], ["SE-001","Hired","2026-11-30","Placed"],
+  ["CE-022","Hired","2026-10-19","Placed"], ["CE-020","Hired","2026-10-12","Placed"],
+  ["CE-016","Hired","2026-08-18","Placed"], ["SE-004","Hired","2026-11-02","Placed"],
+  ["SE-036","Hired","2026-11-02","Placed"],
+  // No estan en "Hired", pero su K tambien es un Start Date con el significado viejo: solo se
+  // mueve la fecha, el status no se toca. RD-015 (Filled, empieza 2026-12-07) seguira en Filled
+  // hasta que alguien loguee su contrato firmado; RD-020 es Filled (Internal Hire), terminal.
+  ["RD-015","Filled","2026-12-07",null],
+  ["RD-020","Filled (Internal Hire)","2026-09-22",null],
+];
+async function migrateLegacyHiredToPlaced_20261130(opts = {}){
+  const dryRun = opts.dryRun !== false;
+  if(!isConnected()) throw new Error("Not connected to Microsoft 365, this migration only runs against the live file.");
+  const base = await workbookBase();
+  const headers = (await graphFetch(`${base}/tables('PositionsTable')/headerRowRange`)).values[0];
+  const col = (name)=>{ const i = headers.indexOf(name); if(i < 0) throw new Error(`Column "${name}" not found in PositionsTable.`); return i; };
+  const iId = col("Position ID"), iTitle = col("Position Title"), iStatus = col("Status"), iHire = col("Hire Date"), iStart = col("Start Date");
+  const rows = (await graphFetch(`${base}/tables('PositionsTable')/rows?$select=values`)).value.map(r=>r.values[0]);
+  const report = [];
+  for(const [id, expectStatus, expectK, newStatus] of LEGACY_HIRED_MIGRATION_20261130){
+    const row = rows.find(r=>r[iId]===id);
+    if(!row){ report.push({id, result:"SKIPPED: not found in PositionsTable"}); continue; }
+    const status = row[iStatus];
+    const k = excelValToDateStr(row[iHire]);
+    const s = excelValToDateStr(row[iStart]);
+    const statusOk = status === expectStatus || (newStatus && status === newStatus);
+    if(!statusOk || k !== expectK || (s && s !== expectK)){
+      report.push({id, result:`SKIPPED: live data no longer matches the 2026-11-30 snapshot (status=${status}, Hire Date=${k}, Start Date=${s})`});
+      continue;
+    }
+    const remark = newStatus
+      ? `Status changed from ${statusLabel(expectStatus)} to ${statusLabel(newStatus)} (data migration, status split Filled → Hired → Placed: the date previously stored as Hire Date, ${expectK}, was the candidate's start date under the old model and was moved to Start Date. The contract-signed date is unknown, it pre-dates this status split, so Hire Date is left blank).`
+      : `Data migration (status split Filled → Hired → Placed): the date previously stored as Hire Date, ${expectK}, was the candidate's start date under the old model and was moved to Start Date. The contract-signed date is unknown, it pre-dates this status split, so Hire Date is left blank. Status unchanged.`;
+    if(dryRun){ report.push({id, result:`WOULD MIGRATE: Start Date=${expectK}, Hire Date cleared${newStatus ? `, status ${status} → ${newStatus}` : ""}`}); continue; }
+    try {
+      // Start Date primero, K despues: si algo falla a mitad, la fecha nunca queda en ninguna de las 2.
+      await graphUpdatePositionFieldByHeader(id, "Start Date", expectK);
+      if(newStatus && status !== newStatus) await graphUpdatePositionField(id, "G", newStatus);
+      await graphUpdatePositionField(id, "K", "");
+      await graphAppendHistorial(id, row[iTitle], remark, currentAuthorName(), newStatus ? "status" : "action");
+      report.push({id, result:"MIGRATED"});
+    } catch(err){
+      console.error(`Migration failed for ${id}:`, err);
+      report.push({id, result:`FAILED: ${err.message} (re-run is safe: rows already migrated are skipped)`});
+    }
+  }
+  console.table(report);
+  return report;
 }
 // BUG REAL 2026-09-28 (David reporto sus headcounts desincronizados, y el fix fue el mismo David
 // arreglandolo a mano — Nicolas: "eso tiene que pasar con todos los req de aqui en adelante. no
@@ -10580,7 +10965,7 @@ async function propagateBatchToHeadcountSiblings(p, date, type, savedCandidateRe
           continue;
         }
       }
-      s.batchCandidates.push({ id, batchDate: date, name: cand.name, email: cand.email, status: cand.status, cvLink: cand.cvLink, addedBy: author, addedDate: localTodayStr(), closedForPositionId: null, fillDate: null, hireDate: null });
+      s.batchCandidates.push({ id, batchDate: date, name: cand.name, email: cand.email, status: cand.status, cvLink: cand.cvLink, addedBy: author, addedDate: localTodayStr(), closedForPositionId: null, fillDate: null, hireDate: null, startDate: null });
     }
   }
 }
@@ -10751,7 +11136,7 @@ async function reconcileHeadcountGroups(){
   // sourceado, solo que cada batch vivia unicamente en la hermana donde se registro. Mismo patron
   // de auto-sanacion que el resto de esta funcion: corre en cada carga/accion (nunca solo al tocar
   // un boton puntual), asi que tambien cubre un grupo formado por edicion directa en Excel.
-  // fillDate/hireDate/closedForPositionId se dejan null a proposito en la copia fusionada (igual
+  // fillDate/hireDate/startDate/closedForPositionId se dejan null a proposito en la copia fusionada (igual
   // que en propagateBatchToHeadcountSiblings): copiarlos marcaria esta OTRA vacante como ya
   // llenada/colocada solo porque la hermana de donde se fusiono ya llego mas lejos con ESE
   // candidato — cada copia sigue su propio desenlace real, nunca el de la hermana.
@@ -10809,7 +11194,7 @@ async function reconcileHeadcountGroups(){
             id = await graphAppendBatchCandidate(s.id, c.batchDate, c.name, c.email, c.status, c.cvLink, currentAuthorName());
           } catch(err){ console.error(`Could not merge headcount candidate ${c.name} into ${s.id} (non-fatal):`, err); continue; }
         }
-        s.batchCandidates.push({ id, batchDate: c.batchDate, name: c.name, email: c.email, status: c.status, cvLink: c.cvLink, addedBy: c.addedBy, addedDate: c.addedDate, closedForPositionId: null, fillDate: null, hireDate: null });
+        s.batchCandidates.push({ id, batchDate: c.batchDate, name: c.name, email: c.email, status: c.status, cvLink: c.cvLink, addedBy: c.addedBy, addedDate: c.addedDate, closedForPositionId: null, fillDate: null, hireDate: null, startDate: null });
       }
     }
   }
@@ -11084,7 +11469,7 @@ document.getElementById("addCandidateSave").addEventListener("click", async ()=>
     cvWarning = "not connected — the CV wasn't uploaded, only kept in this browser tab.";
   }
   try {
-    const newCand = { id, batchDate, name, email: email || null, status, cvLink, addedBy: author, addedDate: localTodayStr(), closedForPositionId: null, targetPositionId: null, fillDate: null, hireDate: null };
+    const newCand = { id, batchDate, name, email: email || null, status, cvLink, addedBy: author, addedDate: localTodayStr(), closedForPositionId: null, targetPositionId: null, fillDate: null, hireDate: null, startDate: null };
     // Mismo targeting real que updateCandidateStatus() (ver pickHeadcountForOfferCandidate) — un
     // candidato agregado DIRECTO ya en Offer Request (ej. importado de Spott/Workable ya avanzado)
     // necesita la misma pregunta de cual headcount especifico es la oferta, si el grupo tiene
@@ -11507,7 +11892,7 @@ document.getElementById("logBatchSave").addEventListener("click", async ()=>{
         cvWarnings.push(cand.name);
       }
     }
-    const record = { id, batchDate: date, name: cand.name, email: cand.email || null, status: "Hiring Manager Review", cvLink, addedBy: author, addedDate: localTodayStr(), closedForPositionId: null, fillDate: null, hireDate: null };
+    const record = { id, batchDate: date, name: cand.name, email: cand.email || null, status: "Hiring Manager Review", cvLink, addedBy: author, addedDate: localTodayStr(), closedForPositionId: null, fillDate: null, hireDate: null, startDate: null };
     p.batchCandidates.push(record);
     savedCandidateRecords.push(record);
     succeeded.push(cand.name);
@@ -13318,7 +13703,14 @@ function parsePositionsTable(posHeaders, posRows){
       intake: excelValToDateStr(r[idx("Intake Date")]),
       submit: excelValToDateStr(r[idx("Submit Date")]),
       fill: excelValToDateStr(r[idx("Fill Date")]),
+      // 2026-11-30 (split Filled -> Hired -> Placed): columna K ("Hire Date") es AHORA la fecha del
+      // contrato firmado (fin del TTH), antes de hoy guardaba el primer dia del candidato. Las filas
+      // viejas se corrigen con migrateLegacyHiredToPlaced_20261130().
       hire: excelValToDateStr(r[idx("Hire Date")]),
+      // Columna NUEVA 2026-11-30, agregada al final de PositionsTable: el primer dia real del
+      // candidato (lo que "Hire Date" significaba antes). La llegada de esta fecha es la que pasa
+      // el req de Hired a Placed (ver checkArrivedStartDates()). Mismo patron idx()/-1 de siempre.
+      startDate: excelValToDateStr(r[idx("Start Date")]),
       lastRemark: r[idx("Last Remark")],
       slaException: r[idx("Pivot SLA Approved?")],
       pivotJustification: r[idx("Pivot Justification")] || null,
@@ -13491,7 +13883,13 @@ function mergeBatchCandidates(positions, bcHeaders, bcRows){
       // confirmada por Immy. Placed ahora se dispara SOLO cuando Start Date ya llego (ver
       // checkArrivedStartDates()), nunca eligiendolo a mano.
       fillDate: excelValToDateStr(row[bIdx("Fill Date")]),
-      hireDate: excelValToDateStr(row[bIdx("Start Date")]),
+      // SPLIT 2026-11-30 (Filled -> Hired -> Placed, ver STATUS_ORDER): hasta hoy c.hireDate se leia
+      // de la columna "Start Date" (cuando "hire" significaba el primer dia). Ahora son 2 campos de
+      // 2 columnas: startDate <- "Start Date" (misma columna, mismo significado de siempre, no
+      // hace falta migrar nada a nivel de candidato) y hireDate <- "Hire Date" (columna NUEVA,
+      // contrato firmado). idx() da -1 si la columna no existe, degrada a null como siempre.
+      startDate: excelValToDateStr(row[bIdx("Start Date")]),
+      hireDate: excelValToDateStr(row[bIdx("Hire Date")]),
     });
   });
   positions.forEach(p => p.batchCandidates.sort((a,b)=> (a.addedDate||"") < (b.addedDate||"") ? -1 : 1));
@@ -14129,8 +14527,14 @@ async function graphAppendPosition(row){
      `=IF(${H}="","",IF(${K}<>"",MAX(NETWORKDAYS(${H}+1,${K},Config!$A$12:$A$29),0),MAX(NETWORKDAYS(${H}+1,TODAY(),Config!$A$12:$A$29),0)))`,
      "=Config!$B$6",
      `=IF(${H}="","Not started",IF(${K}<>"",IF(${R}<=${S},"Within SLA","Out of SLA"),IF(${R}>${S},"Out of SLA",IF(${R}>=${S}*Config!$B$7,"At risk","Within SLA"))))`,
-     `=IF(OR(G${excelRow}="Hired",G${excelRow}="Cancelled",G${excelRow}="Fell Through",G${excelRow}="Filled (Internal Hire)"),"No","Yes")`,
-     `=IF(G${excelRow}="Hired","Yes","No")`,
+     // 2026-11-30 (split Filled -> Hired -> Placed): "Placed" es ahora el valor terminal real. V
+     // (activa?) sigue diciendo "No" tambien para Hired (contrato firmado, ya no hay trabajo de
+     // reclutamiento, mismo criterio que NOT_ACTIVELY_WORKED); W (placement?) solo es "Yes" para
+     // Placed. OJO: esto solo aplica a filas NUEVAS, las formulas ya escritas en las filas
+     // existentes del Excel real siguen diciendo "Hired" y hay que actualizarlas a mano (la app no
+     // las lee, solo existen para quien abre el Excel directo).
+     `=IF(OR(G${excelRow}="Hired",G${excelRow}="Placed",G${excelRow}="Cancelled",G${excelRow}="Fell Through",G${excelRow}="Filled (Internal Hire)"),"No","Yes")`,
+     `=IF(G${excelRow}="Placed","Yes","No")`,
      `=IF(AND(${N}<>"Out of SLA",${Q}<>"Out of SLA",${T}<>"Out of SLA"),"Yes","No")`],
   ];
   await graphFetch(`${await workbookBase()}/worksheets('Positions')/range(address='L${excelRow}:W${excelRow}')`, {
@@ -14632,6 +15036,15 @@ function buildNewPositionRow(fields, code, headcountGroup, workableUrl){
     // igual que las demas columnas nuevas de arriba (mismo patron, ver el comentario grande sobre
     // el bug real de 2026-09-14).
     workableUrl, null,
+    // BUG REAL 2026-11-30 (Nicolas agrego 7 columnas nuevas a PositionsTable el mismo dia: Start
+    // Date, Offer Sub-Status, Assigned At, Chat URL, Hiring Manager Location, Intake Extension
+    // Reason, Client Review Sub-Status — columnas 65 a 71). Este array se habia quedado en 64,
+    // exactamente el mismo bug de 2026-09-14 de arriba: graphAppendPosition() recorta un array mas
+    // LARGO que la tabla real, pero uno mas CORTO rompe rows/add (exige coincidencia exacta de
+    // columnas). Sin este null x7, crear cualquier posicion nueva fallaba desde que se agregaron
+    // esas columnas. Ninguna de las 7 se pide en este formulario todavia, mismo patron de reserva
+    // que el resto de columnas nulas de arriba.
+    null, null, null, null, null, null, null,
   ];
 }
 document.getElementById("createPositionBtn").addEventListener("click", async () => {
