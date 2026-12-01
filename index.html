@@ -698,8 +698,15 @@
   /* Nicolas, 2026-11-30: la leyenda ahora son las mismas pills .gantt-stage-chip de "By Stage"
      (ver ganttLegendHtml()), con el swatch/diamante de color adentro. .gantt-legend-item (la fila
      de texto suelto de antes) se elimino. Esta regla solo alinea el swatch con el texto dentro de
-     la pill; cursor default porque aqui la pill no filtra nada (a diferencia de By Stage). */
+     la pill. */
+  /* 2026-12-01 (Nicolas: "eso ya no sirve para nada", sobre el "By Stage" aparte): la leyenda ES
+     ahora el filtro de etapa — cada pill trae su conteo en vivo y filtra el Progress Chart al
+     clic (ver ganttLegendHtml()/GANTT_PARENT_STAGES). .clickable solo cuando la etapa tiene reqs
+     en esta vista; con 0 la pill sigue ahi como leyenda de color, pero apagada y sin clic. */
   .gantt-legend .gantt-stage-chip { display: inline-flex; align-items: center; gap: 5px; cursor: default; }
+  .gantt-legend .gantt-stage-chip.clickable { cursor: pointer; }
+  .gantt-legend .gantt-stage-chip.clickable:hover { border-color: var(--brand); color: var(--text-primary); }
+  .gantt-legend .gantt-stage-chip.empty { opacity: .55; }
   .gantt-legend-swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
   .gantt-legend-diamond { width: 7px; height: 7px; flex: none; background: var(--text-secondary); transform: rotate(45deg); border-radius: 1px; }
   /* BUG REAL 2026-09-26 (Nicolas, con captura de movil: "no se muestra informacion relevante como
@@ -743,7 +750,7 @@
      "se debe poder scrolear el numero del card especificamente [SIEMPRE todas], mas no que se
      limite a 4... a lo que me refiero a que se muestren 4 es el maximo que se muestran en la
      ventana antes de scrolear." Siempre se cargan TODAS las filas reales; el marco visible SIEMPRE
-     mide exactamente GANTT_VISIBLE_ROWS filas reales (8 desde 2026-11-30, antes 4) (medido en JS en renderGanttGroup(), no un px
+     mide exactamente GANTT_VISIBLE_ROWS filas reales (7 desde 2026-12-01, 8 el 2026-11-30, antes 4) (medido en JS en renderGanttGroup(), no un px
      fijo aca — cada fila mide distinto segun cuanta info real tenga), max-height se asigna por JS
      en cada render, no aca. */
   .gantt-rows { position: relative; overflow-y: auto; }
@@ -766,18 +773,19 @@
      evita ese problema sin necesitar normalizar los titulos reales. */
   .gantt-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 2px 0 14px; }
   .gantt-filter-group { display: flex; align-items: center; gap: 8px; }
-  /* "By Stage" discreto en la fila de filtros (Positions/Active Positions solamente, ver
-     renderGanttGroup()) — Nicolas, 2026-10-06, 2do intento: el primero (barlist abajo del todo,
-     dentro de Submitted Vs Expected) obligaba a scrollear toda la lista de filas para verlo; pidio
-     algo chico, a la derecha de la busqueda de Role, arriba de la leyenda. margin-left:auto en el
-     wrapper empuja el grupo al extremo derecho de .gantt-filter-row sin tocar el resto. */
+  /* Pills de etapa. Antes las usaba tambien el "By Stage" aparte de la fila de filtros
+     (Positions/Active Positions solamente) — eliminado 2026-12-01, la leyenda misma (ver
+     .gantt-legend arriba) es ahora el filtro de etapa con conteos en vivo. */
   .gantt-stage-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .gantt-stage-chip { font-size: 10.5px; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); white-space: nowrap; border: 1px solid var(--border); }
   .gantt-stage-chip b { color: var(--text-primary); font-weight: 700; margin-left: 3px; }
-  /* Mismo tratamiento que .gantt-scope-btn.active (Recruiter) — ahora que el chip de verdad
-     filtra el Gantt, necesita el mismo estado "seleccionado" que sus vecinos. */
+  /* Mismo tratamiento que .gantt-scope-btn.active (Recruiter) — la pill de la leyenda filtra el
+     Progress Chart, necesita el mismo estado "seleccionado" que sus vecinos. */
   .gantt-stage-chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
   .gantt-stage-chip.active b { color: #fff; }
+  /* Conteo de reqs activas junto a cada nombre del filtro Recruiter (2026-12-01, ver
+     ganttRecruiterActiveCount()) — mismo peso discreto que el <b> de las pills de etapa. */
+  .gantt-scope-btn .rec-active-count { font-weight: 700; margin-left: 5px; opacity: .8; }
   .gantt-filter-label { font-size: 10.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; cursor: default; }
   .gantt-role-search { position: relative; width: 230px; }
   .gantt-role-search-input {
@@ -951,11 +959,15 @@
     .gantt-row-label { width: 100%; }
     .gantt-row-end { width: auto; margin-left: auto; padding-left: 0; }
   }
-  /* Needs Attention comparte fila con Submitted Vs Expected (ver dash-grid, align-items:stretch)
-     — sin este limite, una lista larga de banderas estiraria toda la fila a una altura enorme.
-     Con el limite + su propio scroll, la fila queda con una altura razonable sin importar
-     cuantas banderas haya. */
-  #dashboardAttentionZone { max-height: 260px; overflow-y: auto; }
+  /* Needs Attention — 2026-12-01: ahora es el banner de arriba del Dashboard (ver
+     #panelDashboardAttention), no una tarjeta dentro de SLA & Completion. Sin este limite, una
+     lista larga de banderas empujaria el Progress Chart muy abajo; con el limite + su propio
+     scroll, el banner se queda compacto (~4 filas visibles) sin importar cuantas banderas haya.
+     Bajado de 260px a 190px por lo mismo: ahora vive ENCIMA de todo lo demas. */
+  #dashboardAttentionZone { max-height: 190px; overflow-y: auto; }
+  #panelDashboardAttention { padding: 12px 18px; }
+  #panelDashboardAttention h3 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  #panelDashboardAttention .attention-scope { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
 
   /* .sidebar es position:fixed (ver su comentario), asi que sale del flujo flex de .shell por
      completo — .main ya no puede confiar en que el flex le deje el espacio automaticamente,
@@ -1076,24 +1088,12 @@
   /* ---------- Panels / charts ---------- */
   .grid-2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-bottom: 16px; align-items: start; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; align-items: start; }
-  /* Tabs del Dashboard (Team / Pipeline & SLA / Offers & Placements): mismo concepto que las
-     pestañas de analytics de KeyStone AI que Nicolas señaló como referencia — subrayado de
-     marca en la activa, resto en texto muted, sin fondo propio (el KPI row de arriba se queda
-     fijo siempre visible, no depende de que tab este activo). */
-  .dash-tabs {
-    display: flex; justify-content: center; gap: 26px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
-  }
-  .dash-tab {
-    appearance: none; background: none; border: none; cursor: pointer;
-    font-family: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted);
-    padding: 10px 4px; border-bottom: 2px solid transparent;
-    transform: translateY(1px);
-    display: inline-flex; align-items: center; gap: 6px;
-  }
-  .dash-tab:hover { color: var(--text-primary); }
-  .dash-tab.active { color: var(--text-primary); border-bottom-color: var(--brand); }
-  .dash-tab-panel { display: none; }
-  .dash-tab-panel.active { display: block; }
+  /* 2026-12-01 (Nicolas: "subamos mas... para que quede todo mas arriba"): aqui vivian .dash-tabs/
+     .dash-tab/.dash-tab-panel, la fila de pestañas Overview / SLA & Completion del Dashboard.
+     Eliminadas junto con la pestaña SLA & Completion: el Dashboard es UNA sola vista, sin
+     navegacion entre pestañas, y Needs Attention (lo unico que se rescato de esa pestaña) vive
+     ahora arriba del todo como banner (ver #panelDashboardAttention / renderDashboardAttentionBanner()).
+     Quitar la fila de pestañas (~60px con su margin-bottom) es lo que de verdad sube el contenido. */
   /* Reemplaza el viejo layout de 2 columnas fijas (.dash-cols/.dash-col): cada tab trae pocas
      tarjetas (2-4, no las 9-10 de antes apiladas juntas), asi que un grid normal con mas aire
      entre tarjetas ya no se siente apachurrado — align-items:start evita que una tarjeta corta
@@ -1106,8 +1106,10 @@
      corta se estira para igualar a la mas alta, en vez de quedar mas baja con un espacio vacio
      debajo de ella. Ver #dashboardAttentionZone para el caso de una tarjeta cuyo contenido puede
      crecer mucho: se le pone su propio scroll interno en vez de dejar que estire toda la fila. */
+  /* gap 16px -> 12px (2026-12-01, Nicolas: "que quede todo mas arriba") — con el Dashboard en una
+     sola vista, el aire entre tarjetas es lo siguiente que empujaba el contenido hacia abajo. */
   .dash-grid {
-    display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; align-items: stretch;
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; align-items: stretch;
   }
   @media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } .dash-grid > .panel { grid-column: auto !important; } }
 
@@ -1548,13 +1550,11 @@
   .callout.prose { font-weight: 400 !important; }
   .callout.prose b { font-weight: 600 !important; }
 
-  /* ---------- Process & SLA Guide ---------- */
-  .guide-wrap { max-width: 860px; }
-  .guide-wrap p, .guide-wrap li { font-size: 12.5px; line-height: 1.6; color: var(--text-secondary); }
-  .guide-wrap li b, .guide-wrap p b { color: var(--text-primary); font-weight: 600 !important; }
-  .guide-wrap ul, .guide-wrap ol { margin: 6px 0 0; padding-left: 20px; }
-  .guide-wrap ul li, .guide-wrap ol li { margin-bottom: 7px; }
-  .guide-wrap ul li:last-child, .guide-wrap ol li:last-child { margin-bottom: 0; }
+  /* 2026-12-01 (Nicolas): aqui vivia el CSS de "Process & SLA Guide" (.guide-wrap). La pestaña se
+     elimino por completo: describia el proceso viejo (batches, Pivot SLA, "el Lead siempre
+     responde el kickoff", feedback 1-3 dias + decision 3 dias) que el skill
+     irth-solutions-recruiting-workflows v3.0 ya reemplazo (ver 06-tracker.md, "La guia de proceso
+     del tracker esta desactualizada", y 18-slas.md). La fuente de verdad del proceso es el skill. */
 
   .view { display: none; }
   .view.active { display: block; }
@@ -1825,7 +1825,7 @@
   /* #modalNextStep reusa el mismo <ul class="timeline"><li>...</li></ul> que Activity (mismo
      badge/texto, mismo look) en vez de inventar un layout aparte — solo se salta el <span
      class="tl-date">, ya que esto no es un evento historico con fecha, es el estado actual. */
-  /* Link a un entregable (ej. "Lead Kickoff Note ->") pegado justo despues del texto de Next
+  /* Link a un entregable (ej. "Kickoff Note ->") pegado justo despues del texto de Next
      Step — se ve como un chip inline, nunca como un link azul subrayado suelto, para que no
      compita visualmente con el resto de la linea. */
   .deliverable-link {
@@ -1923,7 +1923,9 @@
            ahora en el modal de detalle, gateado por req con canEditPosition(). -->
       <button class="nav-item" data-view="positions"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span> <span class="nav-label">Positions</span></button>
       <button class="nav-item" data-view="manage"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="21" y1="5" x2="14" y2="5"/><line x1="10" y1="5" x2="3" y2="5"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="19" x2="16" y2="19"/><line x1="12" y1="19" x2="3" y2="19"/><line x1="14" y1="3" x2="14" y2="7"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="17" x2="16" y2="21"/></svg></span> <span class="nav-label">SSOT Management</span></button>
-      <button class="nav-item" data-view="guide"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg></span> <span class="nav-label">Process & SLA Guide</span></button>
+      <!-- 2026-12-01 (Nicolas): aqui vivia el nav-item "Process & SLA Guide". Eliminado por
+           completo (ver el comentario en el CSS, junto a donde vivia .guide-wrap): describia un
+           proceso ya reemplazado por el skill irth-solutions-recruiting-workflows v3.0. -->
       <div id="sidebarRecentReqsZone"></div>
     </nav>
     <div class="sidebar-foot">
@@ -1994,31 +1996,33 @@
 
       <div id="pendingAssignmentZone"></div>
 
-      <!-- Vive FUERA de view-dashboard (su propia seccion .view aparte) para que la fila de tabs
-           siga visible sin importar si cambias de dash-tab-panel. Solo visible cuando la vista
-           activa es "dashboard" (ver activateView()), oculta en Tracking/Positions/SSOT/Guide —
-           Tracking ya NO es un tab mas aqui, volvio a ser su propio nav-item en el panel
-           izquierdo (ver #navItemTracking), asi que esta fila no necesita quedarse visible
-           mientras estas en Tracking. -->
-      <div class="dash-tabs" id="dashTabs" role="tablist">
-        <button type="button" class="dash-tab active" data-dash-tab="team">Overview</button>
-        <button type="button" class="dash-tab" data-dash-tab="sla">SLA &amp; Completion</button>
-      </div>
+      <!-- 2026-12-01 (Nicolas): aqui vivia la fila de pestañas del Dashboard (#dashTabs: Overview /
+           SLA & Completion). Eliminada: "nadie entra a una pestaña aparte a buscar" Needs
+           Attention, asi que el Dashboard es ahora UNA sola vista, sin navegacion entre pestañas.
+           De SLA & Completion solo se rescato Needs Attention (banner de abajo); SLA Compliance,
+           Requisition Completion y SLA Health se eliminaron con la pestaña. -->
 
       <!-- ======================= DASHBOARD ======================= -->
       <section class="view active" id="view-dashboard">
         <div class="dashboard-main" id="dashboardMain">
-          <div class="dash-tab-panel active" data-dash-panel="team">
-            <!-- Antes una franja compacta sin tarjeta propia flotando encima del grid — ahora
-                 cada anillo es su PROPIA tarjeta grande dentro del mismo dash-grid que el resto
-                 de Overview, mismo tratamiento visual que "Applications by channel" en
-                 KeyStone: titulo + subtitulo arriba, anillo grande y centrado abajo. -->
             <div class="dash-grid">
+              <!-- Needs Attention, ahora banner ARRIBA DE TODO el Dashboard (2026-12-01, Nicolas:
+                   antes vivia como tarjeta dentro de la pestaña SLA & Completion, y nadie entraba a
+                   esa pestaña a buscarlo). Cada reclutador lo ve de entrada con SUS reqs: sigue al
+                   filtro Recruiter del Progress Chart, que arranca en el nombre de quien esta viendo
+                   (ver renderDashboardAttentionBanner()/viewerDefaultGanttRecruiter()); "All" en ese
+                   filtro muestra al equipo completo. El orden (peor primero, no el mas nuevo) es el
+                   de siempre, ver buildAttentionRows()/attentionRowsHtml(). -->
+              <div class="panel" id="panelDashboardAttention" style="grid-column: span 6;">
+                <h3>Needs Attention <span class="panel-details-count" id="dashboardAttentionCount"></span><span class="attention-scope" id="dashboardAttentionScope"></span></h3>
+                <div class="panel-sub">Out of SLA or at risk, plus any stuck on Kickoff/Intake follow-up, most urgent first. Click a row to open it.</div>
+                <div id="dashboardAttentionZone"></div>
+              </div>
               <!-- Fila 1, a todo lo ancho: reemplaza el anillo de "Active Positions" de antes.
                    Nicolas pidio los 4 conceptos que ya vive el conteo del toolbar de Positions
                    (ver renderPositions()) juntos en una sola tarjeta, como una linea que ocupe
-                   de izquierda a derecha — no un anillo, numeros grandes clickeables (mismo
-                   patron que renderAvgTtsChart(): numero + label + openQuickList()). -->
+                   de izquierda a derecha — no un anillo, numeros grandes clickeables con
+                   openQuickList(). -->
               <div class="panel" id="panelPositionsSummary" style="grid-column: span 6;">
                 <!-- Nicolas, 2026-09-27: "en las mismas tarjetas, simplemente que las podamos
                      filtrar por Q o por año o por all time" — despues de intentar una tarjeta de
@@ -2045,9 +2049,10 @@
                    panel de chips "Timelines by Recruiter & Role") y, 2026-09-25, tambien la tarjeta
                    "Insights" aparte que la reemplazo — "para que los insights no sean como una
                    tarjeta aparte sino que hagan parte de los Gantts... cada reclutador o all, pero
-                   en el Gantt, y debe en lo mas bajo" (2026-09-26). Los 3 mini-charts (Active
-                   Workload By Recruiter, Submitted Vs Expected, Position By Location/Work
-                   Arrangement) ahora viven al fondo de CUALQUIER Gantt abierto — ver
+                   en el Gantt, y debe en lo mas bajo" (2026-09-26). Los mini-charts (hoy solo Active
+                   Workload By Recruiter, o SLA Breakdown segun la tarjeta; Submitted Vs Expected y
+                   Position By Location/Work Arrangement se eliminaron 2026-12-01) viven al fondo de
+                   CUALQUIER Gantt abierto — ver
                    renderGanttInsights() — recalculados sobre lo que ese Gantt ya esta mostrando
                    (respeta el filtro de Recruiter). Nada vive aca afuera del Gantt ya.
                    2026-09-27: se probo separarlo en su propio panel (.panel #panelGanttInsights) y
@@ -2056,52 +2061,12 @@
                    estas mismas tarjetas por Quarter/Year/All time — ver summaryScope, y el propio
                    toggle "Last 6 Weeks/All time" del Gantt (ganttScope) que este reemplazo
                    terminaria eliminando del todo, ver el comentario junto a renderGanttGroup(). -->
-              <!-- Average Time To Submit es el equivalente de Active Workload By Recruiter para tu
-                   PROPIO workspace individual (Active Workload solo tiene sentido comparando entre
-                   varios reclutadores a la vez, por eso ahora vive dentro del Gantt, que ya es
-                   team-only). 2026-11-30, sin workspaces: se muestra a quien tenga identidad real de
-                   reclutador, calculado sobre sus propias reqs — ver renderAvgTtsChart(). -->
-              <div class="panel" id="panelAvgTts" style="display:none; grid-column: span 6;">
-                <h3>Average Time To Submit</h3>
-                <div class="panel-sub">Your average TTS across active positions still waiting on their first submission batch, vs the 9 business day target — business days since the intake meeting, never the Kickoff.</div>
-                <div id="chartAvgTts"></div>
-              </div>
+              <!-- 2026-12-01 (Nicolas: "eso nosotros no lo queremos... ya te habia dicho que quitaras
+                   eso"): aqui vivia el panel "Average Time To Submit" (#panelAvgTts/#chartAvgTts,
+                   renderAvgTtsChart(), con su popup "Active TTS Clocks"). Eliminado por completo, no
+                   solo escondido. -->
             </div>
-          </div>
-
-            <div class="dash-tab-panel" data-dash-panel="sla">
-              <div class="dash-grid">
-                <div class="panel" style="grid-column: span 3;">
-                  <h3>SLA Compliance</h3>
-                  <div class="panel-sub">Share of positions with a running SLA clock that are on time on every target (submit, fill, and hire deadlines) — including Offer Request, Filled (awaiting start), and On Hold, not just positions still being actively worked. Positions that haven't had their intake meeting yet aren't counted either way — their clock hasn't started. Fully closed or cancelled positions aren't counted either.</div>
-                  <div id="chartSlaCompliance"></div>
-                </div>
-                <div class="panel" style="grid-column: span 3;">
-                  <h3>Requisition Completion</h3>
-                  <div class="panel-sub">Share of assigned requisitions where the recruiter accepted and requested the intake meeting within 1 business day of Kickoff.</div>
-                  <div id="chartCompletion"></div>
-                </div>
-                <div class="panel" style="grid-column: span 6;">
-                  <h3>SLA Health</h3>
-                  <div class="panel-sub">How many positions are within, at risk of, or already past each SLA target — including Offer Request, Filled (awaiting start), and On Hold, not just positions still being actively worked; only fully closed or cancelled positions are left out. TTS counts business days from Kickoff and turns risk at 85% of its target; TTF/TTH count calendar days and turn risk once they pass their target, out past target+5 days.</div>
-                  <div id="chartSla"></div>
-                </div>
-                <!-- Antes vivia en Overview, compitiendo por espacio con Submitted Vs Expected —
-                     movido aqui porque esta lista ES el desglose posicion-por-posicion de los 3
-                     numeros de SLA Health justo arriba (mas los casos de Requisition Completion
-                     atrasados, que tambien viven en esta misma tarjeta): "SLA Health dice que 5
-                     estan Out Of SLA en TTF, aqui estan esas 5 exactas." Antes un alert-banner de
-                     ancho completo encima de los dash-tabs, visible sin importar en cual tab
-                     estuvieras — Nicolas señalo que eso "spameaba" el Team Dashboard. -->
-                <div class="panel" id="panelDashboardAttention" style="grid-column: span 6;">
-                  <h3>Needs Attention <span class="panel-details-count" id="dashboardAttentionCount"></span></h3>
-                  <div class="panel-sub">The specific positions behind the SLA Health numbers above (out of SLA or at risk) plus any stuck on Kickoff/Intake follow-up, most urgent first.</div>
-                  <div id="dashboardAttentionZone"></div>
-                </div>
-              </div>
-            </div>
-
-          </div>
+        </div>
       </section>
 
       <!-- ======================= POSITIONS ======================= -->
@@ -2160,7 +2125,8 @@
            Chart". Aqui vivia la seccion completa de Tracking (Needs Attention + lista + detalle
            acoplado + Activity de la req seleccionada + barra de Reassign en lote). Su edicion se
            movio al modal de detalle (#detailModal, ver canEditPosition()/renderDetailModal());
-           Needs Attention ya existe igual en SLA & Completion (renderDashboardAttentionBanner()), y
+           Needs Attention ya existe igual como banner arriba del Dashboard (renderDashboardAttentionBanner(),
+           antes en la pestaña SLA & Completion, eliminada 2026-12-01), y
            Reassign / Handoff vive ahora como boton dentro del modal (ver modalAccessZone). -->
 
       <!-- ======================= SSOT MANAGEMENT ======================= -->
@@ -2302,188 +2268,14 @@
         </div>
       </section>
 
-      <section class="view" id="view-guide">
-        <div class="guide-wrap">
-          <div class="callout prose"><b>What this is:</b> not instructions for using the tracker, this is the actual Irth requisition process end to end, who does what, when sourcing is allowed to start, and exactly how every SLA and allowance is defined.</div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>Who's Involved</h3>
-            <div class="panel-sub">The people and tools behind every requisition</div>
-            <ul>
-              <li><b>Cornerstone (us):</b> the RPO running this account end to end: JD review, market research and comp benchmarking, sourcing, screening, submissions, weekly reporting, and keeping the pipeline current in Spott.</li>
-              <li><b>Irth Solutions:</b> the client. A SaaS platform for critical infrastructure (pipeline integrity, damage prevention, land management).</li>
-              <li><b>Sara Howren, VP of Recruitment (Cornerstone):</b> keeps the overall commercial relationship with Irth healthy and moving day-to-day. Approved the original SLA targets together with Irth's stakeholders.</li>
-              <li><b>Nicolás Patarroyo:</b> named <i><b>Lead Talent Partner</b></i> for the account by Irth's People &amp; Culture/TA team — the primary point of contact on Cornerstone's side for the whole TA relationship, and personally runs requisitions himself like any other recruiter, not just an oversight role. Owns the account's business logic day-to-day: SLA compliance and candidate delivery.</li>
-              <li><b>Immy Nader, Talent Acquisition Coordinator, People &amp; Culture (Irth HR):</b> the day-to-day point of contact for the entire TA process. For anything beyond her scope, Kesha and Nicole are the escalation points.</li>
-              <li><b>Kesha Brown, People and Culture Coordinator (Irth HR):</b> sets the account's business-logic direction — SLA compliance, candidate delivery — and weighs in on which requisitions are viable to hand to Cornerstone.</li>
-              <li><b>Nicole Bell, VP, People &amp; Culture (Irth HR):</b> at the executive level, sets the account's business-logic direction and weighs in on which requisitions are viable to hand to Cornerstone.</li>
-              <li><b>The Hiring Manager:</b> owns alignment and decisions: intake, reviewing every submitted candidate, approving or rejecting them, giving feedback within SLA, and flagging any change in scope or requirements.</li>
-              <li><b>The Candidate:</b> completes the Workable application, confirms location and work authorization, attends scheduled interviews, and responds to Cornerstone's outreach.</li>
-              <li><b>KeyStone:</b> the AI sourcing tool, also used to publish the role to LinkedIn.</li>
-              <li><b>Spott:</b> the ATS where the entire pipeline is actually managed, regardless of where a candidate came from.</li>
-              <li><b>Workable:</b> Irth's careers page, and the system the hiring manager actually uses to review and approve submitted candidates.</li>
-            </ul>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>The Process, Start To Finish</h3>
-            <div class="panel-sub">Every requisition follows the same sequence, no step is ever assumed just because another one already happened</div>
-            <ol>
-              <li><b>Assignment.</b> A requisition technically exists the moment it's created in Workable, but it isn't formally assigned until Immy sends the assignment email, copying both the recruiter and the hiring manager. In practice, this is often preceded by a heads-up call where Immy confirms the requisitions are ready and already live on Irth's careers page, that live posting is exactly what a requisition's "Irth Careers Page" link points to. This assignment email is what the tracker calls <b>Kickoff</b>, and its date is the Kickoff Date.</li>
-              <li><b>Kickoff reply.</b> Nicolás, as Lead Talent Partner, always replies on that same email thread himself, introducing Cornerstone as the RPO to the hiring manager, naming the assigned recruiter if it isn't him, and explaining exactly how sourcing, submissions, feedback, and SLAs will work. This reply always follows the same fixed template, nothing here is improvised per role. If the requisition is handed to another recruiter to run day-to-day, that same email names Nicolás as the backup/escalation contact for it, with the assigned recruiter as its primary contact, so account leadership stays continuous without him becoming an operational bottleneck on every individual req.</li>
-              <li><b>Intake meeting requested, then held.</b> The recruiter asks for a 30-45 minute intake meeting (or, if the hiring manager can't make time, a short written substitute). <b>Non-negotiable rule: sourcing never starts before this happens</b>, not even if the role looks obvious or familiar. The JD alone is a starting point, almost always optimistic; the intake is what gives the real context to source against.</li>
-              <li><b>JD & sourcing prep.</b> With real context from the intake in hand, the recruiter builds three separate things: an internal JD (Cornerstone's own working document, never published anywhere), a public JD for KeyStone/LinkedIn with the client's identity anonymized, and the sourcing criteria fed into KeyStone's AI Sourcing engine. The AI's own auto-generated filters are a starting point, not the final word, the recruiter's own criteria from what was actually agreed in the intake take priority.</li>
-              <li><b>Sourcing.</b> Starts only after the intake, never before, see <b>Sourcing Channels</b> below for the three ways a candidate can enter the pipeline.</li>
-              <li><b>Screening, submission.</b> Screened candidates get invited to complete their official Workable application, that's what creates the "Submitted" profile the hiring manager actually reviews — logged as soon as you'd stand behind them, no need to wait and group several together first (see <b>Submission Cadence</b> below).</li>
-              <li><b>Interviews.</b> Candidates who advance go through some combination of Technical Interview, Hiring Manager Interview, and Executive Review (HR, board members, or the executive team — not every role reaches this one), Technical is usually first but the real order varies by role. Each round runs its own feedback and decision cycle, see <b>Feedback SLA vs. Decision SLA</b> below.</li>
-              <li><b>Offer Stage.</b> Once the hiring manager confirms in firm, it moves to Irth's internal team to process, see <b>Offer Stage Mechanics</b> below for the exact cadence.</li>
-              <li><b>Placement.</b> Closes only when the candidate's actual start date arrives, not when they sign the offer, a signed offer can still fall through before day one.</li>
-            </ol>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>Requisition Completion</h3>
-            <div class="panel-sub">The two checkpoints between Kickoff and the intake meeting, and which one actually counts against the recruiter</div>
-            <ul>
-              <li><b>Accept &amp; Request Intake (Recruiter Owned):</b> within <b>1 business day</b> of Kickoff, the recruiter accepts the requisition and requests the intake meeting with the hiring manager. This is the only piece of Requisition Completion counted as a real recruiter miss.</li>
-              <li><b>Intake Meeting Held (Follow-Up Only):</b> once requested, the target is <b>3 business days</b> for the intake meeting to actually happen. This step depends on the hiring manager's availability, not the recruiter, so it never counts against them directly, it only surfaces as a reminder to follow up or, past target, to escalate to Immy Nader.</li>
-              <li>Added together, these two targets put the intake meeting at <b>4 business days</b> after Kickoff, inside the <b>5-business-day ceiling</b> Immy Nader holds Irth to for getting it scheduled. She has direct visibility into hiring managers' calendars and proactively pushes if one goes unresponsive, so a requisition rarely needs the full 5 days in practice.</li>
-              <li><b>Handoff Context Confirmed (Recruiter Owned):</b> when a requisition is reassigned from one recruiter to another instead of arriving fresh from Irth, "Accept &amp; Request Intake" is replaced by this instead, same <b>1 business day</b> target, counted from the handoff date. The receiving recruiter isn't re-doing the intake, but they do have to confirm they actually have real context (looped into the original kickoff thread, plus either the post-intake notes or a hiring manager already calibrated by email) before the requisition is fully theirs.</li>
-            </ul>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>Sourcing Channels</h3>
-            <div class="panel-sub">Three ways a candidate enters the pipeline, and why only one of them needs manual work</div>
-            <ul>
-              <li><b>Passive:</b> sourced manually in KeyStone and added to a shortlist. They're automatically invited to either an AI interview or a Screening Interview with the recruiter.</li>
-              <li><b>Active:</b> candidates who apply directly through the role's LinkedIn posting. They only count as an applicant once they click "Finish your application" on the careers page, anyone who starts a profile but doesn't finish it is never added to the pipeline.</li>
-              <li><b>Direct & referred:</b> candidates who apply straight through Irth's own Workable careers page, or come in as an employee referral. Unlike the other two, these don't flow into Spott automatically, the recruiter has to add them manually. Once added, they go through the exact same evaluation as anyone else, this only changes how they enter, not how they're processed.</li>
-              <li>Regardless of channel, the actual call that gets booked with a recruiter is always a <b>Screening Interview</b>, there's no separate "intro call" format, whether or not the candidate completed the AI interview first.</li>
-            </ul>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>Tags & Status Colors</h3>
-            <div class="panel-sub">What every badge, chip, and color across the tracker actually means</div>
-            <p style="margin:0; font-weight:600; color:var(--text-primary);">SLA status colors (SLA and Requisition Completion cards)</p>
-            <ul>
-              <li><b>Within SLA</b> (green): on track, inside target.</li>
-              <li><b>At Risk</b> (yellow): approaching the target, not past it yet.</li>
-              <li><b>Out Of SLA</b> (red): past target.</li>
-              <li><b>Not Started</b> (gray): this metric's clock hasn't started yet, its starting date isn't filled in.</li>
-            </ul>
-            <p style="margin:12px 0 0; font-weight:600; color:var(--text-primary);">SLA / Requisition Completion tags</p>
-            <ul>
-              <li><b>Official SLA:</b> a real, contractual KPI agreed with Irth (TTS only).</li>
-              <li><b>Internal Goal:</b> an internal health metric Cornerstone tracks, not a contractual KPI with the client (TTF, TTH).</li>
-              <li><b>Recruiter Owned:</b> counted as a real recruiter miss if it goes out of target.</li>
-              <li><b>Follow-Up Only:</b> never counted against the recruiter, it only surfaces as a reminder to follow up or escalate.</li>
-            </ul>
-            <p style="margin:12px 0 0; font-weight:600; color:var(--text-primary);">Activity badges</p>
-            <ul>
-              <li><b>Milestone:</b> generated automatically the moment a Timeline date (Kickoff, Intake Meeting Requested, Intake Meeting, Submission, Fill, Hire) is filled in.</li>
-              <li><b>Status Change:</b> generated automatically whenever the requisition's status changes.</li>
-              <li><b>Next Step:</b> automatic guidance suggesting what to do next for the current status.</li>
-              <li><b>Action:</b> a specific action the recruiter actually took (e.g., accepting an assignment), logged automatically the moment they took it.</li>
-              <li><b>Remark:</b> a free-text note someone wrote manually.</li>
-            </ul>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>SLAs & Targets</h3>
-            <div class="panel-sub">What each metric actually measures, and where its clock starts</div>
-            <div class="callout prose"><b>Time To Submit (TTS)</b> is the official KPI on this account. Its clock starts the business day after the intake meeting, never at kickoff. Target: <b>7-9 business days</b> for the first batch.</div>
-            <p style="margin:12px 0 0;">Time To Fill and Time To Hire are internal health metrics, not contractual KPIs with the client, they exist to flag when a requisition needs attention.</p>
-            <ul>
-              <li><b>Time To Fill (TTF):</b> same start point as TTS, ends when Irth confirms by email that the hiring manager sent the Offer Request. This is the edge of Cornerstone's scope in the process. Target: <b>30-40 calendar days.</b></li>
-              <li><b>Time To Hire (TTH):</b> same start point, ends when the candidate signs the contract (the requisition moves to Hired), not on their first day. The first day is tracked separately: once it arrives, the requisition moves to Placed. Target: <b>40-50 calendar days.</b></li>
-            </ul>
-            <p style="margin:12px 0 0; font-weight:600; color:var(--text-primary);">Health buckets (reference only, not a hard pass/fail rule):</p>
-            <ul>
-              <li>30-35 days: excellent</li>
-              <li>36-40 days: healthy, on track</li>
-              <li>41-45 days: at risk, needs attention</li>
-              <li>46+ days, with no Pivot SLA in play: outside the expected range</li>
-            </ul>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>The Pivot SLA</h3>
-            <div class="panel-sub">The one allowance that can extend TTF/TTH, and exactly when it applies</div>
-            <div class="callout prose"><b>Updated 2026-09-19</b> — the trigger is no longer "100% of a batch rejected." In practice, a hiring manager can accept candidates from the initial and follow-up batches and still keep asking for more, without rejecting anything outright. The normal cycle is now <b>initial batch (3-5) + one follow-up batch (3-5) = 6-10 candidates total</b>, no allowance needed, no matter how many of those get rejected.</div>
-            <p>The Pivot SLA is evaluated once a <b>third batch (or beyond)</b> is needed for the same requisition — whether that's from full rejection, partial rejection, or simply the hiring manager wanting more — reaching a third batch after a full normal cycle is itself the signal something's misaligned.</p>
-            <ul>
-              <li><b>Real requirement before a third batch: a calibration call with the hiring manager.</b> A third batch is never sent blind — recalibrating what's not working comes first. This is required regardless of whether the Pivot SLA ends up approved or not; the calibration call is the real gate, not the approval.</li>
-              <li><b>Sending and logging the third batch itself never waits on Pivot SLA approval</b> (only on the calibration call above) — the recruiter sends the candidates and logs it either way, whether Lead/Immy approve, take a while, or deny it. The approval only decides whether TTF/TTH gets the allowance, never whether the work can continue.</li>
-              <li><b>Allowance:</b> +11 to 13 calendar days on TTF/TTH, equivalent to a full new sourcing cycle. Applies once per requisition.</li>
-              <li><b>Attribution is decided against the Intake Summary</b>, the one document that acts as the objective record of what was actually agreed: if the batches sent so far matched what was agreed there and a third one is needed anyway, the allowance applies. If the batches didn't match what was agreed, the recruiter is attributed, the clock keeps running with no allowance, and the batch itself was still sent and logged either way.</li>
-              <li>If the real issue is a genuinely limited talent pool or uncompetitive approved compensation, Talent Mapping and/or Compensation Market Analysis are used as evidence, both to justify the allowance and to reset expectations with the hiring manager.</li>
-              <li><b>Approval, two layers, deliberately:</b> Nicolás, as Lead Talent Partner, makes the first call, evaluated against the Intake Summary. If another recruiter is working the requisition, they present the case to Nicolás first. But it isn't confirmed until <b>Immy Nader signs off too</b>, on Irth's side — this runs in parallel to the actual work, it never blocks it.</li>
-              <li>This only ever applies once per requisition. If the same pattern repeats after the allowance was already used, that's no longer an alignment problem, it's a deeper issue that needs to be escalated, not another allowance.</li>
-            </ul>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>Submission Cadence</h3>
-            <div class="panel-sub">Why candidates are delivered curated and on a steady pace, not dumped all at once</div>
-            <div class="callout prose"><b>Updated 2026-10-14</b> — candidates no longer have to be grouped into a batch of 3-5 before they can be logged. Log each one (with their name, in Submission Batches) as soon as you'd genuinely stand behind them — the business now needs people going in as they're ready, not held back to form a group. "Batch" in the tracker is still the grouping Submission Batches uses internally (by date, for SLA/tracking purposes) — it's no longer something you have to assemble before you're allowed to submit.</div>
-            <ul>
-              <li><b>First candidates:</b> pre-screened and logged as they're ready, starting within 7-9 business days of the intake meeting — never held back waiting for 2 more to show up.</li>
-              <li><b>Keep adding</b> qualified candidates as they clear screening, roughly every 5 business days if the pipeline allows it, pulled from the pipeline already in progress, sourcing never restarts from zero. This is the normal cycle — <b>it never requires the ones already submitted to have been rejected in full</b>, the hiring manager can simply keep asking for more without having rejected anything.</li>
-              <li><b>A third round of submissions (or beyond)</b> requires a calibration call with the hiring manager first — never sent blind. Once that call happens, candidates keep going in and get logged like any other, <b>without waiting on Pivot SLA approval</b> (see above) — that approval only decides whether TTF/TTH gets the allowance, never whether work can continue.</li>
-              <li><b>Why curated, never a dump:</b> submitting as-you-go is still a promise that every profile is worth the hiring manager's time — sending 10+ unvetted profiles at once just because they exist signals the screening wasn't rigorous enough, that's not the same thing as submitting steadily.</li>
-              <li>The hiring manager doesn't shortlist, they receive already-curated candidates and only approve or reject each one. Rejection reasons get logged and used to sharpen who gets submitted next.</li>
-            </ul>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>Feedback SLA vs. Decision SLA</h3>
-            <div class="panel-sub">The single most common point of friction in the whole process, and the most costly one to get wrong</div>
-            <div class="callout prose"><b>These are two different things, and confusing them is what breaks candidate experience.</b> It's completely fine for a hiring manager to take real time deciding who to advance, comparing candidates, thinking it over. What's never fine is silence: even a first impression, not the final call, has a fixed clock.</div>
-            <ul>
-              <li><b>Feedback SLA — 1-3 business days:</b> after any submission or interview stage, positive or negative, logged directly in Workable's Review tab as a formal evaluation (a SOC 2 compliance requirement, not just a courtesy). This clock runs regardless of whether the real decision to advance is still pending.</li>
-              <li><b>If it's missed:</b> the recruiter pauses that specific candidate (nothing moves without documented feedback), escalates immediately to <b>Immy Nader</b>, and <b>the whole requisition automatically goes On Hold</b>. This isn't a judgment call made case by case, it's automatic, precisely so process discipline never depends on someone deciding in the moment whether an exception is worth making. If that escalation itself stalls, the next level up is Kesha Brown, then Nicole Bell, VP, People & Culture.</li>
-              <li><b>Decision SLA — 3 business days after feedback lands:</b> once feedback is in and the hiring manager wants to move someone forward, the next step needs to be decided within 3 business days. Evaluated per candidate, never waiting for the rest of the batch to finish interviewing, so a strong candidate's progress isn't delayed by the rest of the batch.</li>
-              <li><b>Exception — internal candidates:</b> sometimes the hiring manager reveals, partway through, that the role is also open to an internal Irth candidate, and wants that process to resolve first before deciding on external candidates already interviewed. This is a legitimate business reason, never treated as an SLA violation, but it has to be explicitly stated by the hiring manager, not just inferred from silence, that's what the tracker's <b>On Hold — Internal Candidates</b> status is for. No fixed deadline applies, but a weekly check-in still happens, and only the decision on already-interviewed external candidates pauses, sourcing and screening elsewhere on the requisition keeps moving.</li>
-            </ul>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>Offer Stage Mechanics</h3>
-            <div class="panel-sub">What happens once a requisition moves past Cornerstone's scope, and why it matters for TTF/TTH accuracy</div>
-            <ul>
-              <li><b>Feedback first, always:</b> Irth won't process any Offer Request until the hiring manager's feedback is already logged in Workable, the same feedback discipline from earlier in the process, applied one more time before an offer goes out.</li>
-              <li><b>Weekly cadence:</b> Irth processes Offer Requests on <b>Wednesdays</b>. Send it before Wednesday, and the candidate hears from Irth that same Wednesday or the next day.</li>
-              <li><b>Verbal first, formal letter after:</b> Irth calls the candidate with a verbal offer before anything goes out in writing, the formal letter (to HR, IT, and Payroll, to coordinate onboarding) follows once the candidate has verbally accepted.</li>
-              <li><b>Payroll timing:</b> Irth pays biweekly and prefers start dates between the 1st and the 15th of the month, so a new hire's first paycheck doesn't land prorated to almost nothing.</li>
-              <li>This whole stage sits outside Cornerstone's control, which is why the hand-off email to Immy always asks for two dates, not to relay to the candidate, just to keep TTF/TTH honest: the exact date the Offer Request went out, and the confirmed start date once it's set.</li>
-            </ul>
-          </div>
-
-          <div class="panel" style="margin-bottom:14px;">
-            <h3>Capacity & Workload Weighting</h3>
-            <div class="panel-sub">Why 10 requisitions isn't the same workload for every recruiter</div>
-            <p>A recruiter with 10 requisitions all in active sourcing is carrying a very different load than one with 10 requisitions mostly sitting in Offer Stage waiting on Irth. Raw headcount hides that difference, so the tracker weights each requisition by how much real effort its current stage actually takes, and adds those weights up instead of just counting reqs.</p>
-            <ul style="margin-top:10px;">
-              <li>Kickoff sent, before intake: <b>0.25</b> — prep work (market research, comp analysis), real but light.</li>
-              <li>Intake done, no batch out yet: <b>0.5</b> — building the first batch, effort ramping up.</li>
-              <li>Sourcing / batch in progress: <b>1.0</b> — peak active effort, the reference point every other weight is calibrated against.</li>
-              <li>Candidates in interviews: <b>0.5</b> — less sourcing, but real follow-up and coordination.</li>
-              <li>Offer Stage: <b>0.25</b> — outside Cornerstone's operational scope, mostly waiting on Irth.</li>
-              <li>Placement confirmed, start date pending: <b>0.1</b> — effectively closed.</li>
-              <li>On Hold: <b>0.1</b> — paused, no active effort, but still an open requisition that will eventually need attention.</li>
-            </ul>
-            <p style="margin-top:10px;"><b>10</b> requisitions (raw count) is the target, <b>12</b> is the real max, an exception to lean on temporarily, never the norm — the raw count is what decides whether a new requisition can still be assigned, not the weighted number (that one only measures effort intensity).</p>
-          </div>
-
-          <div class="panel" style="margin-bottom:0;">
-            <h3>Changing A JD After It's Published</h3>
-            <div class="panel-sub">Who actually owns the JD once it's live on Irth's careers page</div>
-            <p>The JD that Irth publishes on Workable when the requisition is created is the official source of truth, it can't just be overwritten. If a hiring manager asks for a change to it (this usually comes up after they see the Intake Summary), that request goes to Immy Nader, the one who actually edits what's published. Cornerstone's own Internal JD is a working copy for the team's use, faithful to that original, never a replacement for it.</p>
-          </div>
-        </div>
-      </section>
+      <!-- 2026-12-01 (Nicolas): aqui vivia la seccion completa "Process & SLA Guide" (#view-guide).
+           Eliminada por completo junto con su nav-item, su CSS (.guide-wrap) y su entrada en
+           TITLES. Describia el proceso viejo, ya reemplazado por el skill
+           irth-solutions-recruiting-workflows v3.0: batches de 3-5 y follow-ups cada 5 dias, TTS de
+           7-9 dias, el Pivot SLA, "el Lead siempre responde el kickoff" (la distincion Lead vs
+           reclutador), intake de 30-45 min, feedback 1-3 dias + decision 3 dias aparte, la pestaña
+           "Review" de Workable (ahora Evaluation). El skill lista varios de estos en "Lo que ya no
+           existe (no reintroducir)"; la fuente de verdad del proceso es el skill, no esta pagina. -->
 
     </div>
   </div>
@@ -2565,7 +2357,9 @@
         <div id="modalFacts"></div>
       </div>
       <div class="modal-col-right">
-        <div class="modal-section-title">SLA <span id="pivotSlaBadge"></span></div>
+        <!-- 2026-12-01: aqui vivia #pivotSlaBadge ("Pivot SLA active (+12d)"). El Pivot SLA ya no
+             existe (skill irth-solutions-recruiting-workflows v3.0, "Lo que ya no existe"). -->
+        <div class="modal-section-title">SLA</div>
         <div class="sla-grid" id="modalSlaGrid"></div>
 
         <div class="modal-section-title" id="modalCompletionTitle">Requisition Completion</div>
@@ -2707,12 +2501,13 @@
 </div>
 
 <!-- ======================= LOG SUBMISSION BATCH MODAL ======================= -->
-<!-- Un batch = un grupo de candidatos (tipicamente 3-5) enviado al hiring manager de una vez.
+<!-- Un batch = un grupo de candidatos enviado al hiring manager de una vez.
      Batch Type ya no se elige a mano: batch #1 = "Initial" (fija Submission Date automaticamente),
-     #2 = "Follow-up" (ciclo normal, sin nada especial), #3+ = "Pivot Follow-up" — pero el gate
-     real para el #3+ es que ya haya pasado una calibration call (p.calibrationCallDate), NUNCA
-     la aprobacion del Pivot SLA (esa solo protege la metrica TTF/TTH, ver "The Pivot SLA" en la
-     guia) — ver openLogBatchModal() para el detalle completo de los 2026-09-19. -->
+     cualquier otro = "Follow-up". 2026-12-01: antes el #3+ era "Pivot Follow-up" y exigia una
+     calibration call + la pantalla Request/Pending Pivot SLA (#pivotRequestState/#pivotPendingState)
+     antes de dejar loguearlo. Todo eso se elimino: el Pivot SLA ya no existe (skill
+     irth-solutions-recruiting-workflows v3.0, "Lo que ya no existe"), y con envios continuos
+     (18-slas.md) no hay un "tercer batch" que bloquear. -->
 <div class="modal-overlay" id="logBatchModal">
   <div class="modal-card" style="max-width:480px;">
     <div class="modal-head">
@@ -2775,36 +2570,6 @@
       <div class="form-actions">
         <button class="btn primary" type="button" id="logBatchSave">Save Batch</button>
       </div>
-    </div>
-
-    <div id="pivotRequestState" style="display:none;">
-      <div class="panel-sub" style="margin:0 0 10px;">A batch beyond the normal initial + follow-up cycle needs a calibration call with the hiring manager first — sending more candidates blind risks the same result. Explain why below, against the Intake Summary; this also sends a request to CGP TA (Nicolás Patarroyo, Lead Talent Partner) and Irth TA (Immy Nader) to approve the Pivot SLA, which decides separately whether the TTF/TTH allowance applies.</div>
-      <div class="form-grid">
-        <div class="form-field full"><label>Why is a calibration call needed?</label><textarea id="pivotJustificationInput" rows="4" placeholder="e.g. Hiring manager rejected the full batch, candidates matched the Intake Summary, pool looks genuinely limited at the approved compensation..."></textarea></div>
-      </div>
-      <div class="form-actions">
-        <button class="btn primary" type="button" id="pivotRequestSave">Request Pivot SLA</button>
-      </div>
-    </div>
-
-    <div id="pivotPendingState" style="display:none;">
-      <div class="panel-sub" style="margin:0 0 10px;">Pivot SLA requested <span id="pivotPendingDate"></span>. Log the calibration call date below once it happens — that's what unblocks the next batch. The approvals below only decide whether the TTF/TTH allowance applies, they're not a precondition to keep working.</div>
-      <div class="callout prose" id="pivotPendingJustification" style="margin-bottom:14px;"></div>
-      <div class="facts-grid" style="margin-bottom:14px;">
-        <div>
-          <div class="fact-label">Approved By CGP TA</div>
-          <div id="pivotLeadStatus"></div>
-        </div>
-        <div>
-          <div class="fact-label">Confirmed By Irth TA</div>
-          <div id="pivotImmyStatus"></div>
-        </div>
-      </div>
-      <div class="form-grid" style="margin-bottom:10px;">
-        <div class="form-field"><label>Calibration Call Date</label><input type="date" id="calibrationCallDateInput"></div>
-        <div class="form-field" style="align-self:end;"><button class="btn ghost small" type="button" id="calibrationCallSave">Save</button></div>
-      </div>
-      <div class="sla-grid" id="calibrationCallCard"></div>
     </div>
 
     <div class="panel-sub" id="logBatchMsg" style="margin-top:8px;"></div>
@@ -3315,7 +3080,7 @@ const STATUS_DATE_FIELD = {
 const STATUS_GUIDANCE = {
   // Terminologia estandarizada (Nicolas, 2026-09-17): "Kickoff Note", nunca solo "Kickoff" a
   // secas ni "Kickoff email" — mismo nombre exacto que usan los chips/titulos de
-  // guidanceDeliverablesFor() (Recruiter Kickoff Note / Lead Kickoff Note), para que no haya dos
+  // guidanceDeliverablesFor() (hoy un solo "Kickoff Note"), para que no haya dos
   // formas distintas de referirse al mismo entregable en pantallas distintas.
   "Kickoff": "Send the Kickoff Note to the hiring manager today (introduce yourself, explain how the process works, request the intake meeting), then confirm below once it's sent. Don't start sourcing yet — use the time before the intake for market research and comp analysis, never for candidate outreach.",
   // Nicolas, 2026-09-19: "or, if it turns out... waive it instead. Sourcing can't start until one
@@ -3415,8 +3180,8 @@ function kickoffProcessSectionsHtml(){
     </ul>`;
 }
 // Solo el primer nombre del hiring manager en el saludo de estas notas ("Hi Kyle," no "Hi Kyle
-// Murphy,") — Nicolas pidio esto para las 3 variantes de Kickoff Note por igual (lead o
-// recruiter). El resto del cuerpo (donde se nombra el rol/req) sigue usando el nombre completo si
+// Murphy,") — Nicolas lo pidio para el Kickoff Note (hoy una sola nota, ver kickoffNote en
+// DELIVERABLE_TEMPLATES; antes eran 3 variantes lead/recruiter). El resto del cuerpo (donde se nombra el rol/req) sigue usando el nombre completo si
 // se necesitara en otro lado, esto solo afecta el saludo.
 function firstName(fullName){
   return (fullName || "").trim().split(/\s+/)[0] || "";
@@ -3439,31 +3204,21 @@ function roleWorkableLinkHtml(p){
 // presento antes de mandar el tuyo"); body es el HTML real (strong/ul/li reales, nunca markdown
 // sin convertir — regla explicita del Master Prompt para que el copiado quede listo para pegar).
 const DELIVERABLE_TEMPLATES = {
-  leadKickoffA: p => ({
-    title: "Kickoff Note (You're The Recruiter)",
-    subtitle: "You're both the Lead Talent Partner and the recruiter running this requisition day-to-day — one note, sent to the hiring manager, no separate recruiter to introduce.",
+  // BUG REAL 2026-12-01 (Nicolas, skill irth-solutions-recruiting-workflows v3.0, "Lo que ya no
+  // existe (no reintroducir)": "el Lead Kickoff Note (Template 1A), la distincion entre Lead y
+  // reclutador"): aqui vivian leadKickoffA ("Kickoff Note (You're The Recruiter)", solo cuando el
+  // reclutador era el Lead), leadKickoffB (el "Lead Kickoff Note (short)" que el Lead mandaba
+  // PRIMERO presentando al reclutador) y recruiterKickoff (que le decia al reclutador que esperara
+  // a que el Lead mandara la suya antes). Colapsadas en UNA sola nota para todo req, la mande quien
+  // la mande: el skill (02-kickoff-plazos.md) es explicito en que "Es un solo template para todos
+  // los roles, narrado por el Talent Partner que lleva el req", y SKILL.md: "El Lead Talent
+  // Partner tambien trabaja roles como cualquier otro, no hay un flujo distinto para el Lead".
+  // El cuerpo es el de recruiterKickoff tal cual (ya era generico, con el nombre real del
+  // reclutador asignado); solo se quitaron subtitle/note, que asumian una nota previa del Lead.
+  kickoffNote: p => ({
+    title: "Kickoff Note",
+    subtitle: `Sent by ${escapeHtml(p.recruiter || "the assigned recruiter")} as a Reply All on the kickoff email thread, so everyone already copied stays on it.`,
     note: null,
-    body: `
-      <p>Hi ${escapeHtml(firstName(p.hiringManager) || "[Hiring Manager]")},</p>
-      <p>My name is Nicolas, I'm the Lead Talent Partner assigned to the ${escapeHtml(p.title || "[Role]")} (${escapeHtml(p.id || "[Job Code]")}) requisition.</p>
-      <p>As part of the RPO partnership between Cornerstone and Irth Solutions, I wanted to reach out to align on how we'll work together, given this requires your ownership as the hiring manager. We'll keep all process documentation and feedback logged directly in Workable throughout.</p>
-      ${kickoffProcessSectionsHtml()}
-      <p>Thank you for your collaboration on this. Looking forward to working with you.</p>`
-  }),
-  leadKickoffB: p => ({
-    title: "Lead Kickoff Note (short)",
-    subtitle: `Variant B — ${escapeHtml(p.recruiter || "the assigned recruiter")} owns this requisition day-to-day. This short note just introduces them; it's sent first, before their own Recruiter Kickoff Note.`,
-    note: null,
-    body: `
-      <p>Hi ${escapeHtml(firstName(p.hiringManager) || "[Hiring Manager]")},</p>
-      <p>My name is Nicolas, I'm the Lead Talent Partner for the Irth Solutions account. ${escapeHtml(p.recruiter || "[Recruiter]")} is your dedicated Talent Partner for the ${escapeHtml(p.title || "[Role]")} (${escapeHtml(p.id || "[Job Code]")}) requisition, and will own this search day-to-day. [He/She] will reach out shortly to walk you through how we'll work together.</p>
-      <p>I stay closely involved supporting [him/her] on this requisition, so if anything urgent comes up (a calibration call, or anything that can't wait), I'm here to help move things along.</p>
-      <p>Looking forward to working with you.</p>`
-  }),
-  recruiterKickoff: p => ({
-    title: "Recruiter Kickoff Note",
-    subtitle: `Sent by ${escapeHtml(p.recruiter || "the assigned recruiter")}, in the same email thread, right after the Lead Kickoff Note above.`,
-    note: `Before sending this, make sure ${LEAD_TALENT_PARTNER} has already sent the short Lead Kickoff Note above in this same thread, introducing you to the hiring manager — that's what opens the door for this one. Not a hard blocker if you can't wait, but sending yours first would be out of order.`,
     body: `
       <p>Hi ${escapeHtml(firstName(p.hiringManager) || "[Hiring Manager]")},</p>
       <p>My name is ${escapeHtml(p.recruiter || "[Recruiter]")}, I'll be your dedicated Talent Partner for the ${escapeHtml(p.title || "[Role]")} (${escapeHtml(p.id || "[Job Code]")}) requisition.</p>
@@ -3472,7 +3227,7 @@ const DELIVERABLE_TEMPLATES = {
       <p>Looking forward to working together.</p>`
   }),
   // recruiterKickoffOrganic se elimino 2026-12-01 junto con el chip Organic/New (ver
-  // organicHiringManagerNames() mas abajo) — Nicolas confirmo que el tracker ya no decide esto,
+  // knownHiringManagerNames() mas abajo) — Nicolas confirmo que el tracker ya no decide esto,
   // el chat de Claude por rol (seeded con el skill) guia el kickoff ahora sin esta distincion.
   // Template 11 del Master Prompt (seccion 15) — a diferencia de Kickoff, el candidato en si nunca
   // vive en el req a nivel de posicion (solo existe una vez logueado en un batch, ver
@@ -3561,23 +3316,13 @@ const DELIVERABLE_TEMPLATES = {
 // todos de una sola vez.
 function guidanceDeliverablesFor(p){
   if(p.status === "Kickoff"){
-    // El contenido de leadKickoffA ya estaba bien adaptado (un solo correo, en primera persona,
-    // sin presentar a nadie mas) para cuando el Lead Talent Partner es tambien el reclutador
-    // asignado — pero el LABEL del chip seguia diciendo lisa y llanamente "Lead Kickoff Note",
-    // igual que en el otro caso (leadKickoffB), donde SI es un Lead presentando a un reclutador
-    // aparte. Nicolas, viendo su propio req: "esa nota no tiene el nombre correcto" — el label
-    // sugeria la nota equivocada aunque el contenido real ya fuera el correcto.
-    // 2026-09-17, Nicolas: "ahi no es necesario ponerle el lead kickoff note ya que eso es solo
-    // para mi como Lead" — leadKickoffB es un correo que EL manda (presentando al reclutador
-    // asignado), nunca algo que David/otro reclutador tenga que enviar, asi que no pertenece en
-    // el Next Step de SU req — ahi solo importa lo que el reclutador asignado tiene que hacer.
-    // Deferido a proposito (no resuelto aqui): un lugar aparte donde Nicolas pueda ver/gestionar
-    // sus propios Lead Kickoff Notes pendientes para reqs que el no recluta directamente.
-    // La rama Organic/New (recruiterKickoffOrganic) se elimino 2026-12-01 — ver el comentario
-    // junto a DELIVERABLE_TEMPLATES. Una sola nota de reclutador, sin importar si el hiring
-    // manager ya es conocido o no.
-    if(p.recruiter === LEAD_TALENT_PARTNER) return [{id:"leadKickoffA", label:"Kickoff Note (You're The Recruiter)"}];
-    return [{id:"recruiterKickoff", label:"Recruiter Kickoff Note"}];
+    // 2026-12-01 (Nicolas, skill v3.0: "la distincion entre Lead y reclutador" ya no existe): aqui
+    // vivia la rama `p.recruiter === LEAD_TALENT_PARTNER` que elegia leadKickoffA para el Lead y
+    // recruiterKickoff para todos los demas (y, antes, la rama Organic/New). Ahora es UNA sola nota
+    // para cualquier req, sin importar quien la lleve ni si el hiring manager ya es conocido — ver
+    // kickoffNote en DELIVERABLE_TEMPLATES. LEAD_TALENT_PARTNER sigue existiendo, pero solo para
+    // permisos de edicion (canEditPosition()), que es otra distincion real y legitima.
+    return [{id:"kickoffNote", label:"Kickoff Note"}];
   }
   // Master Prompt, Checkpoint 2a (seccion 1): el Script de Intake Meeting se prepara "listo justo
   // antes de la llamada" una vez el hiring manager confirma fecha/hora — que en este tracker es
@@ -3646,8 +3391,9 @@ function nextStepCtaHtml(p){
     // deberian pasar" — tenia razon. El Master Prompt (secciones 5 y 5-Template 3B) distingue
     // 2 documentos DISTINTOS para este mismo checkpoint: Post Intake Meeting Notes (Template 3,
     // solo si hubo llamada real) vs. Role Understanding Summary (Template 3B, cuando nunca hubo
-    // llamada — construido del JD + lo confirmado por escrito). Mismo proposito (referencia para
-    // Pivot SLA/calibration), documento distinto segun el camino.
+    // llamada — construido del JD + lo confirmado por escrito). Mismo proposito (referencia de lo
+    // acordado con el hiring manager), documento distinto segun el camino. (2026-12-01: antes decia
+    // "referencia para Pivot SLA/calibration"; el Pivot SLA ya no existe.)
     if(!p.intakeSummarySentDate){
       const label = p.status === "Intake Pending" ? "Confirm Post Intake Meeting Notes Sent" : "Confirm Role Understanding Summary Sent";
       return `<br><button type="button" class="fact-edit-link" id="nextStepPrimaryBtn" style="margin-top:4px; display:inline-block;">${label} &rarr;</button>${msg}`;
@@ -3728,9 +3474,13 @@ function nextStepGuidanceText(p){
       // Waived: nunca hubo llamada -> Role Understanding Summary (Template 3B), construido del
       // JD + lo que se confirmo por escrito con el hiring manager o el equipo interno de Irth —
       // nunca se habla de "lo discutido" porque no hubo conversacion que resumir.
+      // 2026-12-01: se quito "It's your reference later if the Pivot SLA ever applies" de los 2
+      // textos — el Pivot SLA ya no existe (skill v3.0, "Lo que ya no existe"). El proposito real
+      // que queda es el mismo de 03-intake.md: el registro de lo acordado, y que el hiring manager
+      // pueda corregir algo.
       return isHeld
-        ? `The intake meeting already happened (held on ${escapeHtml(p.intake || "")}) — send the Post Intake Meeting Notes to the hiring manager, covering what was actually discussed (must-haves, nice-to-haves, comp expectations, timeline), then confirm below once it's sent. It's your reference later if the Pivot SLA ever applies, and it gives the hiring manager a chance to flag anything that needs correcting.`
-        : `The intake meeting was waived (see the reason on file above) — since there was no live call, send the Role Understanding Summary instead, built from the JD and whatever the hiring manager or Irth's internal team confirmed in writing, then confirm below once it's sent. It serves the same purpose as the Post Intake Meeting Notes would for a held meeting — your reference later if the Pivot SLA ever applies — just built without a live conversation.`;
+        ? `The intake meeting already happened (held on ${escapeHtml(p.intake || "")}) — send the Post Intake Meeting Notes to the hiring manager, covering what was actually discussed (must-haves, nice-to-haves, comp expectations, timeline), then confirm below once it's sent. It's the record of what was agreed, and it gives the hiring manager a chance to flag anything that needs correcting.`
+        : `The intake meeting was waived (see the reason on file above) — since there was no live call, send the Role Understanding Summary instead, built from the JD and whatever the hiring manager or Irth's internal team confirmed in writing, then confirm below once it's sent. It serves the same purpose as the Post Intake Meeting Notes would for a held meeting (the record of what was agreed), just built without a live conversation.`;
     }
     // BUG REAL (Nicolas, 2026-10-01 — ver el mismo comentario en nextStepCtaHtml()): reqs reales
     // ya confirmados ANTES de que "Job Creation" existiera (SE-014/017/018/019) se quedaban con
@@ -3985,10 +3735,9 @@ function dashboardPositions(){
 function renderDashboardPanels(){
   renderPendingAssignments();
   renderKpis();
-  renderSlaChart();
-  renderSlaMeter();
-  renderCompletionChart();
-  renderAvgTtsChart();
+  // 2026-12-01: aqui se llamaban renderSlaChart()/renderSlaMeter()/renderCompletionChart() (las 3
+  // tarjetas de la pestaña SLA & Completion, eliminada) y renderAvgTtsChart() (Average Time To
+  // Submit, eliminado a pedido de Nicolas). Ninguna de las 4 existe ya.
   renderDashboardAttentionBanner();
   // Se refresca en cada render (no solo al conectar) para que no se quede viejo despues de un
   // cambio de identidad (PIN login, Switch To Public Access) o del auto-refresh de 2 minutos.
@@ -4013,64 +3762,10 @@ function renderSidebarProfile(){
       <div class="team-title">${escapeHtml(title)}</div>
     </div>`;
 }
-// Metrica PERSONAL ("Your average TTS"): antes solo existia dentro de tu propio workspace. Sin
-// workspaces (2026-11-30), se muestra a quien tenga identidad real de reclutador (MY_RECRUITER_NAME)
-// y se calcula solo sobre SUS propias reqs (dueño, no invitado — el TTS de una req compartida sigue
-// siendo responsabilidad de su dueño). Sin identidad, el panel se oculta, igual que antes en Team.
-// BUG REAL encontrado 2026-09-21 (Nicolas: "no entiendo esa metrica... no me da informacion"),
-// 3 problemas reales:
-// 1. El texto decia "from Kickoff to Submitted" — el TTS real arranca el dia habil siguiente al
-//    INTAKE, nunca el Kickoff (regla no negociable de todo este proyecto) — texto simplemente
-//    incorrecto, contradice cada otro lugar de este tracker.
-// 2. El filtro solo excluia TERMINAL, nunca NOT_ACTIVELY_WORKED — un req en On Hold (caso real:
-//    RD-013) seguia contando en el promedio de "relojes de TTS activos" aunque estuviera pausado.
-// 3. "Active TTS Clocks" deberia significar exactamente eso — el reloj SIGUE corriendo, o sea el
-//    primer batch TODAVIA no se logueo (p.submit sigue vacio). El filtro viejo incluia CUALQUIER
-//    posicion con intake sin importar que ya llevara meses en Offer Request con su TTS cerrado
-//    hace rato — de ahi que aparecieran reqs en Client Interview/Offer Request en una lista que
-//    se supone son relojes "activos", sin ningun numero que explicara por que estaban ahi.
-function renderAvgTtsChart(){
-  document.getElementById("panelAvgTts").style.display = MY_RECRUITER_NAME ? "" : "none";
-  const positions = POSITIONS.filter(p=>
-    p.recruiter === MY_RECRUITER_NAME && isActivelyWorkedByUs(p) && !p.submit);
-  const withTtsPairs = positions.map(p=>({p, s: slaFor(p,"TTS",p.submit)})).filter(x=>x.s.status!=="none");
-  const target = SLA_TARGETS.TTS;
-  const el = document.getElementById("chartAvgTts");
-  if(!withTtsPairs.length){
-    el.innerHTML = `<div class="panel-sub" style="margin:0;">No positions with an active TTS clock yet.</div>`;
-    return;
-  }
-  const avg = Math.round(withTtsPairs.reduce((sum,x)=>sum+(x.s.elapsed||0),0) / withTtsPairs.length);
-  let color = "var(--good)";
-  if(avg > target) color = "var(--critical)";
-  else if(avg >= target * RISK_THRESHOLD) color = "var(--warning)";
-  el.innerHTML = `
-    <div class="clickable-stat" style="display:flex; align-items:baseline; gap:10px; cursor:pointer;">
-      <div style="font-size:32px; color:${color}; line-height:1;">${avg}d</div>
-      <div style="font-size:11.5px; color:var(--text-muted);">avg vs ${target}d target &middot; ${withTtsPairs.length} position${withTtsPairs.length===1?"":"s"} still waiting on their first batch &middot; business days since the intake meeting, so far</div>
-    </div>`;
-  el.querySelector(".clickable-stat").addEventListener("click", ()=>{
-    // El subLineFn muestra el numero real de CADA posicion (elapsed/target), no solo su status —
-    // antes el popup listaba las mismas posiciones sin decir por que estaban ahi ni cuanto llevaba
-    // cada una, "no daba ninguna informacion".
-    // Nicolas, 2026-12-01: esta es una lista de prioridad ("que reloj esta mas atrasado"), no de
-    // historial — excepcion confirmada a "req mas nueva arriba" (ver openQuickList()). Se ordena
-    // aqui mismo por elapsed/target descendente (el mas atrasado primero) y se pasa preSorted para
-    // que openQuickList() no lo pise con su orden por Kickoff Date.
-    const sorted = withTtsPairs.slice().sort((a,b)=> (b.s.elapsed/b.s.target) - (a.s.elapsed/a.s.target));
-    openQuickList(
-      "Active TTS Clocks",
-      `Positions whose intake already happened but haven't logged a first batch yet — ${withTtsPairs.length} position${withTtsPairs.length===1?"":"s"}, averaging ${avg}d vs the ${target}d target, most overdue first.`,
-      sorted.map(x=>x.p),
-      p => {
-        const s = slaFor(p, "TTS", p.submit);
-        return `${s.elapsed}d elapsed / ${s.target}d target &middot; ${escapeHtml(p.recruiter)}`;
-      },
-      null,
-      {preSorted: true}
-    );
-  });
-}
+// 2026-12-01 (Nicolas: "eso nosotros no lo queremos... ya te habia dicho que quitaras eso"): aqui
+// vivia renderAvgTtsChart(), el panel "Average Time To Submit" del Dashboard (con su popup "Active
+// TTS Clocks"). Eliminado por completo junto con su HTML (#panelAvgTts) y su llamada en
+// renderDashboardPanels(), no solo escondido.
 // Mensajes de confirmacion tras aceptar una asignacion, se muestran hasta que el reclutador
 // los descarta (no se guardan en ningun lado, solo viven en esta pestana/sesion).
 let acceptedConfirmations = [];
@@ -4115,9 +3810,15 @@ function renderPendingAssignments(){
       </div>`;
     }
   }
+  // BUG REAL 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0, "la distincion entre Lead
+  // y reclutador" ya no existe): este mensaje decia que "the kickoff email reply has already been
+  // sent... Please introduce yourself in that same email thread" — o sea, que el Lead ya habia
+  // respondido primero presentando al reclutador, el flujo viejo de dos notas. Ahora hay una sola
+  // Kickoff Note, que manda el propio Talent Partner como Reply All en el hilo del kickoff email
+  // (02-kickoff-plazos.md), y el Intake Meeting va dentro de los 3 dias habiles del kickoff email.
   acceptedConfirmations.forEach(c=>{
     html += `<div class="alert-banner tier-good" style="flex-direction:column; align-items:stretch;">
-      <div>${c.title} — accepted. The kickoff email reply has already been sent to the hiring manager confirming you as the assigned recruiter and explaining the SLAs. Please introduce yourself in that same email thread, then request the intake meeting.</div>
+      <div>${c.title} — accepted. Next, send your Kickoff Note as a Reply All on the kickoff email thread (it's in this requisition's Next Step), then book the Intake Meeting within 3 business days of the kickoff email.</div>
       <div style="text-align:right;"><button class="btn ghost small" type="button" data-dismiss-id="${escapeHtml(c.id)}">Got It</button></div>
     </div>`;
   });
@@ -4194,20 +3895,40 @@ async function acceptAssignment(positionId){
 // del switcher. Eliminada junto con todo el concepto de workspace — el Dashboard es siempre el del
 // equipo, lo personal ahora lo cubre el filtro Recruiter del Progress Chart (arranca en tu nombre,
 // ver viewerDefaultGanttRecruiter()) y la edicion se decide POR REQ (ver canEditPosition()).
-// Tarjeta "Needs Attention" dentro de SLA & Completion (ver panelDashboardAttention en el HTML,
-// movida ahi desde Overview — Nicolas pidio repensar que va en cada tab; esta es el desglose
-// posicion-por-posicion de los numeros agregados de SLA Health, justo arriba en el mismo tab, asi
-// que tiene mas sentido vivir ahi que compitiendo por espacio en Overview con Submitted Vs
-// Expected) — mismo patron y mismos datos/componente que el viejo panel "Needs Attention" de
-// Tracking (buildAttentionRows + attentionRowsHtml, eliminado junto con Tracking 2026-11-30), asi
-// que esta es ahora la UNICA lista de Needs Attention, sobre todo el equipo.
+// Banner "Needs Attention" arriba del Dashboard (ver #panelDashboardAttention en el HTML) — mismo
+// patron y mismos datos/componente que el viejo panel "Needs Attention" de Tracking
+// (buildAttentionRows + attentionRowsHtml, eliminado junto con Tracking 2026-11-30), asi que esta
+// es la UNICA lista de Needs Attention.
+// 2026-12-01 (Nicolas: nadie entraba a la pestaña SLA & Completion a buscarlo): antes era una
+// tarjeta dentro de esa pestaña, sobre todo el equipo. Ahora es el banner de arriba del Dashboard
+// unico, y cada reclutador ve de entrada SUS reqs: sigue al filtro Recruiter del Progress Chart
+// (ganttRecruiterFilter), que arranca en el nombre de quien esta viendo
+// (viewerDefaultGanttRecruiter()); "All" ahi muestra al equipo completo. Mismo criterio de "suyas"
+// que ese filtro (positionInvolvesRecruiter(): dueño o invitado a ayudar). Sin identidad real
+// (Public Access, admin sin fila de reclutador) arranca en todo el equipo, igual que el filtro.
+// Antes (2026-09) ya se habia sacado un banner de ancho completo porque "spameaba" el Dashboard
+// del equipo — filtrarlo a lo propio por defecto es lo que evita repetir eso. El orden (peor
+// primero, la excepcion confirmada a "req mas nueva arriba") NO cambia: viene de
+// buildAttentionRows()/attentionRowsHtml() tal cual.
+function attentionScopeRecruiter(){
+  return ganttOpenKey ? ganttRecruiterFilter : viewerDefaultGanttRecruiter();
+}
 function renderDashboardAttentionBanner(){
-  const {slaRows, completionRows} = buildAttentionRows(dashboardPositions());
   const zone = document.getElementById("dashboardAttentionZone");
+  if(!zone) return;
+  const who = attentionScopeRecruiter();
+  const scoped = who ? dashboardPositions().filter(p=>positionInvolvesRecruiter(p, who)) : dashboardPositions();
+  const {slaRows, completionRows} = buildAttentionRows(scoped);
   const total = slaRows.length + completionRows.length;
   document.getElementById("dashboardAttentionCount").textContent = total ? `(${total})` : "(none)";
+  const scopeEl = document.getElementById("dashboardAttentionScope");
+  if(scopeEl){
+    scopeEl.textContent = !who ? "· All recruiters"
+      : (who === MY_RECRUITER_NAME ? "· Your requisitions" : `· ${who}'s requisitions`);
+    scopeEl.title = "Follows the Recruiter filter of the Progress Chart below. Pick \"All\" there to see the whole team.";
+  }
   zone.innerHTML = total ? attentionRowsHtml(slaRows, completionRows)
-    : `<div class="panel-sub" style="margin:0;">Nothing urgent right now. Every active position is within SLA, on track with Requisition Completion, or hasn't started its clock yet.</div>`;
+    : `<div class="panel-sub" style="margin:0;">Nothing urgent right now. Every active position here is within SLA, on track with Requisition Completion, or hasn't started its clock yet.</div>`;
   zone.querySelectorAll(".pending-offer-row").forEach(row=>{
     row.addEventListener("click", ()=> openDetailModal(row.dataset.id, detailModeFor(row.dataset.id)));
   });
@@ -4340,9 +4061,10 @@ let RECRUITER_PINS = {};
 // desde Positions. Es una barrera de interfaz, no seguridad real (ver isAdmin()).
 const ADMIN_EMAIL = "nicolas.patarroyo.ramirez@cgpgroupus.com";
 // Quien ocupa el rol de Lead Talent Partner de la cuenta Irth ahora mismo (hoy Nicolas) — vive
-// como constante separada, no hardcodeado inline, porque el Master Prompt es explicito en que
-// el titular puede cambiar sin que cambie la mecanica (ver DELIVERABLE_TEMPLATES abajo, que la
-// usa para decidir Variante A vs B del Kickoff Note).
+// como constante separada, no hardcodeado inline, porque el titular puede cambiar sin que cambie
+// la mecanica. 2026-12-01: ya NO decide ninguna variante del Kickoff Note (la distincion Lead vs
+// reclutador se elimino, ver kickoffNote en DELIVERABLE_TEMPLATES); solo se usa para permisos de
+// edicion (canEditPosition(): el Lead puede editar cualquier req).
 const LEAD_TALENT_PARTNER = "Nicolás Patarroyo";
 // Declarado aqui (no donde vive el resto de la integracion con Graph, mas abajo) porque
 // isConnected()/isAdmin()/trackingCanEdit() ya lo necesitan desde el primer renderAll() al
@@ -4415,11 +4137,9 @@ let SLA_TARGETS = { TTS: 9, TTF: 40, TTH: 50 };
 // paso aparte ("hmResponse", 3 dias) y otro para la reunion en si (5 dias) — Nicolas confirmo
 // que en la practica son el mismo evento (si el HM responde con fecha, esa fecha ES la reunion),
 // asi que se fusionaron en un solo target de 3 dias.
-// calibrationCallHeld: 3 dias habiles es un supuesto propio (no confirmado con Nicolas todavia,
-// a diferencia de acceptRequest/intakeHeld que si vienen de el) — mismo target que intakeHeld
-// porque es el mismo tipo de accion (agendar una llamada con el hiring manager). Ajustar si dice
-// otra cosa.
-const COMPLETION_TARGETS = { acceptRequest: 1, intakeHeld: 3, calibrationCallHeld: 3, handoffConfirmed: 1 };
+// 2026-12-01: aqui vivia tambien calibrationCallHeld (3 dias habiles desde que se pedia el Pivot
+// SLA hasta la calibration call, el "step3" de computeCompletion()). Eliminado con el Pivot SLA.
+const COMPLETION_TARGETS = { acceptRequest: 1, intakeHeld: 3, handoffConfirmed: 1 };
 const ESCALATION_CONTACT = "Immy Nader";
 // Nicolas, 2026-10-08: 2 reglas nuevas que arrancan "a partir de hoy" (el minimo de 3 candidatos
 // por batch, y el SLA de "sin ningun remark" de Requisition Completion) — nunca retroactivas a
@@ -4430,11 +4150,13 @@ function reqIsPostCutover(p){ return !!(p.kickoff && p.kickoff >= RULES_CUTOVER_
 // Target de la regla "sin remarks" de Requisition Completion (ver stepRemarkCadence en
 // computeCompletion mas abajo) — 3 dias habiles sin ninguna actividad REAL logueada.
 const REMARK_CADENCE_TARGET_DAYS = 3;
-// "Pivot SLA": allowance de dias calendario que se suma al target de TTF/TTH cuando la posicion
-// tiene "SLA Exception Approved?" = Yes (batch completo rechazado, atribuible al cliente segun
-// el Resumen de Intake). El master prompt documenta un rango de 11 a 13 dias; usamos el punto
-// medio (12) como estimado unico, ya que hoy solo tenemos un flag Si/No, no un numero exacto.
-const PIVOT_SLA_ALLOWANCE_DAYS = 12;
+// 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0, "Lo que ya no existe (no
+// reintroducir)": "el Pivot SLA"; 18-slas.md: "El Pivot SLA (la excepcion cuando se rechazaba un
+// lote completo)"): aqui vivia PIVOT_SLA_ALLOWANCE_DAYS (+12 dias calendario sumados al target de
+// TTF/TTH cuando el Pivot SLA estaba aprobado). Eliminado junto con todo el flujo de Request/
+// Approve Pivot SLA. Las columnas del Excel (Pivot SLA Approved?, Pivot Justification, Pivot
+// Requested/Approved By Lead/Confirmed By Immy Date) siguen existiendo, pero el tracker ya no las
+// lee, no las escribe y no las muestra.
 // Margen (en dias, sobre el target ya con allowance incluido) que separa "At risk" de "Out of
 // SLA" para TTF/TTH, tomado de los buckets de salud del master prompt (ej. target 40: 41-45 en
 // riesgo, 46+ fuera de rango).
@@ -4480,14 +4202,8 @@ function calendarDaysBetween(start,end){
   const ms = end.getTime() - start.getTime();
   return Math.max(0, Math.round(ms / 86400000));
 }
-function isSlaExceptionApproved(p){
-  // Fuente de verdad nueva: las dos aprobaciones reales (Lead + Immy) via el flujo de
-  // Request Pivot SLA en Log Batch. p.slaException (columna vieja "Pivot SLA Approved?") se
-  // deja como fallback para requisiciones aprobadas antes de que este flujo existiera.
-  if(p.pivotApprovedByLeadDate && p.pivotConfirmedByImmyDate) return true;
-  const v = p.slaException;
-  return v === true || v === "Yes" || v === "yes" || v === "YES";
-}
+// 2026-12-01: aqui vivia isSlaExceptionApproved() (Pivot SLA aprobado por Lead + Immy, o la
+// columna vieja "Pivot SLA Approved?"). Eliminada: el Pivot SLA ya no existe, ver arriba.
 // Statuses donde el reloj de TTF/TTH se PAUSA (se congela, pero sigue mostrando el numero
 // acumulado hasta ese punto, y retoma si se reactiva) — 2026-09-21, Nicolas: "si un req se pone
 // on hold, las metricas no sigan corriendo... si se reactiva, la cuenta comience desde donde
@@ -4669,9 +4385,10 @@ function slaFor(p, key, closeDateStr){
     return {status, elapsed, target, holidaysInWindow, handoffInfo};
   }
 
-  // TTF / TTH: dias calendario desde el mismo start, con el allowance de Pivot SLA sumado al
-  // target si aplica, y estatus por margen fijo de dias (buckets de salud del master prompt).
-  const target = baseTarget + (isSlaExceptionApproved(p) ? PIVOT_SLA_ALLOWANCE_DAYS : 0);
+  // TTF / TTH: dias calendario desde el mismo start, y estatus por margen fijo de dias (buckets
+  // de salud del master prompt). 2026-12-01: ya no se suma ningun allowance de Pivot SLA al target
+  // (el Pivot SLA ya no existe, ver donde vivia PIVOT_SLA_ALLOWANCE_DAYS).
+  const target = baseTarget;
   const elapsed = Math.max(0, calendarDaysBetween(start, ref) - (close ? 0 : pauseInfo.totalPausedCalendarDays));
   let status;
   if(elapsed <= target) status = "within";
@@ -4798,15 +4515,8 @@ function computeCompletion(p){
     }
   }
 
-  // step3 solo aplica si se pidio un Pivot SLA (no todos los req llegan aqui) — mide cuanto
-  // tarda en pasar la calibration call desde que se pidio el Pivot.
-  let step3 = {status:"none", elapsed:null, target:COMPLETION_TARGETS.calibrationCallHeld, overdue:false};
-  const pivotRequested = parseD(p.pivotRequestedDate);
-  const calibrationHeld = parseD(p.calibrationCallDate);
-  if(pivotRequested){
-    const elapsed = bizDaysBetween(pivotRequested, calibrationHeld || today);
-    step3 = {status: calibrationHeld ? "done" : (elapsed>COMPLETION_TARGETS.calibrationCallHeld ? "overdue" : "waiting"), elapsed, target:COMPLETION_TARGETS.calibrationCallHeld, overdue: !calibrationHeld && elapsed>COMPLETION_TARGETS.calibrationCallHeld};
-  }
+  // 2026-12-01: aqui vivia step3 (cuanto tardaba la calibration call desde que se pedia el Pivot
+  // SLA). Eliminado con el Pivot SLA (skill v3.0, "Lo que ya no existe"); nada mas lo usaba.
 
   // stepRemarkCadence: regla nueva pedida por Nicolas 2026-10-08 ("que no pasen 3 dias sin que se
   // loguee algo real en la req") — solo aplica a reqs creadas desde RULES_CUTOVER_DATE en adelante
@@ -4825,7 +4535,7 @@ function computeCompletion(p){
       stepRemarkCadence = {status: overdue ? "out" : "within", elapsed, target: REMARK_CADENCE_TARGET_DAYS, overdue};
     }
   }
-  return {step1, stepAccept, stepIntakeRequest, step2, step3, stepHandoff, stepRemarkCadence};
+  return {step1, stepAccept, stepIntakeRequest, step2, stepHandoff, stepRemarkCadence};
 }
 // Texto tipo slaFlags() pero para el checklist de arriba: solo aparece algo si hay una falla
 // real del reclutador (step1 out) o un recordatorio de seguimiento pendiente (step2/step3).
@@ -4841,8 +4551,8 @@ function completionFlags(p){
   } else {
     if(c.step2.overdue) flags.push(`⛔ Escalate To ${ESCALATION_CONTACT}: Intake meeting hasn't happened, ${c.step2.elapsed} business days since requested (target ${c.step2.target})`);
   }
-  if(c.step3.overdue) flags.push(`⛔ Escalate To ${ESCALATION_CONTACT}: Calibration call hasn't happened, ${c.step3.elapsed} business days since the Pivot SLA was requested (target ${c.step3.target})`);
-  if(p.pivotRequestedDate && !isSlaExceptionApproved(p)) flags.push(`⏳ Pivot SLA pending: waiting on ${!p.pivotApprovedByLeadDate ? "CGP TA (Nicolás Patarroyo, Lead Talent Partner)" : "Irth TA (Immy Nader)"}`);
+  // 2026-12-01: aqui vivian las banderas "Calibration call hasn't happened... since the Pivot SLA
+  // was requested" y "Pivot SLA pending: waiting on...". Eliminadas con el Pivot SLA.
   if(c.stepRemarkCadence.overdue) flags.push(`🚩 No remark logged in ${c.stepRemarkCadence.elapsed} business days (target ${c.stepRemarkCadence.target}) — log a quick Activity update`);
   return flags;
 }
@@ -4854,9 +4564,9 @@ const STATUS_META = {
   none: {label:"Not started", color:"var(--neutral)"},
 };
 // Tooltip nativo (title) para los chips ".tag" que aparecen sueltos por todo el tracker (SLA
-// Health, las tarjetas de SLA/Requisition Completion del detalle) — mismo texto exacto que ya
-// vive en Process & SLA Guide, asi que quien no quiera ir a leer la guia completa igual entiende
-// que significa cada uno pasando el mouse encima, sin duplicar la explicacion con otras palabras.
+// Health, las tarjetas de SLA/Requisition Completion del detalle) — mismo texto exacto que vivia
+// en Process & SLA Guide (eliminada 2026-12-01), asi que cada chip se sigue explicando solo
+// pasando el mouse encima, sin depender de ninguna guia aparte.
 const TAG_EXPLANATIONS = {
   "Official SLA": "A real, contractual KPI agreed with Irth.",
   "Internal Goal": "An internal health metric Cornerstone tracks, not a contractual KPI with the client.",
@@ -5555,8 +5265,9 @@ let ganttOpenKey = null;
 // se elimino 2026-09-27 — ver el comentario junto a summaryScopeWindow() en renderGanttGroup().
 let ganttRecruiterFilter = null;
 let ganttRoleFilter = null;
-// Igual que Recruiter/Role, pero solo existe en Positions/Active Positions (ver showStageChips en
-// renderGanttGroup()) — Nicolas, 2026-10-06: "hacer que el gantt se filtre?" en vez de agregarle
+// Igual que Recruiter/Role. 2026-12-01: guarda la etiqueta de una etapa PADRE de
+// ganttParentStages() y lo maneja la leyenda (en cualquier tarjeta); antes era el "By Stage"
+// aparte, solo en Positions/Active Positions — Nicolas, 2026-10-06: "hacer que el gantt se filtre?" en vez de agregarle
 // una descripcion a los chips de BY STAGE — si se comportan como el resto de filtros de esa misma
 // fila (clic filtra las filas en vivo, clic otra vez lo quita), no hace falta explicar que son.
 let ganttStageFilter = null;
@@ -5572,7 +5283,8 @@ let ganttStageFilter = null;
 // sola fila en la misma ronda, asi que el panel no crece de mas). El unico otro lector de esta
 // constante es el bloque de max-height en renderGanttGroup(), que la lee directo (nunca un 4 fijo),
 // asi que queda consistente solo.
-const GANTT_VISIBLE_ROWS = 8;
+// Nicolas, 2026-12-01: 8 -> 7 (cambio de opinion sobre el 8 de arriba).
+const GANTT_VISIBLE_ROWS = 7;
 
 function ganttFmtDate(dt){ return dt.toLocaleDateString("en-US", {month:"short", day:"numeric"}); }
 function ganttAddDays(dt,n){ return new Date(dt.getTime()+n*86400000); }
@@ -5978,8 +5690,22 @@ function ganttRowHtml(p, cal){
   // y la siguiente etapa real — o Infinity para el desenlace final, que siempre va de ultimo) se
   // sodea como criterio de desempate explicito, independiente de en que orden se haya insertado
   // cada uno en el array.
+  // BUG REAL 2026-12-01 (Nicolas: todavia ve puntos en las barras, activas Y cerradas, por cosas
+  // como "Intake Meeting Held"/"Intake Meeting Waived"): cada tramo de ganttSegments() dibujaba su
+  // propio diamante, incluidos los SUB-pasos que comparten etapa padre — Intake Meeting Requested
+  // -> Intake Held (o Waived) ponia 2 diamantes dentro de la misma etapa "Intake Meeting" de la
+  // leyenda, uno de ellos solo diciendo por cual de los 2 caminos llego a Job Creation. Ahora un
+  // diamante SOLO marca la entrada a una etapa padre NUEVA (ganttParentStageLabel(), la misma
+  // agrupacion de la leyenda/filtro, ver ganttParentStages()); un tramo cuya etapa padre es la
+  // misma que la del tramo anterior no dibuja nada. El color de cada tramo y su tooltip al pasar
+  // el mouse no cambian: el detalle de Requested/Held/Waived sigue ahi, solo deja de ser un punto.
   const milestoneEntries = [];
+  let prevParentLabel = null;
   segs.forEach((seg, segIdx)=>{
+    const parentLabel = ganttParentStageLabel(seg.key) || seg.boundaryLabel;
+    const isNewParent = parentLabel !== prevParentLabel;
+    prevParentLabel = parentLabel;
+    if(!isNewParent) return;
     if(seg.start < visStart || seg.start > visEnd) return;
     const leftPct = (cal.pctOf(seg.start) - trackLeftPct) / trackWidthPct * 100;
     // 2026-11-30 (split Filled -> Hired -> Placed): el limite de Hired ES el primer "real,
@@ -5998,33 +5724,20 @@ function ganttRowHtml(p, cal){
     // frase extra ya no cabe en una sola linea nowrap.
     const tipHtml = isHireConfirmed
       ? `<b>Hire Date Confirmed (Contract Signed)</b><br><span class="muted">${ganttFmtDate(seg.start)} · real date, ends Time To Hire. Not the candidate's first day.</span>`
-      : `<b>${escapeHtml(seg.boundaryLabel)} started</b><br><span class="muted">${ganttFmtDate(seg.start)} · solid diamond = the real date this stage actually started, not a projection</span>`;
+      : `<b>${escapeHtml(parentLabel)} started</b><br><span class="muted">${ganttFmtDate(seg.start)} · solid diamond = the real date this stage actually started, not a projection</span>`;
     milestoneEntries.push({date: seg.start, rank: segIdx, size: 7, html: offsetPx => `<div class="gantt-milestone" style="left:calc(${leftPct.toFixed(3)}% + ${offsetPx}px);">
       <span class="gantt-milestone-shape"></span>
       <div class="gantt-tooltip wide" style="bottom:14px;">${tipHtml}</div>
     </div>`});
   });
 
-  // "Accepted" (o "Handoff accepted") nunca aparecia en el Gantt — bug real reportado por
-  // Nicolas ("el status de accepted no esta en el gantt... las de Juan David que yo le hice
-  // handoff, esa info debe aparecer"). No es una etapa de STATUS_ORDER (no tiene color propio),
-  // asi que se dibuja como un hito suelto encima de "Kickoff", no como limite de segmento. Con
-  // handoff, la fecha real que manda es handoffAcceptedDate (la que el NUEVO reclutador acepto),
-  // nombrando explicitamente de quien vino — self-contained-text, nunca "aceptado" a secas sin
-  // decir de donde.
-  const acceptedDateStr = p.handoffFrom ? p.handoffAcceptedDate : p.recruiterAcceptedDate;
-  const acceptedDate = acceptedDateStr ? parseD(acceptedDateStr) : null;
-  if(acceptedDate && acceptedDate >= visStart && acceptedDate <= visEnd){
-    const leftPct = (cal.pctOf(acceptedDate) - trackLeftPct) / trackWidthPct * 100;
-    const acceptedLabel = p.handoffFrom
-      ? `Handoff accepted from ${escapeHtml(p.handoffFrom)}`
-      : "Assignment accepted";
-    milestoneEntries.push({date: acceptedDate, rank: 0.5, size: 7, html: offsetPx => `<div class="gantt-milestone" style="left:calc(${leftPct.toFixed(3)}% + ${offsetPx}px);">
-      <span class="gantt-milestone-shape"></span>
-      <div class="gantt-tooltip wide" style="bottom:14px;"><b>${acceptedLabel}</b><br><span class="muted">${ganttFmtDate(acceptedDate)}${p.handoffFrom ? ` · now with ${escapeHtml(p.recruiter||"this recruiter")}` : ""} · solid diamond = the real date the recruiter took this requisition on. Not a pipeline stage, so it has no color of its own.</span></div>
-    </div>`});
-  }
-
+  // 2026-12-01 (Nicolas: solo deben quedar puntos en las transiciones de etapa padre REALES, ver
+  // el comentario grande de milestoneEntries arriba): aqui se dibujaba tambien un diamante suelto
+  // de "Assignment accepted" / "Handoff accepted from X" (recruiterAcceptedDate /
+  // handoffAcceptedDate, agregado 2026-09 porque "el status de accepted no esta en el gantt").
+  // Quitado: no es una etapa de STATUS_ORDER (su propio tooltip decia "Not a pipeline stage"), asi
+  // que era exactamente el tipo de punto extra que Nicolas pidio sacar. La fecha sigue visible en
+  // el modal de detalle (Activity: "Accepted the assignment.", y el aviso de Handoff).
   // El desenlace terminal (Placed/Cancelled/Filled) tambien es un hito con fecha real (`end`) —
   // se agrega a la MISMA lista antes de agrupar, no despues, para que si algun dia coincide con
   // el mismo dia real que Kickoff/Accepted (caso raro pero posible: cancelado el mismo dia que
@@ -6075,7 +5788,7 @@ function ganttRowHtml(p, cal){
 
   // Misma base real que el resto del tracker usa para TTF/TTH (slaFor(), ver el modal de
   // detalle) — nunca kickoff: el reloj arranca en el primer dia habil despues del intake
-  // meeting, y el target ya trae sumado el allowance de Pivot SLA si aplica. Antes esto usaba
+  // meeting (2026-12-01: ya sin ningun allowance de Pivot SLA, eliminado). Antes esto usaba
   // kickoff+40 a mano, desalineado del numero real que muestra el resto de la app (bug real
   // reportado por Nicolas: "no entiendo en que se estan basando los TTF"). TTH tampoco se
   // mostraba nunca — mismo motivo, se agrega ahora junto a TTF.
@@ -6226,7 +5939,8 @@ function ganttRowHtml(p, cal){
   </div>`;
 }
 
-// Los 3 mini-charts que antes eran la tarjeta "Insights" aparte — ver el comentario de CSS junto
+// Los mini-charts que antes eran la tarjeta "Insights" aparte (eran 3; desde 2026-12-01 queda 1 por
+// tarjeta, ver el final de esta funcion) — ver el comentario de CSS junto
 // a .gantt-insights-row. `positions` ya llega recortado por ganttRecruiterFilter/ganttRoleFilter
 // (el mismo array `data` que arma las filas del Gantt), asi que "cada reclutador o all" sale
 // gratis: si el Gantt esta filtrado a un solo reclutador, estos charts naturalmente muestran solo
@@ -6298,39 +6012,20 @@ function renderGanttInsights(containerId, positions, key){
       </div>`;
     }).join("");
 
-    const sourcingStarted = active.filter(p=> !!parseD(p.handoffFrom ? p.handoffAcceptedDate : p.intake));
-    const submittedTotal = sourcingStarted.reduce((sum,p)=> sum + batchesSubmittedCount(p), 0);
-    const minExpected = Math.round(sourcingStarted.reduce((sum,p)=> sum + expectedSubmittedForPosition(p), 0));
-    const ratio = minExpected>0 ? submittedTotal/minExpected : null;
-    const barColor = ratio===null ? "var(--grid)" : ratio>=1 ? "var(--good)" : ratio>=0.5 ? "var(--warning)" : "var(--critical)";
-    const barWidthPct = ratio===null ? 0 : Math.min(100, Math.round(ratio*100));
-    const displayPct = ratio===null ? "-" : Math.round(ratio*100)+"%";
-
+    // 2026-12-01 (Nicolas): aqui vivia tambien "Submitted Vs Expected" (submitted vs el minimo
+    // esperado a la fecha, junto a Active Workload en la misma fila). Eliminado a pedido suyo — con
+    // eso Active Workload queda solo en la fila y .gantt-mini-chart (flex:1 1 260px) lo estira a
+    // todo el ancho, sin dejar media fila vacia.
+    // Texto: se quito "The weighted number in parentheses is effort intensity only..." (el numero
+    // ponderado ya se habia quitado de las tarjetas en 448a328, el texto seguia explicandolo) y la
+    // referencia a "SLA Compliance on the SLA & Completion tab" (esa pestaña ya no existe).
     firstTwoChartsHtml = `
       <div class="gantt-mini-chart">
         <div class="gantt-mini-title">Active Workload By Recruiter</div>
-        <div class="gantt-mini-sub">${WORKLOAD_SWEET_SPOT} active reqs is the target, ${WORKLOAD_MAX} the real max, no matter what stage they're in. The weighted number in parentheses is effort intensity only — a req in Sourcing takes more real work than one waiting on Offer Stage or paused On Hold, but it still counts as one req against the cap. SLA compliance shown per person, same rule as SLA Compliance on the SLA &amp; Completion tab.</div>
+        <div class="gantt-mini-sub">${WORKLOAD_SWEET_SPOT} active reqs is the target, ${WORKLOAD_MAX} the real max, no matter what stage they're in. "% on SLA" is each person's share of active reqs with a running clock that aren't past any SLA target (Time To Submit, Fill or Hire).</div>
         <div class="workload-grid compact">${workloadCardsHtml || `<span class="panel-sub" style="margin:0;">No recruiters in this view.</span>`}</div>
-      </div>
-      <div class="gantt-mini-chart">
-        <div class="gantt-mini-title">Submitted Vs Expected</div>
-        <div class="gantt-mini-sub">Only positions where intake has already happened and that haven't reached Offer Request yet.</div>
-        <div class="funnel-row${sourcingStarted.length>0 ? " clickable-stat" : ""}" id="ganttSubmittedRow">
-          <div class="funnel-label">Candidates Submitted</div>
-          <div class="funnel-track"><div class="funnel-fill" style="width:${barWidthPct}%; background:${gradientFill(barColor)};"></div></div>
-          <div class="funnel-stat">
-            <div class="funnel-value">${submittedTotal} / ${minExpected}</div>
-            <div class="funnel-pct">${displayPct} of expected to date</div>
-          </div>
-        </div>
       </div>`;
-    wireFirstTwoCharts = ()=>{
-      if(sourcingStarted.length>0){
-        document.getElementById("ganttSubmittedRow")?.addEventListener("click", ()=>{
-          openQuickList("Submitted Vs Expected", `${submittedTotal} submitted · expected at least ${minExpected} to date across ${sourcingStarted.length} position${sourcingStarted.length===1?"":"s"} (intake already held)`, sourcingStarted);
-        });
-      }
-    };
+    wireFirstTwoCharts = ()=>{};
   } else {
     // SLA Breakdown — Nicolas, 2026-10-02: "no puede contar unicamente las que estan basadas en
     // el concepto de active, sino en general, no?" (ej. un req en Offer Request o pausado On
@@ -6368,62 +6063,19 @@ function renderGanttInsights(containerId, positions, key){
     };
   }
 
-  // BUG REAL 2026-10-02 (Nicolas: "Position By Location/Work Arrangement este no muestra nada en
-  // las otras tarjetas"): este chart siempre filtraba por `active` (excluye TERMINAL y
-  // NOT_ACTIVELY_WORKED) sin importar la tarjeta — para On Hold/Potential/Filled/Placements eso
-  // vacia el set SIEMPRE, porque esos statuses SON justo lo que `active` excluye por definicion.
-  // Mismo principio que ya aplica el resto de esta funcion: en las tarjetas Positions/Active
-  // Positions se queda en `active` (sigue siendo lo correcto — "activas ahora mismo" tiene
-  // sentido ahi); en el resto usa `positions` tal cual, lo que esa sesion del Gantt ya esta
-  // mostrando, igual que el desglose de SLA.
-  const locationSourceSet = showLegacyCharts ? active : positions;
-  const byCountry = {};
-  locationSourceSet.forEach(p=>{
-    (countryList(p).length ? countryList(p) : ["Unknown"]).forEach(c=>{ byCountry[c] = (byCountry[c]||0)+1; });
-  });
-  const countryRows = Object.entries(byCountry).map(([label,value])=>({label,value})).sort((a,b)=>b.value-a.value);
-  const byArrangement = {"Remote":0,"Hybrid":0,"On-site":0};
-  locationSourceSet.forEach(p=>{ const arr = p.workArrangement || "Remote"; byArrangement[arr]=(byArrangement[arr]||0)+1; });
-  const arrRows = Object.entries(byArrangement).filter(([,v])=>v>0).map(([label,value])=>({label,value}));
-
+  // 2026-12-01 (Nicolas): aqui vivia tambien el mini-chart "Position By Location/Work Arrangement"
+  // (barras por pais y por modalidad, con su propio arreglo del 2026-10-02 para las tarjetas que no
+  // son Positions/Active). Eliminado a pedido suyo. Queda un solo mini-chart por tarjeta (Active
+  // Workload By Recruiter en Positions/Active Positions, SLA Breakdown en el resto), y
+  // .gantt-mini-chart (flex:1 1 260px) lo estira a todo el ancho de la fila: nada de media fila
+  // vacia.
   container.innerHTML = `
     <div class="gantt-insights-row">
       ${firstTwoChartsHtml}
-      <div class="gantt-mini-chart">
-        <div class="gantt-mini-title">Position By Location/Work Arrangement</div>
-        <div class="gantt-mini-sub">${showLegacyCharts ? "Active positions right now, by country and by work arrangement." : "Every position shown in this Progress Chart session right now, by country and by work arrangement."}</div>
-        <div style="font-size:10.5px; font-weight:600; color:var(--text-secondary); margin-bottom:6px;">BY COUNTRY</div>
-        ${(() => { const countrySum = countryRows.reduce((s,r)=>s+r.value,0); return countrySum > locationSourceSet.length
-          ? `<div class="gantt-mini-sub" style="margin:-2px 0 6px;">Adds up to more than ${locationSourceSet.length} — a position covering more than one country counts once in each.</div>`
-          : ""; })()}
-        <div class="barlist compact" id="ganttByCountry">${countryRows.length ? countryRows.map((r,i)=>{
-          const max = countryRows[0].value||1;
-          return `<div class="barlist-row clickable-stat" data-idx="${i}"><div class="barlist-label">${escapeHtml(r.label)}</div><div class="barlist-track"><div class="barlist-fill" style="width:${(r.value/max*100).toFixed(1)}%; background:${gradientFill("var(--seq-400)")};"></div></div><div class="barlist-value">${r.value}</div></div>`;
-        }).join("") : `<span class="panel-sub" style="margin:0;">${showLegacyCharts ? "No active positions." : "Nothing shown."}</span>`}</div>
-        <div style="font-size:10.5px; font-weight:600; color:var(--text-secondary); margin:8px 0 6px;">BY ARRANGEMENT</div>
-        <div class="barlist compact" id="ganttByArrangement">${arrRows.map((r,i)=>{
-          const max = Math.max(...arrRows.map(x=>x.value),1);
-          const color = ARRANGEMENT_COLORS[r.label] || "var(--neutral)";
-          return `<div class="barlist-row clickable-stat" data-idx="${i}"><div class="barlist-label">${escapeHtml(r.label)}</div><div class="barlist-track"><div class="barlist-fill" style="width:${(r.value/max*100).toFixed(1)}%; background:${gradientFill(color)};"></div></div><div class="barlist-value">${r.value}</div></div>`;
-        }).join("")}</div>
-      </div>
     </div>
   `;
   wireFirstTwoCharts();
-  container.querySelectorAll("#ganttByCountry .barlist-row").forEach((el,i)=>{
-    el.addEventListener("click", ()=>{
-      const row = countryRows[i];
-      openQuickList(row.label, `${row.value} position${row.value===1?"":"s"}`, locationSourceSet.filter(p=>(countryList(p).length?countryList(p):["Unknown"]).includes(row.label)));
-    });
-  });
-  container.querySelectorAll("#ganttByArrangement .barlist-row").forEach((el,i)=>{
-    el.addEventListener("click", ()=>{
-      const row = arrRows[i];
-      openQuickList(row.label, `${row.value} position${row.value===1?"":"s"}`, locationSourceSet.filter(p=>(p.workArrangement||"Remote")===row.label));
-    });
-  });
 }
-
 // Nicolas, 2026-09-24 (rechazando la primera version, un panel de chips separado abajo del
 // Gantt): "era mas que le pusieras como filtros al gantt, pero dentro del gantt... algo
 // elegante y profesional, no la tipica lista desplegable". Recruiter y Role ahora filtran EN
@@ -6436,30 +6088,61 @@ function renderGanttInsights(containerId, positions, key){
 // (una por status MAS 5 diamantes que no son status: "Real date", Projected Time To Fill/Hire,
 // Start Date Confirmed, y aclaraciones largas pegadas a Hired/Filled (Internal Hire)), lo que la
 // partia en 2+ renglones. Ahora es UNA pill por status padre real, reusando exactamente el mismo
-// .gantt-stage-chip de "By Stage" (nada de estilo nuevo, solo sin clickable-stat porque aqui no
-// filtran) con el mismo .gantt-legend-swatch/.gantt-legend-diamond de antes adentro para que el
+// .gantt-stage-chip de "By Stage" (nada de estilo nuevo; desde 2026-12-01 SI filtran, ver
+// ganttLegendHtml() mas abajo) con el mismo .gantt-legend-swatch/.gantt-legend-diamond de antes adentro para que el
 // color/forma siga cuadrando con la barra. Las explicaciones de los diamantes que NO son status se
 // mudaron al tooltip de cada diamante (ver ganttRowHtml()), y las aclaraciones largas de cada
 // status quedan en el title de su pill (self-contained-text: se explica sola al pasar el mouse).
 // Intake Requested/Held/Waived y los 2 On Hold van agrupados en una sola pill porque ya comparten
 // un solo color en STAGE_COLORS (ver ahi), igual que en la leyenda anterior.
-function ganttLegendHtml(){
-  const items = [
-    {label: statusLabel("Kickoff"), color: "var(--seq-100)"},
-    {label: "Intake Meeting", color: "var(--seq-300)", title: `Intake Meeting Requested, ${statusLabel("Intake Pending")} or Waived`},
-    {label: statusLabel("Job Creation"), color: "var(--seq-350)"},
-    {label: statusLabel("Sourcing"), color: "var(--seq-400)"},
-    {label: statusLabel("Submitted"), color: "var(--seq-500)"},
-    {label: statusLabel("Client Interview"), color: "var(--seq-600)"},
-    {label: statusLabel("Offer Request"), color: "var(--warning)"},
-    {label: statusLabel("Filled"), color: "var(--stage-blue)"},
-    {label: statusLabel("Hired"), color: "var(--stage-teal)", title: `${statusLabel("Hired")}: contract signed, waiting on the candidate's start date`},
-    {label: statusLabel("Placed"), color: "var(--good)", diamond: true, title: `${statusLabel("Placed")}: the candidate actually started (final outcome, marked with a diamond at the end of the bar)`},
-    {label: statusLabel("Filled (Internal Hire)"), color: "var(--neutral)", diamond: true, title: `${statusLabel("Filled (Internal Hire)")}: the client filled it internally, not a Cornerstone placement (final outcome, marked with a diamond at the end of the bar)`},
-    {label: "Cancelled", color: "var(--critical)", diamond: true, title: "Cancelled: the requisition was closed without a placement (final outcome, marked with a diamond at the end of the bar)"},
-    {label: "On Hold", color: "var(--neutral)", title: "On Hold, or On Hold — Internal Candidates"},
+// 2026-12-01: las etapas "padre" del Progress Chart viven en UNA sola lista (GANTT_PARENT_STAGES),
+// que usan 3 cosas a la vez para que nunca se desincronicen: (1) la leyenda, (2) el filtro de
+// etapa con conteos en vivo (antes el "By Stage" aparte, ver renderGanttGroup()) y (3) que hitos
+// (diamantes) se dibujan en cada barra (ver ganttRowHtml(): solo al ENTRAR a una etapa padre
+// nueva). `statuses` son los valores REALES de STATUS_ORDER que caen en cada etapa padre — los
+// sub-pasos que comparten color (Intake Meeting Requested / Intake Held / Intake Meeting Waived;
+// On Hold / On Hold — Internal Candidates) son UNA sola etapa padre, no varias.
+function ganttParentStages(){
+  return [
+    {label: statusLabel("Kickoff"), color: "var(--seq-100)", statuses: ["Kickoff"]},
+    {label: "Intake Meeting", color: "var(--seq-300)", statuses: ["Intake Meeting Requested","Intake Pending","Intake Meeting Waived"], title: `Intake Meeting Requested, ${statusLabel("Intake Pending")} or Waived`},
+    {label: statusLabel("Job Creation"), color: "var(--seq-350)", statuses: ["Job Creation"]},
+    {label: statusLabel("Sourcing"), color: "var(--seq-400)", statuses: ["Sourcing"]},
+    {label: statusLabel("Submitted"), color: "var(--seq-500)", statuses: ["Submitted"]},
+    {label: statusLabel("Client Interview"), color: "var(--seq-600)", statuses: ["Client Interview"]},
+    {label: statusLabel("Offer Request"), color: "var(--warning)", statuses: ["Offer Request"]},
+    {label: statusLabel("Filled"), color: "var(--stage-blue)", statuses: ["Filled"]},
+    {label: statusLabel("Hired"), color: "var(--stage-teal)", statuses: ["Hired"], title: `${statusLabel("Hired")}: contract signed, waiting on the candidate's start date`},
+    {label: statusLabel("Placed"), color: "var(--good)", diamond: true, statuses: ["Placed"], title: `${statusLabel("Placed")}: the candidate actually started (final outcome, marked with a diamond at the end of the bar)`},
+    {label: statusLabel("Filled (Internal Hire)"), color: "var(--neutral)", diamond: true, statuses: ["Filled (Internal Hire)"], title: `${statusLabel("Filled (Internal Hire)")}: the client filled it internally, not a Cornerstone placement (final outcome, marked with a diamond at the end of the bar)`},
+    {label: "Cancelled", color: "var(--critical)", diamond: true, statuses: ["Cancelled"], title: "Cancelled: the requisition was closed without a placement (final outcome, marked with a diamond at the end of the bar)"},
+    {label: "On Hold", color: "var(--neutral)", statuses: ["On Hold","On Hold — Internal Candidates"], title: "On Hold, or On Hold — Internal Candidates"},
   ];
-  return items.map(it=>`<span class="gantt-stage-chip"${it.title ? ` title="${escapeHtml(it.title)}"` : ""}><span class="${it.diamond ? "gantt-legend-diamond" : "gantt-legend-swatch"}" style="background:${it.color};"></span>${escapeHtml(it.label)}</span>`).join("");
+}
+// Etiqueta de la etapa padre de un status real (null si no cae en ninguna).
+function ganttParentStageLabel(status){
+  const st = ganttParentStages().find(s=>s.statuses.includes(status));
+  return st ? st.label : null;
+}
+// Nicolas, 2026-12-01: "eso ya no sirve para nada" (el "By Stage" aparte, junto a la leyenda) —
+// la fila de status (la leyenda) ES ahora el filtro de etapa: cada pill muestra cuantas reqs de
+// esta vista estan en esa etapa AHORA MISMO (contadas sobre `countSource`, o sea ya filtradas por
+// Recruiter/Role pero ANTES del propio filtro de etapa, mismo patron que tenia By Stage para que
+// los numeros no se coman a si mismos) y un clic filtra el Progress Chart a esa etapa; otro clic en
+// la misma la quita. Una pill en 0 se queda (sigue siendo la leyenda de ese color) pero apagada y
+// sin clic. A diferencia del viejo By Stage (solo en Positions/Active Positions), funciona en
+// cualquier tarjeta, porque la leyenda ya estaba en todas.
+function ganttLegendHtml(countSource){
+  const items = ganttParentStages();
+  return items.map((it,i)=>{
+    const count = (countSource || []).filter(p=>it.statuses.includes(p.status)).length;
+    const active = ganttStageFilter === it.label;
+    const cls = `gantt-stage-chip${count ? " clickable" : " empty"}${active ? " active" : ""}`;
+    const tip = (it.title ? it.title + ". " : "") + (count
+      ? `${count} requisition${count===1?"":"s"} in this view ${count===1?"is":"are"} here right now. Click to show only ${it.label} in the Progress Chart${active ? " (click again to show every stage)" : ""}.`
+      : `No requisitions in this view are here right now.`);
+    return `<span class="${cls}" data-stage-idx="${i}" title="${escapeHtml(tip)}"><span class="${it.diamond ? "gantt-legend-diamond" : "gantt-legend-swatch"}" style="background:${it.color};"></span>${escapeHtml(it.label)}<b>${count}</b></span>`;
+  }).join("");
 }
 function renderGanttGroup(key){
   const group = GANTT_DATA[key];
@@ -6495,27 +6178,25 @@ function renderGanttGroup(key){
   let data = allData;
   if(ganttRecruiterFilter) data = data.filter(p=>positionInvolvesRecruiter(p, ganttRecruiterFilter));
   if(ganttRoleFilter) data = data.filter(p=>p.title===ganttRoleFilter);
-  // "By Stage" en la fila de filtros — Nicolas, 2026-10-06: "esto recuerda que es solo para los
-  // card de positions y active positions nada mas" — mismas 2 tarjetas que el resto de este
-  // archivo ya trata distinto (ver showLegacyCharts en renderGanttInsights()), nunca el resto.
-  // 2026-10-06, 2do round: "hacer que el gantt se filtre?" — se comporta exactamente igual que
-  // Recruiter/Role: los conteos de cada chip salen de `data` ANTES de aplicar este filtro (mismo
-  // patron que `recruiters`/`roles` arriba, que tampoco se recalculan sobre su propio resultado ya
-  // filtrado), y el filtro en si se aplica despues, antes de que `win`/`cal` se calculen con el
-  // resto.
-  const showStageChips = key === "positions" || key === "active";
-  let stageRows = [], stageActive = [];
-  if(showStageChips){
-    stageActive = data.filter(isActivelyWorkedByUs);
-    const stageOrderLabels = STATUS_ORDER.filter(s=>!TERMINAL.includes(s) && !NOT_ACTIVELY_WORKED.includes(s)).map(s=>statusLabel(s));
-    const byStageCounts = {};
-    stageActive.forEach(p=>{ const label = statusLabel(p.status); byStageCounts[label] = (byStageCounts[label]||0)+1; });
-    stageRows = stageOrderLabels.map(label=>({label, value: byStageCounts[label]||0})).filter(r=>r.value>0);
-    if(ganttStageFilter && !stageRows.some(r=>r.label===ganttStageFilter)) ganttStageFilter = null;
-    if(ganttStageFilter) data = data.filter(p=>statusLabel(p.status)===ganttStageFilter);
-  } else {
-    ganttStageFilter = null;
-  }
+  // Filtro de etapa — 2026-12-01 (Nicolas: el "By Stage" aparte "ya no sirve para nada"): ahora
+  // lo hace la leyenda misma (ver ganttLegendHtml()/ganttParentStages()). Mismo patron que el
+  // viejo By Stage y que Recruiter/Role: los conteos de cada pill salen de `stageCountSource`
+  // (= `data` ANTES de aplicar este filtro) y el filtro en si se aplica despues, antes de que
+  // `win`/`cal` se calculen con el resto. ganttStageFilter guarda la etiqueta de la etapa PADRE
+  // (ej. "Intake Meeting" cubre Requested/Held/Waived), ya no la etiqueta de un status suelto.
+  const stageCountSource = data;
+  const parentStages = ganttParentStages();
+  const activeStage = ganttStageFilter ? parentStages.find(s=>s.label===ganttStageFilter) : null;
+  if(ganttStageFilter && (!activeStage || !stageCountSource.some(p=>activeStage.statuses.includes(p.status)))) ganttStageFilter = null;
+  if(ganttStageFilter && activeStage) data = data.filter(p=>activeStage.statuses.includes(p.status));
+  // Nicolas, 2026-12-01: cada nombre del filtro Recruiter trae cuantas reqs ACTIVAS tiene esa
+  // persona en total ahora mismo — misma definicion de "activa" que todo el tracker
+  // (isActivelyWorkedByUs(), o sea sin TERMINAL ni NOT_ACTIVELY_WORKED: On Hold nunca cuenta) y
+  // mismo criterio de "suya" que el propio filtro y Active Workload (positionInvolvesRecruiter():
+  // dueño o invitado a ayudar). Sobre POSITIONS completo, no sobre la tarjeta abierta: es "cuanta
+  // carga tiene", no "cuantas hay en esta vista" (eso ya lo dice el titulo del Progress Chart).
+  const recruiterActiveCount = (r)=> POSITIONS.filter(p=>isActivelyWorkedByUs(p) && positionInvolvesRecruiter(p, r)).length;
+  const allActiveCount = POSITIONS.filter(isActivelyWorkedByUs).length;
   // Nicolas, 2026-11-11: antes `data` nunca se ordenaba aqui, se mostraba en el orden crudo en que
   // las filas viven en PositionsTable. Caso real que lo expuso: varias reqs de Maria
   // (RD-014/RD-015/RD-037/SE-008/SE-00?) comparten el mismo Kickoff Date exacto pero se crearon en
@@ -6545,8 +6226,8 @@ function renderGanttGroup(key){
       <div class="gantt-filter-group">
         <span class="gantt-filter-label">Recruiter</span>
         <div class="gantt-scope-toggle" id="ganttRecruiterToggle">
-          <button type="button" class="gantt-scope-btn${ganttRecruiterFilter ? "" : " active"}" data-recruiter="">All</button>
-          ${recruiters.map(r=>`<button type="button" class="gantt-scope-btn${ganttRecruiterFilter===r ? " active" : ""}" data-recruiter="${escapeHtml(r)}">${recruiterDotHtml(r)}${escapeHtml(r)}</button>`).join("")}
+          <button type="button" class="gantt-scope-btn${ganttRecruiterFilter ? "" : " active"}" data-recruiter="" title="${allActiveCount} active requisition${allActiveCount===1?"":"s"} across the whole team right now (On Hold, Offer Request, Filled, Hired and closed ones don't count as active).">All<span class="rec-active-count">${allActiveCount}</span></button>
+          ${recruiters.map(r=>{ const n = recruiterActiveCount(r); return `<button type="button" class="gantt-scope-btn${ganttRecruiterFilter===r ? " active" : ""}" data-recruiter="${escapeHtml(r)}" title="${escapeHtml(r)} has ${n} active requisition${n===1?"":"s"} right now, including any they're helping a teammate on (On Hold, Offer Request, Filled, Hired and closed ones don't count as active).">${recruiterDotHtml(r)}${escapeHtml(r)}<span class="rec-active-count">${n}</span></button>`; }).join("")}
         </div>
       </div>
       <div class="gantt-filter-group">
@@ -6558,13 +6239,9 @@ function renderGanttGroup(key){
         </div>
       </div>
       ${filtersActive ? `<button type="button" class="gantt-filter-clear" id="ganttFilterClearAll">Clear filters</button>` : ""}
-      ${showStageChips ? `<div class="gantt-filter-group" style="margin-left:auto;">
-        <span class="gantt-filter-label">By Stage</span>
-        <div class="gantt-stage-chips" id="ganttActiveByStage">${stageRows.map((r,i)=>`<span class="gantt-stage-chip clickable-stat${ganttStageFilter===r.label ? " active" : ""}" data-idx="${i}" title="Click to show only ${escapeHtml(r.label)} in the Progress Chart below">${escapeHtml(r.label)}<b>${r.value}</b></span>`).join("")}</div>
-      </div>` : ""}
     </div>
-    <p class="gantt-quarter-note">Showing <b>${win.label}</b>${summaryScope==="all" ? " — this view opens here by default" : ""}.</p>
-    <div class="gantt-legend gantt-stage-chips">${ganttLegendHtml()}</div>
+    <p class="gantt-quarter-note">Showing <b>${win.label}</b>${summaryScope==="all" ? " — this view opens here by default" : ""}. Click a stage below to filter by it.</p>
+    <div class="gantt-legend gantt-stage-chips" id="ganttStageLegend">${ganttLegendHtml(stageCountSource)}</div>
     <div class="gantt-calendar">
       <div class="gantt-calendar-inner">
         <div class="gantt-cal-gridlines" id="ganttGridlines"></div>
@@ -6654,12 +6331,13 @@ function renderGanttGroup(key){
     ganttStageFilter = null;
     renderGanttGroup(key);
   });
-  panelEl.querySelectorAll("#ganttActiveByStage .gantt-stage-chip").forEach((el,i)=>{
+  panelEl.querySelectorAll("#ganttStageLegend .gantt-stage-chip.clickable").forEach(el=>{
     el.addEventListener("click", ()=>{
-      const row = stageRows[i];
+      const stage = parentStages[Number(el.dataset.stageIdx)];
+      if(!stage) return;
       // Mismo patron que Recruiter: clic filtra las filas del Gantt en vivo; clic otra vez en el
       // mismo (ya activo) lo quita, en vez de un toggle on/off separado o un "All" propio.
-      ganttStageFilter = ganttStageFilter===row.label ? null : row.label;
+      ganttStageFilter = ganttStageFilter===stage.label ? null : stage.label;
       renderGanttGroup(key);
     });
   });
@@ -6684,6 +6362,9 @@ function renderGanttGroup(key){
   if(newRowsEl) newRowsEl.scrollTop = savedRowsScrollTop;
   const newCalendarEl = panelEl.querySelector(".gantt-calendar");
   if(newCalendarEl) newCalendarEl.scrollLeft = savedCalendarScrollLeft;
+  // 2026-12-01: el banner Needs Attention sigue a este mismo filtro Recruiter (ver
+  // renderDashboardAttentionBanner()), asi que se refresca cada vez que el Progress Chart cambia.
+  renderDashboardAttentionBanner();
 }
 
 function toggleGanttPanel(key, label, positions){
@@ -6694,6 +6375,8 @@ function toggleGanttPanel(key, label, positions){
     panelEl.classList.remove("show");
     panelEl.innerHTML = "";
     syncGanttOpenStatClass();
+    // Con el Progress Chart cerrado, Needs Attention vuelve al default de quien esta viendo.
+    renderDashboardAttentionBanner();
     return;
   }
   ganttOpenKey = key;
@@ -6944,10 +6627,23 @@ function renderKpis(){
   // por su fecha de evento (pausa/cierre); desde 2026-11-30 se ordenan con el resto de tarjetas por
   // Kickoff Date descendente (regla "req mas nueva arriba, sin excepciones", ver allStats mas abajo).
   const otherPositions = [...onHoldNow, ...closedElsewhere];
-  const otherStat = {key:"other", label:"On Hold & Other Closures", value:otherPositions.length, positions:otherPositions,
-    color:"var(--neutral)", desc: scopeWin
+  // Nicolas, 2026-12-01: "On Hold & Other Closures" no decia POR QUE una req estaba en esta tarjeta
+  // (ej. 3 reqs juntas sin saber que tenian en comun). Lo que de verdad la mete aqui son 4 statuses
+  // exactos: On Hold, On Hold — Internal Candidates, Cancelled y Filled (Internal Hire) — o sea,
+  // "pausada" o "cerrada sin un placement de Cornerstone". El nombre ahora nombra esos statuses
+  // (los 2 On Hold juntos, igual que en la leyenda del Progress Chart), y la descripcion arranca
+  // con el desglose real por status de lo que esta contando ahora mismo, para que se lea de un
+  // vistazo sin abrir nada.
+  const otherBreakdown = [
+    ["On Hold", onHoldNow.filter(p=>p.status==="On Hold").length],
+    ["On Hold — Internal Candidates", onHoldNow.filter(p=>p.status==="On Hold — Internal Candidates").length],
+    ["Cancelled", closedElsewhere.filter(p=>p.status==="Cancelled").length],
+    [statusLabel("Filled (Internal Hire)"), closedElsewhere.filter(p=>p.status==="Filled (Internal Hire)").length],
+  ].filter(([,n])=>n>0).map(([l,n])=>`${n} ${l}`).join(" · ");
+  const otherStat = {key:"other", label:"On Hold, Cancelled & Filled Internally", value:otherPositions.length, positions:otherPositions,
+    color:"var(--neutral)", desc: (otherBreakdown ? `${otherBreakdown}. ` : "") + (scopeWin
       ? `Paused (On Hold) right now (0 if ${scopeWin.label} is a past period — see Active's note), plus any that actually closed without a Cornerstone placement during this period (lost/Cancelled, or filled by the client another way/Filled Internal Hire, wherever they were assigned). Not active.`
-      : "Paused (On Hold), or closed out without a Cornerstone placement — either lost (Cancelled) or filled by the client another way (Filled Internal Hire). Not active."};
+      : "Paused (On Hold), or closed out without a Cornerstone placement — either lost (Cancelled) or filled by the client another way (Filled Internal Hire). Not active.")};
   // Nicolas, 2026-09-27, round 6: "eso es lo que nos toca explicar, a traves de añadir una
   // tarjeta nueva" — de las que cuentan arriba como Active/Potential/Filled/On Hold (siempre
   // "ahora mismo"), cuantas en realidad NO se asignaron durante este periodo especifico, sino
@@ -6982,7 +6678,7 @@ function renderKpis(){
   ];
   if(isCurrentPeriod){
     outcomeStats.push({key:"carriedover", label:"Carried Over From Earlier Periods", value:carriedOverPositions.length, positions:carriedOverPositions,
-      color:"var(--brand)", desc:`Of every number above (Active, Potential Placements, Filled, On Hold & Other Closures, Placements), ${carriedOverPositions.length} were actually assigned before ${scopeWin.label} started, no matter how they turned out — this just says where they came from.`});
+      color:"var(--brand)", desc:`Of every number above (Active, Potential Placements, Filled, On Hold, Cancelled & Filled Internally, Placements), ${carriedOverPositions.length} were actually assigned before ${scopeWin.label} started, no matter how they turned out — this just says where they came from.`});
   }
   const maxVal = funnelStats[0].value || 1;
   const allStats = [...funnelStats, ...outcomeStats];
@@ -7181,8 +6877,8 @@ function workloadColor(v){
   if(v >= 7) return "var(--warning)";
   return "var(--good)";
 }
-// SLA compliance por reclutador, mismo criterio "on time" que ya usa el donut de SLA
-// Compliance (ninguna de TTS/TTF/TTH en "out") — solo se usa ya en las tarjetas Positions/Active
+// SLA compliance por reclutador, mismo criterio "on time" que usaba el donut de SLA
+// Compliance (eliminado 2026-12-01 con la pestaña SLA & Completion): ninguna de TTS/TTF/TTH en "out" — solo se usa ya en las tarjetas Positions/Active
 // Positions (ver renderGanttInsights(): "a partir de On Hold" el resto de tarjetas usa el
 // desglose de SLA nuevo en su lugar, 2026-10-02). Sin posiciones activas no hay nada que medir.
 // BUG REAL (Nicolas, 2026-10-02: "no se si David y yo en verdad estamos en 100% de SLA como
@@ -7213,158 +6909,12 @@ function slaRateColor(rate){
 // renderHiredLocChart() (Position By Location/Work Arrangement) vivio aca — movida a
 // renderGanttInsights() 2026-09-26, ver el comentario junto a esa funcion.
 
-function renderSlaChart(){
-  // BUG REAL 2026-10-02 (Nicolas: "se que por ejemplo las reqs de Carl ya estan fuera de SLA...
-  // eso no puede contar unicamente las que estan basadas en el concepto de active, sino en
-  // general, no?"): hasta ahora esto excluia NOT_ACTIVELY_WORKED (Offer Request, Filled, On
-  // Hold) ademas de TERMINAL — pero esos 3 statuses SI tienen un numero de SLA real y accionable:
-  // Offer Request no pausa el reloj (ver SLA_PAUSING_STATUSES), asi que un req estancado ahi sigue
-  // acumulando TTH de verdad; On Hold congela el reloj en el momento de la pausa pero ese status
-  // dentro/riesgo/fuera sigue siendo informacion real (si ya estaba atrasado antes de pausarse);
-  // Filled sigue corriendo TTH hasta que la fecha de inicio real llega. Excluir estos 3 escondia
-  // exactamente el tipo de caso que Nicolas senalo. Solo TERMINAL (Hired/Cancelled/Filled
-  // Internal) se sigue excluyendo — esos ya estan cerrados, su numero de SLA quedo fijo para
-  // siempre y ya no es algo que el equipo pueda seguir accionando hoy.
-  const tracked = dashboardPositions().filter(p=>!TERMINAL.includes(p.status));
-  const metrics = [
-    {key:"TTS", label:"Time To Submit (TTS)", tag:"official", tagLabel:"Official SLA"},
-    {key:"TTF", label:"Time To Fill (TTF)", tag:"internal", tagLabel:"Internal Goal"},
-    {key:"TTH", label:"Time To Hire (TTH)", tag:"internal", tagLabel:"Internal Goal"},
-  ];
-  const html = metrics.map(m=>{
-    const counts = {within:0, risk:0, out:0, none:0};
-    tracked.forEach(p=>{ counts[computeSla(p)[m.key].status]++; });
-    const total = tracked.length || 1;
-    const seg = (k)=> `<div class="clickable-stat" data-metric="${m.key}" data-status="${k}" style="width:${(counts[k]/total*100).toFixed(2)}%; background:${gradientFill(STATUS_META[k].color)};"></div>`;
-    const part = (k, label)=> counts[k] ? `<span class="clickable-stat" data-metric="${m.key}" data-status="${k}">${counts[k]} ${label}</span>` : "";
-    const parts = [part("within","within"), part("risk","at risk"), part("out","out of SLA"), part("none","not started")].filter(Boolean);
-    return `
-      <div class="stackbar-wrap">
-        <div class="stackbar-title">
-          <span><b>${m.label}</b></span>
-          <span class="tag ${m.tag}" title="${TAG_EXPLANATIONS[m.tagLabel] || ""}">${m.tagLabel}</span>
-        </div>
-        <div class="stackbar">${seg("within")}${seg("risk")}${seg("out")}${seg("none")}</div>
-        <div class="stackbar-counts">${parts.join(" · ") || "No positions"} out of ${total} tracked</div>
-      </div>`;
-  }).join("");
-  document.getElementById("chartSla").innerHTML = html + `
-    <div class="stackbar-legend">
-      <span><span class="dot" style="background:var(--good)"></span>Within SLA</span>
-      <span><span class="dot" style="background:var(--warning)"></span>At Risk</span>
-      <span><span class="dot" style="background:var(--critical)"></span>Out Of SLA</span>
-      <span><span class="dot" style="background:var(--neutral)"></span>Not Started</span>
-    </div>`;
-  document.querySelectorAll("#chartSla .clickable-stat").forEach(seg=>{
-    seg.addEventListener("click", ()=>{
-      const key = seg.dataset.metric, status = seg.dataset.status;
-      const m = metrics.find(x=>x.key===key);
-      const matches = tracked.filter(p=>computeSla(p)[key].status===status);
-      openQuickList(`${m.label} (${STATUS_WORD[status]})`, `${matches.length} position${matches.length===1?"":"s"}`, matches, null, (p)=> slaChip(computeSla(p)[key], key));
-    });
-  });
-}
-
-// Dato agregado que no es derivable de las 3 barras de SLA Health (una posicion puede
-// contar en varias barras a la vez): cuantas posiciones distintas no han incumplido NINGUN
-// target. Se enmarca en positivo ("SLA Compliance") a proposito, es la version segura de
-// mostrar rendimiento del libro completo sin exponer numeros crudos de conversion de
-// candidatos (eso fue lo que preocupo a Nicolas de "Candidate Pipeline Totals").
-function renderSlaMeter(){
-  // Mismo criterio que renderSlaChart() (ver el comentario grande ahi, 2026-10-02): solo TERMINAL
-  // se excluye, no NOT_ACTIVELY_WORKED — un req en Offer Request/On Hold/Filled que ya esta fuera
-  // de SLA no deberia desaparecer de este numero solo porque ya no es "trabajo activo" del
-  // reclutador.
-  const tracked = dashboardPositions().filter(p=>!TERMINAL.includes(p.status));
-  // BUG REAL 2026-09-26 (Nicolas: "todos los reqs segun eso estan en SLA, y no"): antes este
-  // donut contaba TODA posicion activa que no estuviera literalmente "out" como "On Time" —
-  // incluidas las que todavia no tienen intake, cuyo reloj de TTS/TTF/TTH ni siquiera ha
-  // arrancado (slaFor() devuelve "none" en los 3 targets hasta que hay intake, ver esa funcion).
-  // Con el libro real (16 activas, 10 sin intake todavia), eso inflaba "15 On Time" a 94% cuando
-  // en realidad solo 5 tienen un reloj corriendo de verdad. Igual que Submitted Vs Expected ya
-  // hace (ver renderGanttInsights()), el denominador correcto es solo las posiciones cuyo reloj
-  // ya arranco — "no ha empezado" no es lo mismo que "va a tiempo".
-  const started = tracked.filter(p=>{
-    const s = computeSla(p);
-    return s.TTS.status!=="none" || s.TTF.status!=="none" || s.TTH.status!=="none";
-  });
-  // Sin posiciones con reloj corriendo no hay nada que medir todavia; mostrar "100%" ahi se
-  // leeria como un logro real en vez de "no hay datos", asi que este caso se muestra aparte, en
-  // gris.
-  if(!started.length){
-    renderDonut("chartSlaCompliance", [{label:"No positions with SLA tracking", value:1, realValue:0}], ["var(--grid)"], null, 100, {value:"-", label:"No Data"});
-    return;
-  }
-  const missedAnyIds = new Set(started.filter(p=>{
-    const s = computeSla(p);
-    return s.TTS.status==="out" || s.TTF.status==="out" || s.TTH.status==="out";
-  }).map(p=>p.id));
-  const outOfSla = missedAnyIds.size;
-  const onTrack = started.length - outOfSla;
-  const rate = Math.round((onTrack / started.length) * 100);
-  let color = "var(--good)";
-  if(rate < 75) color = "var(--critical)";
-  else if(rate < 90) color = "var(--warning)";
-
-  // Nombres en lenguaje llano a proposito: TTS/TTF/TTH es jerga que nadie fuera de
-  // reclutamiento entiende, "on time" / "behind schedule" no necesita explicacion.
-  const rows = [
-    {label:"On Time", value: onTrack},
-    {label:"Behind Schedule", value: outOfSla},
-  ].filter(r=>r.value>0);
-  renderDonut(
-    "chartSlaCompliance",
-    rows,
-    [color, "var(--grid)"],
-    null, 100,
-    {value: rate + "%", label: "On Time"},
-    (row)=>{
-      const matches = row.label==="On Time"
-        ? started.filter(p=>!missedAnyIds.has(p.id))
-        : started.filter(p=>missedAnyIds.has(p.id));
-      openQuickList(row.label, `${matches.length} position${matches.length===1?"":"s"}`, matches);
-    }
-  );
-}
-
-// El unico paso de Requisition Completion que cuenta como incumplimiento real del reclutador
-// (ver COMPLETION_TARGETS): aceptar la asignacion y pedir el intake dentro de 1 dia habil.
-function renderCompletionChart(){
-  const assigned = dashboardPositions().filter(p=>!TERMINAL.includes(p.status) && p.kickoff);
-  // Igual que en renderSlaMeter(): sin requisitions asignadas todavia, "100%" se leeria como
-  // un logro real en vez de "no hay datos", asi que este caso se muestra aparte, en gris.
-  if(!assigned.length){
-    renderDonut("chartCompletion", [{label:"No assigned requisitions", value:1, realValue:0}], ["var(--grid)"], null, 100, {value:"-", label:"No Data"});
-    return;
-  }
-  // Igual que completionCards/completionFlags/modalCompletionAlert: una vez la req paso por
-  // Handoff, step1 (la aceptacion ORIGINAL) ya no es lo que hay que contar como miss aqui.
-  const lateIds = new Set(assigned.filter(p=>!p.handoffFrom && computeCompletion(p).step1.status==="out").map(p=>p.id));
-  const late = lateIds.size;
-  const onTime = assigned.length - late;
-  const rate = Math.round((onTime / assigned.length) * 100);
-  let color = "var(--good)";
-  if(rate < 75) color = "var(--critical)";
-  else if(rate < 90) color = "var(--warning)";
-
-  const rows = [
-    {label:"On Time", value: onTime},
-    {label:"Late", value: late},
-  ].filter(r=>r.value>0);
-  renderDonut(
-    "chartCompletion",
-    rows,
-    [color, "var(--grid)"],
-    null, 100,
-    {value: rate + "%", label: "On Time"},
-    (row)=>{
-      const matches = row.label==="On Time"
-        ? assigned.filter(p=>!lateIds.has(p.id))
-        : assigned.filter(p=>lateIds.has(p.id));
-      openQuickList(row.label, `${matches.length} position${matches.length===1?"":"s"}`, matches);
-    }
-  );
-}
+// 2026-12-01 (Nicolas): aqui vivian renderSlaChart() (SLA Health), renderSlaMeter() (SLA
+// Compliance) y renderCompletionChart() (Requisition Completion), las 3 tarjetas de la pestaña
+// SLA & Completion. Eliminadas junto con la pestaña: lo unico que se rescato de ahi es Needs
+// Attention, ahora banner arriba del Dashboard (renderDashboardAttentionBanner()). El SLA por req
+// sigue intacto en el modal de detalle (computeSla()/slaChip()) y en el SLA Breakdown del Progress
+// Chart (renderGanttInsights()).
 
 /* ============================================================
    TABLE: Positions (full directory, no drill-down)
@@ -7689,25 +7239,26 @@ function attentionRowsHtml(slaRows, completionRows){
   });
   const completionItems = completionRows.map(p=>{
     const c = computeCompletion(p);
-    const pivotPending = p.pivotRequestedDate && !isSlaExceptionApproved(p);
+    // 2026-12-01: aqui vivia pivotPending (y su label "Pivot Pending", mas c.step3 en cls/label).
+    // Eliminados con el Pivot SLA (skill v3.0, "Lo que ya no existe").
     // Igual que completionFlags(): una vez la req paso por Handoff, step1/step2 (la aceptacion y
     // el intake ORIGINALES) ya no son lo que hay que vigilar aqui — stepHandoff los reemplaza
     // por completo. Sin esta rama, una req con handoff cuyo step1 historico quedo "out" mostraba
     // "Not Accepted"/"Intake Not Requested" en el chip, contradiciendo el propio texto de abajo
     // (que ya usa completionFlags(), correctamente consciente del handoff).
     const cls = p.handoffFrom
-      ? ((c.stepHandoff.overdue || c.step3.overdue || c.stepRemarkCadence.overdue) ? "out" : "risk")
-      : ((c.step1.status==="out" || c.step2.overdue || c.step3.overdue || c.stepRemarkCadence.overdue) ? "out" : "risk");
+      ? ((c.stepHandoff.overdue || c.stepRemarkCadence.overdue) ? "out" : "risk")
+      : ((c.step1.status==="out" || c.step2.overdue || c.stepRemarkCadence.overdue) ? "out" : "risk");
     // step1 mide "intake pedido", no "aceptado" (esos son dos campos distintos, ver
     // p.recruiterAcceptedDate vs p.intakeRequestedDate) — el label tiene que distinguir "nunca
     // acepto nada" de "ya acepto pero todavia no pide el intake", si no dice "Not
     // Accepted/Requested" incluso cuando SI esta aceptada, que es enganoso.
     // "No Remark" (stepRemarkCadence) es siempre la ULTIMA prioridad del label — un req que ya
-    // esta out por otra razon (step1/step2/step3/handoff) no necesita que el label cambie para
+    // esta out por otra razon (step1/step2/handoff) no necesita que el label cambie para
     // mencionar tambien el remark; completionFlags() de abajo ya lista las dos cosas por separado.
     const label = p.handoffFrom
-      ? ((c.stepHandoff.overdue || c.step3.overdue) ? "Escalate" : (pivotPending ? "Pivot Pending" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue")))
-      : (c.step1.status==="out" ? (p.recruiterAcceptedDate ? "Intake Not Requested" : "Not Accepted") : (c.step2.overdue || c.step3.overdue ? "Escalate" : (pivotPending ? "Pivot Pending" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue"))));
+      ? (c.stepHandoff.overdue ? "Escalate" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue"))
+      : (c.step1.status==="out" ? (p.recruiterAcceptedDate ? "Intake Not Requested" : "Not Accepted") : (c.step2.overdue ? "Escalate" : (c.stepRemarkCadence.overdue ? "No Remark" : "Overdue")));
     return {p, cls, html: `
     <div class="pending-offer-row clickable-stat" data-id="${escapeHtml(p.id)}">
       <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px;">${completionFlags(p).join(" · ")}</div></div>
@@ -7728,7 +7279,8 @@ function attentionRowsHtml(slaRows, completionRows){
 // Progress Chart"): aqui vivian renderNeedsAttention() (Needs Attention de Tracking), renderTracking()
 // (la lista de Tracking con sus filtros/presets/chips) y la seleccion en lote para Reassign/Handoff
 // self-service (trackingSelectedIds/updateTrackingBulkBar()). Eliminados junto con la vista:
-// - Needs Attention sigue existiendo igual en SLA & Completion (renderDashboardAttentionBanner()).
+// - Needs Attention sigue existiendo igual (renderDashboardAttentionBanner()); desde 2026-12-01 como
+//   banner arriba del Dashboard, ya no dentro de la pestaña SLA & Completion (eliminada).
 // - La lista de reqs la reemplaza el Progress Chart (filtro Recruiter arranca en tu nombre).
 // - Reassign/Handoff self-service ahora es un boton dentro del modal de cada req (ver
 //   renderModalAccessZone()), con el MISMO #reassignModal/openReassignModal() de siempre; el
@@ -7896,26 +7448,9 @@ async function logFieldEdit(p, text){
     catch(err){ console.error("Could not log this field edit to Activity (non-fatal, the field itself already saved):", err); }
   }
 }
-// Item de Timeline entre Submission Date y Fill Date (no es un campo de fecha, es un boton que
-// abre el mismo Log Batch modal — ver openLogBatchModal()) — su texto refleja el estado real:
-// bloqueado hasta el primer batch, "Request" si nunca se ha pedido, "Pending" mientras falta
-// alguna de las dos aprobaciones, "Active" una vez las dos estan.
-function pivotSlaFactHtml(p){
-  const hasBatch = p.batches && p.batches.length;
-  const active = isSlaExceptionApproved(p);
-  const pending = p.pivotRequestedDate && !active;
-  let inner;
-  if(!hasBatch){
-    inner = `<button type="button" class="fact-date-input" style="text-align:left;" disabled title="Log the first submission batch to unlock this.">Log first batch to unlock</button>`;
-  } else if(active){
-    inner = `<button type="button" class="fact-date-input pivotSlaTrigger" style="text-align:left; color:var(--good); font-weight:600;">Active (+${PIVOT_SLA_ALLOWANCE_DAYS}d) &rarr;</button>`;
-  } else if(pending){
-    inner = `<button type="button" class="fact-date-input pivotSlaTrigger" style="text-align:left; color:var(--warning); font-weight:600;">Pending approval &rarr;</button>`;
-  } else {
-    inner = `<button type="button" class="fact-date-input pivotSlaTrigger" style="text-align:left;">Request Pivot SLA &rarr;</button>`;
-  }
-  return `<div><div class="fact-label">Pivot SLA</div>${inner}</div>`;
-}
+// 2026-12-01: aqui vivia pivotSlaFactHtml(), el campo "Pivot SLA" del Timeline del modal
+// (Request Pivot SLA / Pending approval / Active (+12d)). Eliminado con el Pivot SLA (skill v3.0,
+// "Lo que ya no existe (no reintroducir)").
 function timelineFieldHtml(label, id, value, locked, unlockHint, capToday, extraHtml){
   const max = capToday ? ` max="${localTodayStr()}"` : "";
   return `
@@ -8028,15 +7563,13 @@ document.getElementById("quickListModal").addEventListener("click", (e)=>{
 // title vacio/omitido salta el titulo de seccion por completo (ej. "Position", redundante
 // justo debajo del titulo del modal que ya dice cual posicion es), en vez de dejar un
 // <div> vacio que igual se come espacio vertical.
-// "New" vs "Organic" hiring manager — Nicolas, 2026-09-23: el Lead Kickoff Note nuevo (master
-// prompt Patch 28.0) arranca asumiendo primer contacto ("I wanted to reach out to get us
-// started"), lo que no calza si ya trabajaste con ese hiring manager antes. "Organic" = "un
-// hiring manager con el que ya hemos trabajado" (definicion suya, 2026-09-23) — nunca un campo
-// manual nuevo que se pueda desactualizar, se deriva del historial real que el tracker ya tiene:
-// un hiring manager pasa a la lista de organicos en cuanto CUALQUIER req suyo tiene su assignment
-// aceptado por el reclutador (recruiterAcceptedDate) — antes de eso, aunque su nombre ya aparezca
-// en otro req sin aceptar todavia, sigue contando como New.
-function organicHiringManagerNames(excludeId){
+// Hiring managers con los que ya trabajamos: cualquier req suya con assignment aceptado
+// (recruiterAcceptedDate). Solo alimenta el autocompletado del picker de Hiring Manager en
+// "crear req". 2026-12-01: antes se llamaba organicHiringManagerNames() y definia el concepto
+// "Organic" vs "New" hiring manager (para elegir la variante del Kickoff Note). Ese concepto ya no
+// existe (skill v3.0: "la rama de hiring manager nuevo u organico"), asi que se renombro para que
+// ni el nombre de la funcion lo sugiera; el comportamiento del autocompletado no cambia.
+function knownHiringManagerNames(excludeId){
   const names = new Set();
   POSITIONS.forEach(x=>{
     if(excludeId && x.id===excludeId) return;
@@ -8048,7 +7581,7 @@ function organicHiringManagerNames(excludeId){
 // Manager) y la variante "Organic Hiring Manager" del Recruiter Kickoff Note se eliminaron aqui
 // 2026-12-01: Nicolas confirmo que este tracker ya no decide esto — el chat de Claude por rol
 // (seeded con el skill) es quien guia el kickoff ahora, sin importar si el hiring manager es
-// nuevo o ya conocido. organicHiringManagerNames() se queda: el picker de "crear req" la sigue
+// nuevo o ya conocido. knownHiringManagerNames() se queda: el picker de "crear req" la sigue
 // usando solo como autocompletado de nombres ya vistos, no para decidir ningun comportamiento.
 function factsSection(title, facts){
   if(!facts.length) return "";
@@ -8396,7 +7929,6 @@ function renderDetailModal(){
             <div class="fact-label">Submission Date${!p.intake ? ` <span class="tl-lock" title="Fill in Intake Meeting Date first.">&#128274;</span>` : ""}</div>
             <button type="button" class="fact-date-input" id="submissionDateTrigger" style="text-align:left;"${!p.intake ? " disabled" : ""}>Log first batch to set this &rarr;</button>
           </div>`}
-      ${pivotSlaFactHtml(p)}
     </div>
     <div class="panel-sub" style="margin:-4px 0 24px;">Fill Date and Start Date are captured per candidate in Submission Batches below, once they reach Offer Request.</div>
     <div style="margin-bottom:24px;">
@@ -8464,9 +7996,10 @@ function renderDetailModal(){
       ${urlFactCell("LinkedIn Recruiter URL", p.linkedinRecruiterUrl, "View Job Post", "editLinkedinUrlBtn", sourcingLockMsg)}
     </div>`;
 
-  // Historial de batches de candidatos enviados (3-5 por batch tipicamente): cuantos se han
-  // mandado y si cada uno fue el batch Initial o un Pivot Follow-up (relevante para el Pivot
-  // SLA). Solo en modo edicion; en vista se omite para no saturar el resumen rapido.
+  // Historial de batches de candidatos enviados: cuantos se han mandado y si cada uno fue el
+  // batch Initial o un Follow-up. 2026-12-01: un batch viejo guardado como "Pivot Follow-up" se
+  // muestra como "Follow-up" (ver batchTypeLabel()) — el Pivot SLA ya no existe; el valor guardado
+  // en la hoja Batches no se toca.
   // Mismo lenguaje visual que SLA/Requisition Completion (sla-grid de sla-card con un tag a la
   // derecha), en vez de una lista de timeline suelta que no combinaba con el resto del panel.
   // Sin batches todavia no es un problema por si solo — el SLA real (TTS, ver computeSla()) ya
@@ -8515,7 +8048,7 @@ function renderDetailModal(){
       ${p.batches.slice().reverse().map(b=>`
         <div class="sla-card">
           <div class="sla-name">
-            <span>${escapeHtml(b.date)}</span><span class="tag ${b.type==="Pivot Follow-up" ? "internal" : "official"}">${escapeHtml(b.type)}</span>
+            <span>${escapeHtml(b.date)}</span><span class="tag official">${escapeHtml(batchTypeLabel(b.type))}</span>
             ${isView ? "" : `<button type="button" class="candidateDeleteBtn deleteBatchBtn" data-batch-date="${escapeHtml(b.date)}" title="Delete this batch — e.g. if it was logged by mistake">&times;</button>`}
           </div>
           <div style="font-size:13px; font-weight:600;">${(() => {
@@ -8528,7 +8061,6 @@ function renderDetailModal(){
     </div>` : (batchesOverdue
         ? `<div class="alert-banner tier-yellow compact">No submission batches logged yet, and it's been ${batchesTts.elapsed} business days since the intake meeting (TTS target: ${batchesTts.target}).</div>`
         : `<div class="panel-sub" style="margin:0 0 10px;">No batches logged yet.</div>`)}
-    ${p.pivotRequestedDate && !isSlaExceptionApproved(p) ? `<div class="alert-banner tier-yellow compact">Pivot SLA requested on ${escapeHtml(p.pivotRequestedDate)}, waiting on approval from ${!p.pivotApprovedByLeadDate ? "CGP TA (Nicolás Patarroyo, Lead Talent Partner)" : "Irth TA (Immy Nader)"} — this only affects whether the TTF/TTH allowance applies, it doesn't block logging the next batch.</div>` : ""}
     ${isView ? "" : `<div style="margin-bottom:22px;">
       <button type="button" class="btn ghost small" id="logBatchBtn">+ Add Candidate</button>
     </div>`}`;
@@ -8561,7 +8093,6 @@ function renderDetailModal(){
     wireCandidateEvents(p);
     const submissionTrigger = document.getElementById("submissionDateTrigger");
     if(submissionTrigger) submissionTrigger.addEventListener("click", ()=> openLogBatchModal(p));
-    document.querySelectorAll(".pivotSlaTrigger").forEach(btn=> btn.addEventListener("click", ()=> openLogBatchModal(p, {pivotView:true})));
     document.getElementById("modalDatesSave").addEventListener("click", saveModalDates);
     document.getElementById("editReqInfoBtn").addEventListener("click", openEditReqInfoModal);
     document.getElementById("editHeadcountGroupBtn").addEventListener("click", ()=>{
@@ -8683,9 +8214,8 @@ function renderDetailModal(){
   }
 
   const s = computeSla(p);
-  document.getElementById("pivotSlaBadge").innerHTML = isSlaExceptionApproved(p)
-    ? `<span class="tag official" title="A third batch was needed and attributed to the client per the Intake Summary. TTF/TTH targets get +${PIVOT_SLA_ALLOWANCE_DAYS} calendar days.">Pivot SLA active (+${PIVOT_SLA_ALLOWANCE_DAYS}d)</span>`
-    : "";
+  // 2026-12-01: aqui se llenaba #pivotSlaBadge ("Pivot SLA active (+12d)"). Eliminado con el
+  // Pivot SLA.
   const slaCards = [
     {key:"TTS", label:"Time To Submit (TTS)", tag:"Official SLA"},
     {key:"TTF", label:"Time To Fill (TTF)", tag:"Internal Goal"},
@@ -8981,7 +8511,7 @@ async function saveModalDates(){
   const p = POSITIONS.find(x=>x.id===activeDetailId);
   if(!p) return;
   // .filter(): cuando no hay batches todavia, "Submission Date" no es un <input> sino un
-  // boton que abre Log Batch (ver renderDetailModal()/pivotSlaFactHtml()) — su inputId no
+  // boton que abre Log Batch (ver renderDetailModal()) — su inputId no
   // existe en el DOM en ese caso, y sin este filtro document.getElementById(...).value
   // truena con "Cannot read properties of null" y saveModalDates() no hace nada, ni error
   // ni guardado (asi se reporto el bug).
@@ -9784,80 +9314,10 @@ document.getElementById("reqInfoSave").addEventListener("click", async ()=>{
   setTimeout(closeEditReqInfoModal, 900);
 });
 
-function renderPivotPendingState(p){
-  document.getElementById("pivotPendingDate").textContent = p.pivotRequestedDate ? `on ${p.pivotRequestedDate}` : "";
-  document.getElementById("pivotPendingJustification").textContent = p.pivotJustification || "(no justification on file)";
-  const leadEl = document.getElementById("pivotLeadStatus");
-  const immyEl = document.getElementById("pivotImmyStatus");
-  leadEl.innerHTML = p.pivotApprovedByLeadDate
-    ? `<span class="sla-chip within"><span class="dot" style="background:${STATUS_META.within.color}"></span>${escapeHtml(p.pivotApprovedByLeadDate)}</span>`
-    : `<button class="btn ghost small" type="button" id="pivotApproveLeadBtn">Mark Approved</button>`;
-  immyEl.innerHTML = p.pivotConfirmedByImmyDate
-    ? `<span class="sla-chip within"><span class="dot" style="background:${STATUS_META.within.color}"></span>${escapeHtml(p.pivotConfirmedByImmyDate)}</span>`
-    : `<button class="btn ghost small" type="button" id="pivotConfirmImmyBtn">Mark Confirmed</button>`;
-  const leadBtn = document.getElementById("pivotApproveLeadBtn");
-  if(leadBtn) leadBtn.addEventListener("click", ()=> markPivotApproval(p, "lead"));
-  const immyBtn = document.getElementById("pivotConfirmImmyBtn");
-  if(immyBtn) immyBtn.addEventListener("click", ()=> markPivotApproval(p, "immy"));
-  document.getElementById("calibrationCallDateInput").value = p.calibrationCallDate || "";
-  document.getElementById("calibrationCallDateInput").max = localTodayStr();
-  const c3 = computeCompletion(p).step3;
-  const chip3 = c3.status==="done" ? `<span class="sla-chip within"><span class="dot" style="background:${STATUS_META.within.color}"></span>Done &middot; ${c3.elapsed}d/${c3.target}d</span>`
-    : c3.status==="overdue" ? `<span class="sla-chip out"><span class="dot" style="background:${STATUS_META.out.color}"></span>Overdue &middot; ${c3.elapsed}d/${c3.target}d</span>`
-    : c3.status==="waiting" ? `<span class="sla-chip risk"><span class="dot" style="background:${STATUS_META.risk.color}"></span>Waiting &middot; ${c3.elapsed}d/${c3.target}d</span>`
-    : "";
-  document.getElementById("calibrationCallCard").innerHTML = chip3 ? `
-    <div class="sla-card">
-      <div class="sla-name"><span>Calibration Call Held</span><span class="tag internal" title="${TAG_EXPLANATIONS["Follow-Up Only"]}">Follow-Up Only</span></div>
-      ${chip3}
-    </div>
-    ${c3.overdue ? `<div class="alert-banner tier-red compact">The calibration call hasn't happened yet, ${c3.elapsed} business days since the Pivot SLA was requested (target ${c3.target}). Please escalate to ${ESCALATION_CONTACT}.</div>` : ""}` : "";
-}
-async function markPivotApproval(p, who){
-  const today = localTodayStr();
-  const msg = document.getElementById("logBatchMsg");
-  const header = who === "lead" ? "Pivot Approved By Lead Date" : "Pivot Confirmed By Immy Date";
-  const text = who === "lead" ? "Pivot SLA approved by CGP TA (Nicolás Patarroyo, Lead Talent Partner)." : "Pivot SLA confirmed by Irth TA (Immy Nader).";
-  // Este boton vive en el modal aparte de Log Batch (no en el detail modal, que se re-renderiza
-  // arriba pero no toca esto) y solo se reemplaza por el chip hasta el renderPivotPendingState()
-  // del final — sin deshabilitarlo aqui, un doble clic disparaba esta funcion dos veces,
-  // duplicando la entrada de historial "Pivot SLA approved/confirmed...".
-  const btn = document.getElementById(who === "lead" ? "pivotApproveLeadBtn" : "pivotConfirmImmyBtn");
-  if(btn) btn.disabled = true;
-  if(who === "lead") p.pivotApprovedByLeadDate = today; else p.pivotConfirmedByImmyDate = today;
-  p.extra = p.extra || [];
-  p.extra.push({date: today, time: nowTimeStr(), type:"action", author:currentAuthorName(), text});
-  renderDetailModal();
-  if(isConnected()){
-    msg.textContent = "Saving…";
-    msg.style.color = "var(--text-muted)";
-    try {
-      await graphUpdatePositionFieldByHeader(p.id, header, today);
-      await graphAppendHistorial(p.id, p.title, text, currentAuthorName(), "action");
-      msg.textContent = "Saved.";
-      msg.style.color = "var(--good)";
-    } catch(err){
-      console.error(err);
-      msg.textContent = "Could not save: " + err.message;
-      msg.style.color = "var(--critical)";
-    }
-  } else {
-    msg.textContent = "Kept in this browser tab only (not connected to Microsoft 365).";
-    msg.style.color = "var(--warning)";
-  }
-  // No se llama openLogBatchModal() de nuevo aqui porque eso borraria el mensaje de arriba
-  // (Saving.../Saved.) antes de que se alcance a ver.
-  if(isSlaExceptionApproved(p)){
-    document.getElementById("pivotPendingState").style.display = "none";
-    document.getElementById("logBatchFormState").style.display = "";
-    document.getElementById("logBatchModalTitle").textContent = "Add Candidate";
-    document.getElementById("logBatchDate").value = localTodayStr();
-    document.getElementById("logBatchCount").value = "";
-    document.getElementById("logBatchTypeDisplay").textContent = "Pivot Follow-up";
-  } else {
-    renderPivotPendingState(p);
-  }
-}
+// 2026-12-01: aqui vivian renderPivotPendingState() y markPivotApproval() (la pantalla "Pivot SLA
+// Pending Approval" de Log Batch, con "Mark Approved" del Lead y "Mark Confirmed" de Immy, y el
+// campo de Calibration Call Date que desbloqueaba el batch #3+). Eliminadas con el Pivot SLA (skill
+// irth-solutions-recruiting-workflows v3.0, "Lo que ya no existe (no reintroducir)").
 // Vuelve a enganchar los listeners de la lista de candidatos cada vez que se re-renderiza el
 // modal (innerHTML nuevo = elementos nuevos, ningun listener sobrevive) — mismo patron que el
 // resto de renderDetailModal(). Delegar en el contenedor no sirve mejor aqui: hay 3 tipos de
@@ -11372,21 +10832,17 @@ document.getElementById("candidateCvFileInput").addEventListener("change", async
     pendingCvPositionId = null;
   }
 });
-// Nicolas, 2026-09-19: "el hiring manager pide mas candidatos, incluso si les enviamos 5 y
-// aceptan a esos 5, piden mas" — el proceso real ya no es "cualquier batch despues del primero
-// = Pivot SLA". El ciclo normal es initial (3-5) + UN follow-up (3-5) = 6-10 candidatos en
-// total, sin necesitar aprobacion — el Pivot SLA ahora solo aplica si hace falta un TERCER
-// batch (o mas) para este req, sin importar si fue por rechazo total o parcial.
-// Correccion, mismo dia: "el 3er batch igual se tiene que enviar, lo unico es que se debe
-// determinar si se aprueba o no el pivot SLA, para que no afecte la metrica" — la APROBACION
-// (Lead + Immy) nunca bloquea el logueo, solo decide si la metrica (TTF/TTH) queda protegida.
-// PERO, otra correccion del mismo dia: "independientemente de si se aprueba o no el pivot SLA,
-// que antes de esto pase el calibration call, por que seria una bobada seguir enviando un 3er
-// batch para que sea rechazado" — el gate real para el batch #3+ SI existe, pero es la
-// calibration call (p.calibrationCallDate), no la aprobacion. Reusa la misma pantalla de
-// Request/Pending Pivot SLA (ya tiene el campo de fecha de calibration call) porque pedir el
-// Pivot SLA es, en la practica, documentar "por que hace falta recalibrar" — pero lo que de
-// verdad desbloquea el formulario de abajo es la fecha de la llamada, nunca las 2 aprobaciones.
+// 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0: "Lo que ya no existe (no
+// reintroducir)": el Pivot SLA, los batches y follow-up batches — "ahora se envia de a uno";
+// 18-slas.md: envios continuos, cada candidato apenas este listo): aqui vivia la regla del
+// 2026-09-19 de que el batch #3+ era un "Pivot Follow-up" que exigia una calibration call
+// (p.calibrationCallDate) y la pantalla Request/Pending Pivot SLA antes de dejar loguearlo.
+// Eliminada por completo: cualquier candidato despues del primero se loguea igual, sin gate.
+// Las etiquetas viejas guardadas en la hoja Batches ("Pivot Follow-up") se muestran como
+// "Follow-up" (batchTypeLabel()), sin reescribir el dato.
+function batchTypeLabel(type){
+  return type === "Pivot Follow-up" ? "Follow-up" : (type || "");
+}
 // Minimo real del batch INICIAL cuando la req pertenece a un Headcount Group — Nicolas: "si es un
 // headcount group de 2, eso quiere decir que debe enviarse como batch inicial, minimo 6
 // candidatos" — 3 por vacante (el mismo minimo de "3-5 candidatos" de una req suelta), multiplicado
@@ -11421,15 +10877,11 @@ function openLogBatchModal(p, opts={}){
   document.getElementById("logBatchMsg").textContent = "";
   const batchNumber = (p.batches ? p.batches.length : 0) + 1;
   const isFirst = batchNumber === 1;
-  const pivotOk = isSlaExceptionApproved(p);
-  const calibrationHeld = !!p.calibrationCallDate;
-  const hasPendingRequest = !!p.pivotRequestedDate && !pivotOk;
   // Compensacion confirmada es requisito para el PRIMER batch (no para follow-ups: si ya se
   // sourceo una vez con un rango acordado, un follow-up no necesita repetir el chequeo) —
   // no tendria sentido estar sourceando candidatos contra un rango que el hiring manager nunca
   // confirmo. Ver formatSalary()/hasSalaryConfirmed().
   const salaryMissing = isFirst && !hasSalaryConfirmed(p);
-  const needsCalibration = !opts.pivotView && batchNumber >= 3 && !calibrationHeld;
   // Nicolas, 2026-09-30 audit ("Status submitted en intake held por un momento? Revisalo y
   // auditalo"): logBatchSave's auto-advance to "Submitted" (see autoStatusChange below) never
   // checked the CURRENT status first — it only checked that "Submitted" was further along than
@@ -11440,21 +10892,9 @@ function openLogBatchModal(p, opts={}){
   document.getElementById("logBatchSourcingRequiredState").style.display = "none";
   document.getElementById("logBatchSalaryRequiredState").style.display = "none";
   document.getElementById("logBatchFormState").style.display = "none";
-  document.getElementById("pivotRequestState").style.display = "none";
-  document.getElementById("pivotPendingState").style.display = "none";
   if(sourcingNotStarted){
     document.getElementById("logBatchModalTitle").textContent = "Sourcing Hasn't Started Yet";
     document.getElementById("logBatchSourcingRequiredState").style.display = "";
-  } else if((opts.pivotView && !pivotOk) || needsCalibration){
-    if(hasPendingRequest){
-      document.getElementById("logBatchModalTitle").textContent = "Pivot SLA Pending Approval";
-      document.getElementById("pivotPendingState").style.display = "";
-      renderPivotPendingState(p);
-    } else {
-      document.getElementById("logBatchModalTitle").textContent = "Request Pivot SLA";
-      document.getElementById("pivotRequestState").style.display = "";
-      document.getElementById("pivotJustificationInput").value = "";
-    }
   } else if(salaryMissing){
     document.getElementById("logBatchModalTitle").textContent = "Confirm Compensation First";
     document.getElementById("logBatchSalaryRequiredState").style.display = "";
@@ -11468,7 +10908,7 @@ function openLogBatchModal(p, opts={}){
     // agregar archivos) — evita arrastrar candidatos de un batch/apertura anterior del modal.
     logBatchPendingCandidates = [];
     renderLogBatchCandidatesList();
-    document.getElementById("logBatchTypeDisplay").textContent = isFirst ? "Initial" : (batchNumber === 2 ? "Follow-up" : "Pivot Follow-up");
+    document.getElementById("logBatchTypeDisplay").textContent = isFirst ? "Initial" : "Follow-up";
     const formNote = document.getElementById("logBatchFormNote");
     const groupMin = headcountGroupMinCandidates(p);
     const minTarget = minCandidatesTarget(p);
@@ -11480,10 +10920,7 @@ function openLogBatchModal(p, opts={}){
     const progressNote = `${soFar} of ${minTarget} minimum (${idealTarget} ideal) candidates logged so far toward the initial submission window`
       + (groupMin ? ` — shared across Headcount Group "${p.headcountGroup}" (${groupMin/3} open headcounts)` : "")
       + `. No need to wait for a full batch, log them as they come in.`;
-    if(batchNumber >= 3 && !pivotOk){
-      formNote.textContent = `This is batch #${batchNumber} — past the calibration call held on ${p.calibrationCallDate}. Consider requesting Pivot SLA from the "Pivot SLA" field in Timeline to protect the TTF/TTH metric.`;
-      formNote.style.display = "";
-    } else if(isFirst){
+    if(isFirst){
       formNote.textContent = `This is the first candidate logged for this req — it starts the Time To Submit clock. ` + progressNote;
       formNote.style.display = "";
     } else if(soFar < idealTarget){
@@ -11589,10 +11026,9 @@ document.getElementById("logBatchSave").addEventListener("click", async ()=>{
   const date = document.getElementById("logBatchDate").value;
   const batchNumber = (p.batches ? p.batches.length : 0) + 1;
   const isFirst = batchNumber === 1;
-  // Mismo criterio que openLogBatchModal(): solo el batch #3+ es "Pivot Follow-up" de verdad
-  // (el que necesito aprobacion de Pivot SLA para llegar hasta aqui) — el #2 ya es parte del
-  // ciclo normal, no una excepcion.
-  const type = isFirst ? "Initial" : (batchNumber === 2 ? "Follow-up" : "Pivot Follow-up");
+  // Mismo criterio que openLogBatchModal(): 2026-12-01, el batch #3+ ya no es "Pivot Follow-up"
+  // (el Pivot SLA ya no existe) — cualquier batch despues del primero es "Follow-up".
+  const type = isFirst ? "Initial" : "Follow-up";
   if(!date){
     msg.textContent = "Pick a date for this batch.";
     msg.style.color = "var(--critical)";
@@ -11633,7 +11069,9 @@ document.getElementById("logBatchSave").addEventListener("click", async ()=>{
   const afterThisSave = alreadySubmitted + logBatchPendingCandidates.length;
   if(alreadySubmitted < minTarget && afterThisSave < minTarget){
     const groupNote = p.headcountGroup ? ` (shared across Headcount Group "${p.headcountGroup}", ${headcountGroupSize(p)} open headcounts)` : "";
-    const proceed = confirm(`So far ${alreadySubmitted} of the ${minTarget} candidates expected${groupNote} for the initial submission window have been logged. Adding ${logBatchPendingCandidates.length} more brings it to ${afterThisSave}, still short of ${minTarget}. This will make the average Time To Submit SLA look worse than it should. Log it anyway?`);
+    // 2026-12-01: "the average Time To Submit SLA" -> "the Time To Submit SLA" — el widget "Average
+    // Time To Submit" se elimino a pedido de Nicolas, este aviso ya no puede referirse a el.
+    const proceed = confirm(`So far ${alreadySubmitted} of the ${minTarget} candidates expected${groupNote} for the initial submission window have been logged. Adding ${logBatchPendingCandidates.length} more brings it to ${afterThisSave}, still short of ${minTarget}. This will make the Time To Submit SLA look worse than it should. Log it anyway?`);
     if(!proceed) return;
   }
   // Sin bloquear el boton, un doble clic (o un reintento antes de que "Saved." aparezca)
@@ -11782,107 +11220,11 @@ document.getElementById("logBatchSave").addEventListener("click", async ()=>{
     setTimeout(closeLogBatchModal, 900);
   }
 });
-document.getElementById("pivotRequestSave").addEventListener("click", async ()=>{
-  const p = POSITIONS.find(x=>x.id===activeDetailId);
-  if(!p) return;
-  const msg = document.getElementById("logBatchMsg");
-  const text = document.getElementById("pivotJustificationInput").value.trim();
-  if(!text){
-    msg.textContent = "Explain what happened before requesting the Pivot SLA.";
-    msg.style.color = "var(--critical)";
-    return;
-  }
-  const today = localTodayStr();
-  // Mismo motivo que en logBatchSave: sin bloquear el boton, un doble clic duplicaba la entrada
-  // de historial "Requested Pivot SLA: ...".
-  const reqBtn = document.getElementById("pivotRequestSave");
-  reqBtn.disabled = true;
-  try {
-  p.pivotJustification = text;
-  p.pivotRequestedDate = today;
-  p.extra = p.extra || [];
-  const remarkText = `Requested Pivot SLA: ${text}`;
-  p.extra.push({date: today, time: nowTimeStr(), type:"action", author:currentAuthorName(), text: remarkText});
-  renderDetailModal();
-  if(isConnected()){
-    msg.textContent = "Saving…";
-    msg.style.color = "var(--text-muted)";
-    try {
-      await graphUpdatePositionFieldByHeader(p.id, "Pivot Justification", text);
-      await graphUpdatePositionFieldByHeader(p.id, "Pivot Requested Date", today);
-      await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "action");
-      msg.textContent = "Requested. Waiting on approval from Nicolás and Immy Nader.";
-      msg.style.color = "var(--good)";
-    } catch(err){
-      console.error(err);
-      msg.textContent = "Could not save: " + err.message;
-      msg.style.color = "var(--critical)";
-      return;
-    }
-  } else {
-    msg.textContent = "Kept in this browser tab only (not connected to Microsoft 365).";
-    msg.style.color = "var(--warning)";
-  }
-  document.getElementById("pivotRequestState").style.display = "none";
-  document.getElementById("pivotPendingState").style.display = "";
-  document.getElementById("logBatchModalTitle").textContent = "Pivot SLA Pending Approval";
-  renderPivotPendingState(p);
-  } finally {
-    reqBtn.disabled = false;
-  }
-});
-document.getElementById("calibrationCallSave").addEventListener("click", async ()=>{
-  const p = POSITIONS.find(x=>x.id===activeDetailId);
-  if(!p) return;
-  const msg = document.getElementById("logBatchMsg");
-  const date = document.getElementById("calibrationCallDateInput").value;
-  if(!date){
-    msg.textContent = "Pick a date for the calibration call.";
-    msg.style.color = "var(--critical)";
-    return;
-  }
-  // Mismo motivo que en logBatchSave/pivotRequestSave: sin bloquear el boton, un doble clic
-  // duplicaba la entrada de historial "Calibration call held...".
-  const calBtn = document.getElementById("calibrationCallSave");
-  calBtn.disabled = true;
-  try {
-  p.calibrationCallDate = date;
-  const remarkText = `Calibration call held with the hiring manager on ${date}.`;
-  p.extra = p.extra || [];
-  p.extra.push({date, time: nowTimeStr(), type:"action", author:currentAuthorName(), text: remarkText});
-  renderDetailModal();
-  if(isConnected()){
-    msg.textContent = "Saving…";
-    msg.style.color = "var(--text-muted)";
-    try {
-      await graphUpdatePositionFieldByHeader(p.id, "Calibration Call Date", date);
-      await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "action");
-      msg.textContent = "Saved.";
-      msg.style.color = "var(--good)";
-    } catch(err){
-      console.error(err);
-      msg.textContent = "Could not save: " + err.message;
-      msg.style.color = "var(--critical)";
-      return;
-    }
-  } else {
-    msg.textContent = "Kept in this browser tab only (not connected to Microsoft 365).";
-    msg.style.color = "var(--warning)";
-  }
-  // Nicolas: la calibration call es lo que de verdad desbloquea el batch #3+ (ver
-  // openLogBatchModal()) — una vez logueada, saltar directo al formulario normal en vez de
-  // quedarse en esta misma pantalla, para que el reclutador pueda seguir de inmediato.
-  // openLogBatchModal() limpia logBatchMsg de entrada (misma linea siempre) — se guarda y
-  // restaura el mensaje de "Saved."/"Kept in this browser tab" de arriba para que no desaparezca.
-  const savedMsgText = msg.textContent;
-  const savedMsgColor = msg.style.color;
-  openLogBatchModal(p);
-  msg.textContent = savedMsgText;
-  msg.style.color = savedMsgColor;
-  } finally {
-    calBtn.disabled = false;
-  }
-});
+// 2026-12-01: aqui vivian los listeners de #pivotRequestSave ("Request Pivot SLA", que escribia
+// Pivot Justification/Pivot Requested Date) y #calibrationCallSave (Calibration Call Date, que solo
+// existia dentro de la pantalla de Pivot SLA para desbloquear el batch #3+). Eliminados con el
+// Pivot SLA; la columna Calibration Call Date se sigue leyendo (p.calibrationCallDate) pero ya no
+// tiene ningun lugar donde editarse ni ninguna regla que dependa de ella.
 
 // ======================= NEXT STEP DELIVERABLE PREVIEW =======================
 // Click delegado (no un listener por link, ya que Activity se re-renderiza seguido via
@@ -12154,8 +11496,9 @@ async function commitStatusChange(p, newStatus, dateField, dateVal){
   renderDetailModal();
   renderPositions();
   renderKpis();
-  renderSlaChart();
-  renderSlaMeter();
+  // 2026-12-01: renderSlaChart()/renderSlaMeter() se eliminaron con la pestaña SLA & Completion;
+  // Needs Attention si depende del status, asi que se refresca aqui.
+  renderDashboardAttentionBanner();
   const msg = document.getElementById("modalStatusMsg");
   if(isConnected()){
     msg.textContent = "Saving…";
@@ -12368,17 +11711,20 @@ const TITLES = {
   dashboard: ["Dashboard", "Overview of all active positions"],
   positions: ["Positions", "Every requisition that exists, in any status"],
   manage: ["SSOT Management", "Add new positions, recruiters, and configuration"],
-  guide: ["Process & SLA Guide", "How the requisition process actually works end to end, and how every SLA is defined"],
+  // 2026-12-01: aqui vivia guide ("Process & SLA Guide"), eliminada (ver el comentario donde vivia
+  // #view-guide en el HTML).
 };
 function activateView(view){
+  // Guard: una vista que ya no existe (ej. "guide", eliminada 2026-12-01) cae en el Dashboard en
+  // vez de romper con un getElementById(null).
+  if(!document.getElementById("view-"+view) || !TITLES[view]) view = "dashboard";
   document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active", b.dataset.view===view));
-  // La fila de tabs (Overview/SLA & Completion/Pipeline/Offers) vive fuera de view-dashboard
-  // para no desaparecer al cambiar de dash-tab-panel — solo aplica a Dashboard.
-  document.getElementById("dashTabs").style.display = (view === "dashboard") ? "" : "none";
+  // 2026-12-01: aqui se mostraba/ocultaba #dashTabs (Overview / SLA & Completion), eliminada — el
+  // Dashboard es una sola vista sin pestañas.
   // pendingAssignmentZone (el banner de "Accept" para asignaciones/handoffs nuevos) vive fuera de
   // view-dashboard; antes se mostraba en Dashboard Y en Tracking. Sin Tracking (2026-11-30), solo en
-  // Dashboard. dashboardAttentionZone ya NO vive aca afuera — es una tarjeta mas dentro del tab
-  // SLA & Completion (ver panelDashboardAttention en el HTML).
+  // Dashboard. Needs Attention (#panelDashboardAttention) vive DENTRO de view-dashboard, arriba del
+  // todo, asi que se esconde solo con la vista.
   document.getElementById("pendingAssignmentZone").style.display = (view === "dashboard") ? "" : "none";
   document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
   document.getElementById("view-"+view).classList.add("active");
@@ -12407,18 +11753,8 @@ document.querySelectorAll(".nav-item[data-view]").forEach(btn=>{
 // viewRecruiterDashboard(), toggleWorkspaceMenu() y updateWorkspaceSwitchVisibility() — todo el
 // acordeon "Workspace" (Talent Acquisition Team / My Workspace) del nav. Lo personal ahora lo cubre
 // el filtro Recruiter del Progress Chart, que arranca en tu nombre (viewerDefaultGanttRecruiter()).
-// Tabs del Dashboard: Overview/SLA & Completion/Pipeline/Offers & Placements solo alternan cual
-// .dash-tab-panel se ve (ningun render*() depende de cual esta activo, todos siguen llenando
-// los mismos ids de siempre) y te garantizan quedarte en Dashboard. Tracking ya no es uno de
-// estos tabs (volvio a ser su propio nav-item, ver #navItemTracking), asi que este listener ya
-// no necesita ningun caso especial para el.
-document.querySelectorAll(".dash-tab").forEach(btn=>{
-  btn.addEventListener("click", ()=>{
-    document.querySelectorAll(".dash-tab").forEach(b=> b.classList.toggle("active", b===btn));
-    document.querySelectorAll(".dash-tab-panel").forEach(p=> p.classList.toggle("active", p.dataset.dashPanel===btn.dataset.dashTab));
-    activateView("dashboard");
-  });
-});
+// 2026-12-01: aqui vivia el listener de las pestañas del Dashboard (.dash-tab: Overview / SLA &
+// Completion). Eliminado con las pestañas: el Dashboard es una sola vista.
 
 document.getElementById("positionsSearch").addEventListener("input", renderPositions);
 document.getElementById("positionsStatus").addEventListener("change", renderPositions);
@@ -12568,7 +11904,7 @@ function updateManageNavVisibility(){
   const show = isConnected() && isAdmin();
   document.querySelector('.nav-item[data-view="manage"]').style.display = show ? "" : "none";
 }
-// Misma razon que renderNewPosRecruiterSelect() de arriba: la lista de organicos cambia justo
+// Misma razon que renderNewPosRecruiterSelect() de arriba: la lista de hiring managers conocidos cambia justo
 // cuando se acepta un assignment o se crea/borra un req, y es exactamente en esos momentos que
 // este formulario esta en uso.
 function renderNewPosHmSelect(){
@@ -12579,7 +11915,7 @@ function renderNewPosHmSelect(){
   const select = document.getElementById("newPosHMSelect");
   const usingInput = input.style.display !== "none";
   const currentValue = usingInput ? (input.value || null) : (select.value || null);
-  setupAddNewSelect("newPosHMSelect", "newPosHMInput", null, organicHiringManagerNames(), currentValue);
+  setupAddNewSelect("newPosHMSelect", "newPosHMInput", null, knownHiringManagerNames(), currentValue);
 }
 function renderAll(){
   renderNewPosRecruiterSelect();
@@ -13111,7 +12447,7 @@ function buildDemoPositions(){
       salaryCurrency:null, salaryMin:null, salaryMax:null, salaryPeriod:"yr",
       sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
       kickoff:daysAgoStr(0), intakeRequestedDate:null, recruiterAcceptedDate:daysAgoStr(0), intake:null, submit:null, fill:null, hire:null,
-      lastRemark:null, slaException:null, pivotJustification:null, pivotRequestedDate:null, pivotApprovedByLeadDate:null, pivotConfirmedByImmyDate:null,
+      lastRemark:null,
       calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:null,
       extra:[], batches:[], batchCandidates:[], remarksHistory:[],
@@ -13126,7 +12462,7 @@ function buildDemoPositions(){
       salaryCurrency:null, salaryMin:null, salaryMax:null, salaryPeriod:"yr",
       sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
       kickoff:daysAgoStr(5), intakeRequestedDate:daysAgoStr(5), recruiterAcceptedDate:daysAgoStr(5), intake:null, submit:null, fill:null, hire:null,
-      lastRemark:null, slaException:null, pivotJustification:null, pivotRequestedDate:null, pivotApprovedByLeadDate:null, pivotConfirmedByImmyDate:null,
+      lastRemark:null,
       calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:null,
       extra:[], batches:[], batchCandidates:[], remarksHistory:[],
@@ -13141,7 +12477,7 @@ function buildDemoPositions(){
       salaryCurrency:"USD", salaryMin:90000, salaryMax:110000, salaryPeriod:"yr",
       sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
       kickoff:daysAgoStr(15), intakeRequestedDate:daysAgoStr(15), recruiterAcceptedDate:daysAgoStr(15), intake:daysAgoStr(10), submit:null, fill:null, hire:null,
-      lastRemark:null, slaException:null, pivotJustification:null, pivotRequestedDate:null, pivotApprovedByLeadDate:null, pivotConfirmedByImmyDate:null,
+      lastRemark:null,
       calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:daysAgoStr(9),
       extra:[], batches:[], batchCandidates:[], remarksHistory:[],
@@ -13156,7 +12492,7 @@ function buildDemoPositions(){
       salaryCurrency:null, salaryMin:null, salaryMax:null, salaryPeriod:"yr",
       sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
       kickoff:daysAgoStr(0), intakeRequestedDate:null, recruiterAcceptedDate:null, intake:null, submit:null, fill:null, hire:null,
-      lastRemark:null, slaException:null, pivotJustification:null, pivotRequestedDate:null, pivotApprovedByLeadDate:null, pivotConfirmedByImmyDate:null,
+      lastRemark:null,
       calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:null,
       extra:[], batches:[], batchCandidates:[], remarksHistory:[],
@@ -13371,11 +12707,10 @@ function parsePositionsTable(posHeaders, posRows){
       // el req de Hired a Placed (ver checkArrivedStartDates()). Mismo patron idx()/-1 de siempre.
       startDate: excelValToDateStr(r[idx("Start Date")]),
       lastRemark: r[idx("Last Remark")],
-      slaException: r[idx("Pivot SLA Approved?")],
-      pivotJustification: r[idx("Pivot Justification")] || null,
-      pivotRequestedDate: excelValToDateStr(r[idx("Pivot Requested Date")]),
-      pivotApprovedByLeadDate: excelValToDateStr(r[idx("Pivot Approved By Lead Date")]),
-      pivotConfirmedByImmyDate: excelValToDateStr(r[idx("Pivot Confirmed By Immy Date")]),
+      // 2026-12-01: aqui se leian slaException ("Pivot SLA Approved?") y pivotJustification/
+      // pivotRequestedDate/pivotApprovedByLeadDate/pivotConfirmedByImmyDate. Ya no se leen: el
+      // Pivot SLA no existe (skill v3.0, "Lo que ya no existe"). Las columnas del Excel se quedan
+      // tal cual (no se borran), simplemente el tracker las ignora.
       calibrationCallDate: excelValToDateStr(r[idx("Calibration Call Date")]),
       // Handoff: si esta req se le paso a este reclutador desde otro (en vez de asignada nueva
       // desde Irth), handoffFrom guarda el nombre de quien la tenia antes y handoffAcceptedDate
@@ -14479,9 +13814,10 @@ function hideAppLoadingOverlay(){
 // GANTT_DATA.active tenga las posiciones correctas, no un array vacio) — nunca se reabre solo
 // (si el usuario lo cierra, se queda cerrado el resto de la sesion), y solo si de verdad aterrizo
 // en Overview sin haber navegado a otro lado mientras cargaba.
+// 2026-12-01: ya no se revisa que la pestaña "Overview" este activa — las pestañas del Dashboard
+// se eliminaron (una sola vista), asi que basta con estar en el Dashboard.
 function autoOpenActiveGanttOnLanding(){
   if(document.getElementById("view-dashboard")?.classList.contains("active")
-     && document.querySelector('.dash-tab[data-dash-tab="team"]')?.classList.contains("active")
      && !ganttOpenKey && GANTT_DATA.active){
     toggleGanttPanel("active", GANTT_DATA.active.label, GANTT_DATA.active.positions);
   }
@@ -14615,7 +13951,7 @@ document.getElementById("newPosAddHeadcountRowBtn").addEventListener("click", ad
 // A-K: ID, Title, Client, HM, Recruiter, Country, Status, Intake, Submit, Fill, Hire
 // L-W: 12 columnas de formula (SLA), se dejan vacias aqui y graphAppendPosition() las
 // rellena con las formulas reales despues de crear la fila (ver esa funcion)
-// X-Z: Last Remark, Last Remark Date, Pivot SLA Approved
+// X-Z: Last Remark, Last Remark Date, Pivot SLA Approved (Z ya no se escribe, 2026-12-01)
 // AA: Kickoff Date | AB-AJ: campos de Spott (se llenan despues a mano si aplica)
 // AK-AL: Work Arrangement, City | AM: Spott Job ID (id real de Spott, no el Job Code)
 // AN: Intake Requested Date | AO: Recruiter Accepted Date (siempre vacio aqui, una posicion
@@ -14625,7 +13961,8 @@ document.getElementById("newPosAddHeadcountRowBtn").addEventListener("click", ad
 // despues a mano en el modal de detalle si el job SI termina publicado publicamente) | AQ: LinkedIn
 // Recruiter URL (este formulario no la pide, se deja vacia)
 // AR-AV: Pivot Justification, Pivot Requested/Approved/Confirmed Date, Calibration Call
-// Date — ninguna aplica a una posicion recien creada, todas vacias
+// Date — ninguna aplica a una posicion recien creada, todas vacias (las 4 de Pivot ademas ya no
+// se leen ni se escriben en ningun lado desde 2026-12-01: el Pivot SLA ya no existe)
 // AW-BA (nuevas, paso manual pendiente): Handoff From, Handoff Date, Handoff Accepted Date,
 // Headcount Group, Intake Waived Reason, en ese orden exacto — ninguna req nueva nace con un
 // handoff ni con el intake ya marcado como waived, asi que las primeras 3 y la ultima siempre
@@ -14660,7 +13997,10 @@ function buildNewPositionRow(fields, code, headcountGroup, workableUrl){
   return [
     code, fields.title, "Irth Solutions", fields.hm, fields.recruiter, fields.country, fields.status, fields.intake, null, fields.fill || null, fields.hire || null,
     null,null,null,null,null,null,null,null,null,null,null,null,
-    fields.remark || "", null, "No",
+    // Columna Z ("Pivot SLA Approved?"): antes se escribia "No". 2026-12-01: null — el Pivot SLA
+    // ya no existe y el tracker ya no escribe esa columna (la columna sigue en el Excel, por eso
+    // el null se queda: el array tiene que conservar el ancho exacto de PositionsTable).
+    fields.remark || "", null, null,
     fields.kickoff,
     null, null, null, null, null, null, null, null, null,
     fields.workArrangement, fields.city,
@@ -14695,7 +14035,7 @@ function buildNewPositionRow(fields, code, headcountGroup, workableUrl){
     // Offer Request Date (columna 72, real, creada 2026-11-30) — null, nunca aplica a una
     // posicion recien creada (ver STATUS_DATE_FIELD mas arriba, se llena solo al llegar a Offer
     // Request). Hiring Manager Relationship (columna 73) — el concepto New/Organic se elimino
-    // 2026-12-01 (ver organicHiringManagerNames() mas abajo), asi que esta columna ya no se
+    // 2026-12-01 (ver knownHiringManagerNames() mas abajo), asi que esta columna ya no se
     // escribe nunca; se deja en null siempre. La columna y los datos viejos de antes de hoy se
     // dejan tal cual en el Excel (no son necesarios, pero tampoco hacen daño quedandose).
     null, null,
@@ -14804,7 +14144,7 @@ document.getElementById("createPositionBtn").addEventListener("click", async () 
     document.getElementById("newPosIsGroup").checked = false;
     document.getElementById("newPosIsGroup").dispatchEvent(new Event("change"));
     document.getElementById("newPosWorkableUrl").value = "";
-    setupAddNewSelect("newPosHMSelect", "newPosHMInput", null, organicHiringManagerNames(), null);
+    setupAddNewSelect("newPosHMSelect", "newPosHMInput", null, knownHiringManagerNames(), null);
     document.getElementById("newPosRemark").value = "";
     document.getElementById("newPosStatus").value = "Kickoff";
     updateStatusDateUI("newPos", "Kickoff", null);
@@ -14821,7 +14161,7 @@ document.getElementById("createPositionBtn").addEventListener("click", async () 
 });
 document.getElementById("clearPositionBtn").addEventListener("click", () => {
   ["newPosTitle","newPosCode","newPosHeadcountGroup","newPosWorkableUrl","newPosRemark","newPosStatusDateInput","newPosCity"].forEach(id => document.getElementById(id).value = "");
-  setupAddNewSelect("newPosHMSelect", "newPosHMInput", null, organicHiringManagerNames(), null);
+  setupAddNewSelect("newPosHMSelect", "newPosHMInput", null, knownHiringManagerNames(), null);
   document.getElementById("newPosHeadcountRows").innerHTML = "";
   document.getElementById("newPosIsGroup").checked = false;
   document.getElementById("newPosIsGroup").dispatchEvent(new Event("change"));
