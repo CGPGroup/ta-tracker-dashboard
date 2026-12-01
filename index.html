@@ -1759,6 +1759,56 @@
   }
   .status-dropdown-item:hover { background: var(--surface-2); }
   .status-dropdown-item .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  /* ARBOL DE ESTADOS DEL CANDIDATO 2026-11-30 (Nicolas: "si avanzas a uno... tiene que ser un
+     arbol de procesos... yo despliego la lista y me sale un estado, cuando le hago hover, me sale
+     una opcion, si le hago hover a otro, me salen otras opciones, y asi el arbol se va abriendo").
+     Reemplaza el <select> plano de cada candidato (ver candidateStatusTreeNodes()/
+     openCandidateStatusTree() en el JS). Cada nivel es su PROPIO panel position:fixed colgado de
+     <body>, nunca un <ul> anidado dentro de la fila: la fila vive dentro de .modal-body-cols, que
+     tiene overflow-y:auto, y un submenu absoluto que se abre hacia la derecha quedaba recortado por
+     ese contenedor (probado, se cortaba a la mitad). Mismo look que .status-dropdown-menu de arriba
+     (fondo, borde, sombra, radio), nada de lenguaje visual nuevo. */
+  .cand-status-trigger { border: none; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 6px; }
+  .cand-status-trigger .cst-caret { font-size: 9px; opacity: .65; }
+  .cand-status-trigger:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .cand-tree-panel {
+    position: fixed; z-index: 90; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 8px; box-shadow: var(--shadow); padding: 4px; width: 264px; max-height: 70vh; overflow-y: auto;
+  }
+  .cand-tree-head { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); padding: 6px 10px 4px; cursor: default; }
+  .cand-tree-item {
+    display: flex; align-items: flex-start; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 6px;
+    font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--text-primary); outline: none;
+  }
+  .cand-tree-item:hover, .cand-tree-item.active, .cand-tree-item:focus { background: var(--surface-2); }
+  .cand-tree-item.on-path { background: rgba(var(--brand-rgb),0.08); }
+  .cand-tree-item.current { box-shadow: inset 3px 0 0 var(--brand); }
+  .cand-tree-item.disabled { cursor: not-allowed; color: var(--text-muted); }
+  .cand-tree-item .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-top: 5px; }
+  .cand-tree-item .cti-body { flex: 1; min-width: 0; }
+  .cand-tree-item .cti-hint { display: block; font-size: 10.5px; font-weight: 500; color: var(--text-muted); white-space: normal; margin-top: 1px; line-height: 1.35; }
+  .cand-tree-item .cti-tag { font-size: 9.5px; font-weight: 700; color: var(--brand); text-transform: uppercase; margin-left: 4px; }
+  .cand-tree-item .cti-caret {
+    flex: none; border: none; background: none; color: var(--text-muted); font-size: 12px; line-height: 1;
+    padding: 3px 5px; border-radius: 4px; cursor: pointer; font-family: inherit;
+  }
+  .cand-tree-item .cti-caret:hover { background: rgba(var(--brand-rgb),0.12); color: var(--brand); }
+  .cand-tree-sep { height: 1px; background: var(--grid); margin: 4px 6px; }
+  /* Recuadros de informacion del req en el modal (2026-11-30, Nicolas: "ordenemos de mejor manera lo
+     de la informacion del rec... que lo encasillemos en recuadros... para que se separe la
+     informacion y no se mezcle"). Mismo borde/radio que .sla-card (la tarjeta que ya usan SLA y
+     Requisition Completion en la columna de al lado), solo con mas aire y un titulo propio, para que
+     las dos columnas del modal hablen el mismo idioma visual. Ver reqInfoBoxHtml() en el JS. */
+  .req-info-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .req-info-box { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--surface-1); min-width: 0; margin-bottom: 12px; }
+  .req-info-boxes > .req-info-box { margin-bottom: 0; }
+  .req-info-box-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .req-info-box-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); cursor: default; }
+  .req-info-box .facts-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 0; }
+  .modal-overlay.expanded .modal-col-left .req-info-box .facts-grid { gap: 12px 18px; margin-bottom: 0; }
+  .req-info-box > :last-child { margin-bottom: 0 !important; }
+  .req-info-box > .modal-section-title:first-child,
+  .modal-overlay.expanded .modal-col-left .req-info-box > .modal-section-title:first-child { margin: 0 0 10px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); }
   /* Dropdown desplegable con checkboxes adentro (Country/Market en New Position y Edit Basic
      Info) — mismo mecanismo de abrir/cerrar que .status-dropdown de arriba, pero el trigger se
      ve como un input/select normal (no un chip de color), y clickear un checkbox adentro NUNCA
@@ -5080,10 +5130,16 @@ function canStartSourcing(p){
 // "Placed" sigue siendo un valor VALIDO de c.status (los candidatos que ya llegaron ahi lo tienen
 // guardado), solo dejo de ser una opcion SELECCIONABLE — ver candidateRowHtml(), que muestra un
 // badge fijo en vez del select una vez que un candidato ya esta Placed.
-const BATCH_CANDIDATE_STATUSES = ["Hiring Manager Review","Technical Interview","Hiring Manager Interview","Executive Review","Offer Request","Rejected","Withdrawn","Keep Warm / Hold"];
+// "HR Review" (2026-11-30, Recruiting Workflows v3.0): el skill lo nombra como una etapa real del
+// candidato, al mismo nivel que Technical/Hiring Manager Interview/Executive Review ("despues la
+// etapa en la que esta (Technical Interview, Hiring Manager Interview, Executive Review o HR
+// Review)", 06-tracker.md; y es uno de los tipos de reunion de 08-invitaciones-teams.md, "se agrega
+// el HR Review" en el registro de cambios 1.4). Colapsa en Client Interview a nivel de req igual que
+// las otras 3 (ver CANDIDATE_STATUS_TO_POSITION_STATUS). Valor nuevo, no reemplaza a ninguno.
+const BATCH_CANDIDATE_STATUSES = ["Hiring Manager Review","Technical Interview","Hiring Manager Interview","Executive Review","HR Review","Offer Request","Rejected","Withdrawn","Keep Warm / Hold"];
 const BATCH_CANDIDATE_STATUS_TONE = {
   "Hiring Manager Review": "within", "Technical Interview": "within",
-  "Hiring Manager Interview": "within", "Executive Review": "within", "Offer Request": "within",
+  "Hiring Manager Interview": "within", "Executive Review": "within", "HR Review": "within", "Offer Request": "within",
   // "Hired" (2026-11-30): valor automatico nuevo de candidato, contrato firmado (ver
   // saveCandidateHireDate()), mismo tono que Filled/Placed, nunca seleccionable a mano.
   "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Keep Warm / Hold": "risk",
@@ -5097,6 +5153,7 @@ const CANDIDATE_STATUS_TO_POSITION_STATUS = {
   "Technical Interview": "Client Interview",
   "Hiring Manager Interview": "Client Interview",
   "Executive Review": "Client Interview",
+  "HR Review": "Client Interview",
   "Offer Request": "Offer Request",
 };
 // SLA de feedback por candidato (Nicolas, 2026-10-08: reusar el mismo texto ya escrito en
@@ -5108,7 +5165,7 @@ const CANDIDATE_STATUS_TO_POSITION_STATUS = {
 // candidateFeedbackChipHtml, que es explicito sobre esto). Target = el limite superior del rango
 // documentado (3 dias), igual que otras SLAs de este archivo que colapsan un rango en un solo
 // numero de alerta.
-const CLIENT_INTERVIEW_CANDIDATE_STATUSES = ["Technical Interview","Hiring Manager Interview","Executive Review"];
+const CLIENT_INTERVIEW_CANDIDATE_STATUSES = ["Technical Interview","Hiring Manager Interview","Executive Review","HR Review"];
 const CANDIDATE_FEEDBACK_SLA_TARGET_DAYS = 3;
 function candidateFeedbackCadence(p, c){
   const none = {status:"none", elapsed:null, target:CANDIDATE_FEEDBACK_SLA_TARGET_DAYS, overdue:false};
@@ -5178,6 +5235,20 @@ function candidateOfferDatesHtml(c, isView){
     return `<div class="batch-candidate-offer-dates placed">🎉 Placed${c.startDate ? ` (started ${escapeHtml(c.startDate)})` : ""}</div>`;
   }
   if(c.status !== "Offer Request" && !c.fillDate && !c.hireDate && !c.startDate) return "";
+  // 2026-11-30 (arbol de estados del candidato, ver candidateStatusTreeNodes()): las salidas
+  // (Rejected/Withdrawn/Keep Warm) ahora se alcanzan desde CUALQUIER nivel, incluida la etapa de
+  // oferta (un candidato que declina la oferta = Withdrawn, uno que no pasa los chequeos previos =
+  // Rejected). Antes un candidato con Fill Date ya no podia cambiar de status (badge fijo), asi que
+  // este caso no existia: sin esto, un candidato ya fuera seguiria mostrando el input de Hire Date/
+  // Start Date como si su oferta siguiera viva. Las fechas que SI se alcanzaron a loguear se siguen
+  // mostrando (son hechos reales), solo sin nada que capturar.
+  if(CANDIDATE_EXIT_STATUSES.includes(c.status)){
+    const facts = [];
+    if(c.fillDate) facts.push(`<span class="offer-date-fact">Fill Date <b>${escapeHtml(c.fillDate)}</b></span>`);
+    if(c.hireDate) facts.push(`<span class="offer-date-fact">Contract Signed <b>${escapeHtml(c.hireDate)}</b></span>`);
+    if(c.startDate) facts.push(`<span class="offer-date-fact">Start Date <b>${escapeHtml(c.startDate)}</b></span>`);
+    return facts.length ? `<div class="batch-candidate-offer-dates">${facts.join("")}</div>` : "";
+  }
   const parts = [];
   if(!c.fillDate){
     parts.push(isView
@@ -5249,19 +5320,18 @@ function candidateRowHtml(c, p, isView){
   // "congelado" en Offer Request en este mismo select aunque ya se le hubiera logueado el Fill
   // Date, sin ninguna señal. "Filled" ahora es automatico igual que Placed (ver
   // saveCandidateFillDate()), mismo patron exacto de badge fijo en vez de select.
+  // 2026-11-30 (arbol de estados, ver candidateStatusTreeNodes()): en edicion, Filled y Hired ya no
+  // son un badge muerto, son el mismo boton-arbol que cualquier otro status, porque desde ahi
+  // todavia quedan pasos reales que marcar (el sub-estado de la oferta dentro de Filled, el contrato
+  // firmado, o una salida si la oferta se cae). Placed sigue siendo badge fijo: es terminal y lo
+  // pone solo checkArrivedStartDates(), no queda nada que elegir. En vista, siempre un badge.
   const statusControlHtml = (c.status === "Placed")
     ? `<span class="status-chip" style="background:rgba(var(--good-rgb),0.16); color:var(--good);" title="Set automatically once the candidate's confirmed Start Date arrived — never chosen manually.">🎉 Placed</span>`
-    // "Hired" (2026-11-30, split Filled -> Hired -> Placed): mismo patron de badge fijo, se
-    // pone solo al loguear el Hire Date (contrato firmado), ver saveCandidateHireDate().
-    : (c.status === "Hired")
-    ? `<span class="status-chip" style="background:rgba(var(--brand-rgb),0.16); color:var(--brand-dark);" title="Set automatically once this candidate's Hire Date (contract signed) was logged, never chosen manually. Becomes Placed once their Start Date arrives.">✍️ Hired</span>`
-    : (c.status === "Filled")
-    ? `<span class="status-chip" style="background:rgba(var(--brand-rgb),0.16); color:var(--brand-dark);" title="Set automatically once this candidate's Fill Date was logged (offer accepted), never chosen manually. Becomes Hired once their Hire Date (contract signed) is logged, then Placed once their Start Date arrives.">✅ Filled</span>`
     : isView
-    ? `<span class="status-chip" style="background:rgba(var(--brand-rgb),0.12); color:var(--brand);">${escapeHtml(statusLabel(c.status))}</span>`
-    : `<select class="candidateStatusSelect" data-candidate-id="${escapeHtml(c.id)}">
-        ${BATCH_CANDIDATE_STATUSES.map(s=>`<option value="${escapeHtml(s)}" ${s===c.status?"selected":""}>${escapeHtml(statusLabel(s))}</option>`).join("")}
-      </select>`;
+    ? `<span class="status-chip" style="background:rgba(var(--brand-rgb),0.12); color:var(--brand);" title="${escapeHtml(candidateStatusTitle(p, c))}">${escapeHtml(candidateStatusDisplay(p, c))}</span>`
+    : `<button type="button" class="status-chip cand-status-trigger" data-candidate-id="${escapeHtml(c.id)}" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(candidateStatusTitle(p, c))} Click (or hover the options) to move this candidate along the process.">
+        <span class="dot" style="background:${tone.color}; border-radius:50%;"></span>${escapeHtml(candidateStatusDisplay(p, c))}<span class="cst-caret">▾</span>
+      </button>`;
   // Nicolas, 2026-10-08: "los remarks tambien deberian ir por cada candidato... un modal pequeño"
   // — boton discreto (reusa .fact-edit-link, mismo link-button chico que Attach CV/Add) en vez de
   // un bloque de texto completo aqui mismo, que es justo lo que el queria evitar ("podria saturar
@@ -5316,6 +5386,484 @@ function batchCandidatesBlockHtml(p, batchDate, isView){
           </span>` : ""}
       </div>`}
     </div>`;
+}
+// ============================================================
+// ARBOL DE ESTADOS DEL CANDIDATO (2026-11-30)
+// Nicolas, frustrado porque el selector de status del candidato seguia siendo una lista plana:
+// "si avanzas a uno... tiene que ser un arbol de procesos... yo despliego la lista y me sale un
+// estado, cuando le hago hover, me sale una opcion, si le hago hover a otro, me salen otras
+// opciones, y asi el arbol se va abriendo y abriendo" — y "lee el skill, ahi esta". Esta en
+// Recruiting Workflows v3.0, 09-partes-2-y-3.md ("Pipeline de un candidato"), 06-tracker.md
+// ("Estado de cada candidato dentro del rol") y 18-slas.md ("Seguimiento de la oferta"). El arbol
+// es EXACTAMENTE ese pipeline, nivel por nivel, sin pasos inventados:
+//   1. Hiring Manager Review: enviado (subido directo a Workable, cae en Introduction/First Screen)
+//      y esperando que el hiring manager confirme EXPLICITAMENTE, en Workable o por correo, que
+//      sigue ("El hiring manager confirma explicitamente... antes de agendar la siguiente etapa").
+//      Ya no hay Invited/Applied (subida directa), por eso el arbol arranca aqui.
+//   2. -> Technical Interview / Hiring Manager Interview / Executive Review / HR Review: "el orden
+//      varia por rol y cualquiera puede repetirse en rondas" (Executive Review "solo si aplica";
+//      HR Review lo lista 06-tracker.md entre las etapas del candidato).
+//   3. -> despues de cualquier entrevista: otra ronda (cualquier tipo, incluido el mismo), o Filled.
+//   4. -> Filled = "el HM pide la oferta... hasta que el candidato firma el contrato", con el
+//      sub-estado de la oferta (Offer request, Offer letter sent, Offer accepted, Pre-employment
+//      screening, Pre-employment cleared: "se pueden saltar pasos"), y de ahi Hired (contrato firmado).
+//   5. -> Placed: lo pone el tracker solo cuando llega la fecha de inicio (18-slas.md), por eso
+//      aparece en el arbol pero NUNCA es elegible (mismo criterio de siempre, ver
+//      checkArrivedStartDates()).
+//   Salidas (Rejected, Withdrawn, Keep Warm / Hold) en TODOS los niveles: "Rejected... Offer
+//   Declined (queda fuera)... tambien existen Withdrawn y Keep Warm / Hold" (06-tracker.md). Una
+//   oferta declinada se marca Withdrawn (el candidato se retira), que es justo lo que el fallback de
+//   oferta declinada ya entiende (ver fallbackStatusFromOwnCandidates()/updateCandidateStatus()).
+// "Pending [entrevista] Feedback" (el cambio automatico de 06-tracker.md cuando pasa la fecha de una
+// entrevista) TODAVIA NO existe en este archivo (no hay fecha de entrevista guardada por
+// candidato), asi que no se agrega aqui: cuando exista, es un estado que pone el tracker solo, nunca
+// algo para elegir en este menu.
+// SOLO cambia la SELECCION. Cada eleccion termina en las MISMAS funciones de guardado de siempre:
+// updateCandidateStatus() (gate de Placed, picker de headcount, avance del req, Activity, Graph),
+// saveCandidateFillDate() / saveCandidateHireDate() (fechas obligatorias, avance a Filled/Hired).
+// Valores guardados: los MISMOS de siempre. "Filled · Offer request" en pantalla es el valor guardado
+// "Offer Request" (STATUS_ORDER todavia no fusiona Offer Request dentro de Filled, ver el comentario
+// junto a STATUS_ORDER), y "Filled · Offer accepted" es el valor guardado "Filled" (Fill Date
+// logueado = Irth confirmo carta enviada + aceptada, mismo significado de siempre).
+// ============================================================
+const CANDIDATE_INTERVIEW_TYPES = ["Technical Interview","Hiring Manager Interview","Executive Review","HR Review"];
+const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Keep Warm / Hold"];
+// Los 2 valores guardados que viven dentro de la etapa Filled del skill (ver arriba).
+const CANDIDATE_OFFER_STAGE_STATUSES = ["Offer Request","Filled"];
+// 18-slas.md, en este orden exacto. Sub-estado, NUNCA un status guardado: vive como entrada de
+// Activity ("<nombre>'s offer step changed from X to Y.", ver setCandidateOfferStep()), mismo
+// patron de "todo se resuelve por texto" que candidateFeedbackCadence()/candidateNoteEntries(), en
+// vez de una columna nueva de BatchCandidatesTable que todavia no existe en el Excel real.
+const CANDIDATE_OFFER_STEPS = ["Offer request","Offer letter sent","Offer accepted","Pre-employment screening","Pre-employment cleared"];
+// Texto self-contained por opcion (ver feedback_self_contained_text): cada linea se entiende sola,
+// sin tener que saber de antemano que es cada etapa. Sale del skill, no de memoria.
+const CANDIDATE_TREE_HINTS = {
+  "Hiring Manager Review": "Submitted: in Workable's Introduction/First Screen stage, waiting for the hiring manager to confirm (in Workable or by email) that this candidate moves on.",
+  "Technical Interview": "A technical round with the team's interviewer.",
+  "Hiring Manager Interview": "A conversation with the hiring manager, focused on team fit.",
+  "Executive Review": "Only when it applies, for senior-level roles.",
+  "HR Review": "An HR conversation, when this role's process includes one.",
+  "Filled": "Selected: the hiring manager asked for the offer. The offer runs here until the contract is signed.",
+  "Offer request": "The hiring manager requested the offer (Irth processes offer requests on Wednesdays).",
+  "Offer letter sent": "Irth sent the offer letter to the candidate.",
+  "Offer accepted": "The candidate accepted the offer. Asks for the Fill Date.",
+  "Pre-employment screening": "Pre-employment checks are in progress.",
+  "Pre-employment cleared": "Pre-employment checks came back clear.",
+  "Hired": "The candidate signed the contract. Asks for the date it was signed.",
+  "Placed": "Set automatically once the candidate's Start Date arrives, never by hand. Log the Start Date on the candidate's row.",
+  "Rejected": "The client passed on this candidate (thumbs down in Workable).",
+  "Withdrawn": "The candidate pulled out, including declining the offer.",
+  "Keep Warm / Hold": "Paused: not moving forward right now, but not closed either.",
+};
+const CANDIDATE_OFFER_STEP_PREFIX = (name) => `${name}'s offer step changed from `;
+// Orden real de las entradas de Activity de un req (fecha + hora HH:MM, ver nowTimeStr()); el sort
+// es estable, asi que dos entradas del mismo minuto conservan el orden en que se escribieron.
+function activityEntriesChrono(p){
+  return positionActivityEntries(p).slice().sort((a,b)=>{
+    const ka = `${a.date||""} ${a.time||""}`, kb = `${b.date||""} ${b.time||""}`;
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+// Sub-estado actual de la oferta de un candidato, o null si no esta en la etapa Filled. Prioridad:
+// lo elegido en esta misma sesion (c.offerSubStatus), si no, la ULTIMA entrada de Activity desde
+// que el candidato entro a la oferta por ultima vez (una oferta anterior que se cayo no cuenta), si
+// no, el piso que ya implica el valor guardado: "Offer Request" = Offer request, "Filled" (Fill Date
+// logueado) = Offer accepted. Nunca devuelve algo ANTERIOR a ese piso.
+function candidateOfferStep(p, c){
+  if(!CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) return null;
+  const floor = c.status === "Filled" ? "Offer accepted" : "Offer request";
+  const atLeastFloor = (s)=> (s && CANDIDATE_OFFER_STEPS.indexOf(s) >= CANDIDATE_OFFER_STEPS.indexOf(floor)) ? s : floor;
+  if(c.offerSubStatus) return atLeastFloor(c.offerSubStatus);
+  const entries = activityEntriesChrono(p);
+  const enteredMarker = `${c.name}'s status changed from `;
+  let since = -1;
+  entries.forEach((e,i)=>{ if(typeof e.text==="string" && e.text.startsWith(enteredMarker) && e.text.endsWith(" to Offer Request.")) since = i; });
+  const prefix = CANDIDATE_OFFER_STEP_PREFIX(c.name);
+  let fromLog = null;
+  entries.forEach((e,i)=>{
+    if(i < since || typeof e.text !== "string" || !e.text.startsWith(prefix)) return;
+    const step = e.text.slice(e.text.lastIndexOf(" to ") + 4).replace(/\.$/, "");
+    if(CANDIDATE_OFFER_STEPS.includes(step)) fromLog = step;
+  });
+  return atLeastFloor(fromLog);
+}
+// Lo que se lee en el boton del candidato. statusLabel() de siempre para todo, salvo la etapa de
+// oferta, que se muestra como el skill la nombra (Filled + su sub-estado).
+function candidateStatusDisplay(p, c){
+  if(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) return `Filled · ${candidateOfferStep(p, c)}`;
+  return statusLabel(c.status);
+}
+function candidateStatusTitle(p, c){
+  if(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)){
+    const step = candidateOfferStep(p, c);
+    return `Offer stage (Filled), current offer step: ${step}. ${CANDIDATE_TREE_HINTS[step] || ""}`;
+  }
+  return CANDIDATE_TREE_HINTS[c.status] || statusLabel(c.status);
+}
+// Ultimo tipo de entrevista por el que paso este candidato (para resaltar el camino real en el
+// arbol cuando ya esta en la oferta), leido de sus propios cambios de status en Activity.
+function lastCandidateInterviewType(p, c){
+  const marker = `${c.name}'s status changed from `;
+  let last = null;
+  activityEntriesChrono(p).forEach(e=>{
+    if(typeof e.text !== "string" || !e.text.startsWith(marker)) return;
+    const body = e.text.slice(marker.length).replace(/\.$/, "");
+    const cut = body.lastIndexOf(" to ");
+    if(cut < 0) return;
+    const from = body.slice(0, cut), to = body.slice(cut + 4);
+    if(CANDIDATE_INTERVIEW_TYPES.includes(to)) last = to;
+    else if(CANDIDATE_INTERVIEW_TYPES.includes(from)) last = from;
+  });
+  return last;
+}
+// Camino del status actual dentro del arbol, un id por nivel (ver candidateStatusTreeNodes()).
+function candidateTreePath(p, c){
+  if(c.status === "Hiring Manager Review") return ["hmr"];
+  if(CANDIDATE_INTERVIEW_TYPES.includes(c.status)) return ["hmr", "iv:"+c.status];
+  if(CANDIDATE_EXIT_STATUSES.includes(c.status)) return ["exit:"+c.status];
+  const lastIv = lastCandidateInterviewType(p, c);
+  if(!lastIv) return ["hmr"];
+  if(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) return ["hmr", "iv:"+lastIv, "filled", "step:"+candidateOfferStep(p, c)];
+  if(c.status === "Hired") return ["hmr", "iv:"+lastIv, "filled", "hired"];
+  return ["hmr"];
+}
+// Nodos de UN nivel del arbol (se construyen al abrir cada panel, nunca el arbol entero de una
+// vez: las rondas de entrevista se pueden repetir, el arbol completo seria infinito). Cada nodo:
+// {id, label, hint, color, kind: "status"|"offerStep"|"hired"|"auto"|"sep"|"label", value,
+// disabled, children (funcion que devuelve {head, nodes} del siguiente nivel, o null)}.
+function candidateStatusTreeNodes(p, c, levelKey){
+  const tone = (s)=> STATUS_META[BATCH_CANDIDATE_STATUS_TONE[s] || "none"].color;
+  const offerAccepted = c.status === "Filled" || c.status === "Hired";
+  const pastOfferLock = offerAccepted
+    ? (c.status === "Hired"
+        ? "Not available: this candidate already signed the contract (Hired). If it fell through, use an exit below."
+        : "Not available: this candidate already accepted the offer (Fill Date logged). If it fell through, use an exit below.")
+    : null;
+  const exits = ()=> [
+    {kind:"sep"},
+    {kind:"label", label:"Exit the process (from any step)"},
+    ...CANDIDATE_EXIT_STATUSES.map(s=>({id:"exit:"+s, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s})),
+  ];
+  const statusNode = (id, s, extra={})=> ({id, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s,
+    disabled: !!pastOfferLock, disabledHint: pastOfferLock, ...extra});
+  const offerLevel = ()=>{
+    const fillIdx = c.fillDate ? CANDIDATE_OFFER_STEPS.indexOf("Offer accepted") : -1;
+    return {head: "Filled: offer stage (steps can be skipped)", nodes: [
+      ...CANDIDATE_OFFER_STEPS.map((s,i)=>{
+        let disabledHint = null;
+        if(c.status === "Hired") disabledHint = "Not available: the contract is already signed (Hired), the offer steps are behind this candidate.";
+        else if(i < fillIdx) disabledHint = "Already past this step: the Fill Date (offer accepted) is logged.";
+        return {id:"step:"+s, label:s, hint:CANDIDATE_TREE_HINTS[s], color:STATUS_META.within.color, kind:"offerStep", value:s, disabled:!!disabledHint, disabledHint};
+      }),
+      {kind:"sep"},
+      {id:"hired", label:statusLabel("Hired"), hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"hired",
+        // Solo desde la etapa de oferta (el contrato siempre viene despues de pedir la oferta),
+        // mismo espiritu que el gate de Placed en updateCandidateStatus(): nunca saltar desde una
+        // entrevista directo a un hito de cierre.
+        disabled: !(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired"),
+        disabledHint: (CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired") ? null : "Move this candidate to Filled (the offer stage) first.",
+        children: ()=>({head: "After the contract is signed", nodes: [
+          {id:"placed", label:statusLabel("Placed"), hint:CANDIDATE_TREE_HINTS["Placed"], color:STATUS_META.within.color, kind:"auto", disabled:true, disabledHint:CANDIDATE_TREE_HINTS["Placed"]},
+          ...exits(),
+        ]})},
+      ...exits(),
+    ]};
+  };
+  const afterInterviewLevel = (t)=>({head: `After ${statusLabel(t)}`, nodes: [
+    {kind:"label", label:"Another round (any type, in any order)"},
+    ...CANDIDATE_INTERVIEW_TYPES.map(u=> statusNode("round:"+u, u, u===t ? {tag:"again", hint:`Another round of the same type. ${CANDIDATE_TREE_HINTS[u]}`} : {})),
+    {kind:"sep"},
+    {kind:"label", label:"Selected"},
+    {id:"filled", label:"Filled", hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"offerStep", value:"Offer request",
+      disabled: c.status === "Hired", disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : null,
+      children: offerLevel},
+    ...exits(),
+  ]});
+  if(levelKey === "root"){
+    return {head: `Current: ${candidateStatusDisplay(p, c)}`, nodes: [
+      statusNode("hmr", "Hiring Manager Review", {children: ()=>({head: "After Hiring Manager Review: interview rounds (order varies by role)", nodes: [
+        ...CANDIDATE_INTERVIEW_TYPES.map(t=> statusNode("iv:"+t, t, {children: ()=> afterInterviewLevel(t)})),
+        ...exits(),
+      ]})}),
+      ...exits(),
+    ]};
+  }
+  return {head:"", nodes:[]};
+}
+// --- Comportamiento del menu (paneles flotantes, hover + click + teclado) ---
+// Hover-only habria dejado fuera a touch y teclado (Nicolas lo usa con mouse, pero la regla del
+// archivo es que nada dependa de un solo tipo de input): cada nivel tambien se abre con click en
+// la flecha ▸ (touch), y el menu entero se maneja con flechas/Enter/Escape (teclado).
+let candTree = null;
+// El html tiene zoom:0.9 (ver "Global zoom at 90%" arriba): getBoundingClientRect() mide en una
+// escala y left/top de un position:fixed se pintan en otra (mismo bug real que en
+// renderGanttGroup(), BUG REAL 2026-09-26). En vez de asumir el 0.9, se CALIBRA con 2 sondas reales
+// (left:1000px, y right/bottom:0 para el tamaño del viewport en esa misma escala), asi funciona
+// igual con cualquier zoom/navegador/DPI.
+function candTreeCalibrate(){
+  const a = document.createElement("div");
+  a.style.cssText = "position:fixed;left:1000px;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none;";
+  const b = document.createElement("div");
+  b.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;visibility:hidden;pointer-events:none;";
+  document.body.append(a, b);
+  const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+  a.remove(); b.remove();
+  return {k: ra.left > 0 ? 1000 / ra.left : 1, vw: rb.right, vh: rb.bottom};
+}
+function closeCandidateStatusTree(){
+  if(!candTree) return;
+  clearTimeout(candTree.hoverTimer);
+  candTree.panels.forEach(pn=> pn.el.remove());
+  candTree.trigger?.setAttribute("aria-expanded", "false");
+  document.removeEventListener("mousedown", candTree.onDocDown, true);
+  document.removeEventListener("keydown", candTree.onKey, true);
+  window.removeEventListener("scroll", candTree.onScroll, true);
+  window.removeEventListener("resize", candTree.onResize);
+  candTree = null;
+}
+function candTreeItemHtml(n, idx, level){
+  if(n.kind === "sep") return `<div class="cand-tree-sep" role="separator"></div>`;
+  if(n.kind === "label") return `<div class="cand-tree-head">${escapeHtml(n.label)}</div>`;
+  const path = candTree.path;
+  const onPath = path[level] === n.id;
+  const isCurrent = onPath && level === path.length - 1;
+  const cls = ["cand-tree-item", onPath ? "on-path" : "", isCurrent ? "current" : "", n.disabled ? "disabled" : ""].filter(Boolean).join(" ");
+  const hint = n.disabled && n.disabledHint ? n.disabledHint : n.hint;
+  return `<div class="${cls}" role="menuitem" tabindex="-1" data-idx="${idx}"${n.disabled ? ` aria-disabled="true"` : ""}${n.children ? ` aria-haspopup="menu"` : ""}>
+    <span class="dot" style="background:${n.color || "var(--neutral)"};"></span>
+    <span class="cti-body"><span class="cti-label">${escapeHtml(n.label)}</span>${isCurrent ? `<span class="cti-tag">current</span>` : (n.tag ? `<span class="cti-tag">${escapeHtml(n.tag)}</span>` : "")}${hint ? `<span class="cti-hint">${escapeHtml(hint)}</span>` : ""}</span>
+    ${n.children ? `<button type="button" class="cti-caret" tabindex="-1" aria-label="Show what comes after ${escapeHtml(n.label)}">▸</button>` : ""}
+  </div>`;
+}
+// Abre el panel del nivel `level` (cerrando todo lo que haya mas profundo) anclado a `anchorEl`:
+// el boton del candidato para el nivel 0 (se abre debajo), el item padre para el resto (se abre a
+// su derecha, o a la izquierda del panel padre si no cabe en la pantalla).
+function candTreeOpenPanel(level, def, anchorEl){
+  if(!candTree) return;
+  candTree.panels.splice(level).forEach(pn=> pn.el.remove());
+  const el = document.createElement("div");
+  el.className = "cand-tree-panel";
+  el.setAttribute("role", "menu");
+  el.style.visibility = "hidden";
+  el.innerHTML = (def.head ? `<div class="cand-tree-head">${escapeHtml(def.head)}</div>` : "") + def.nodes.map((n,i)=> candTreeItemHtml(n, i, level)).join("");
+  document.body.appendChild(el);
+  const cal = candTree.cal;
+  const a = anchorEl.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  let left, top;
+  if(level === 0){
+    left = a.left; top = a.bottom + 4;
+    if(top + r.height > cal.vh - 8) top = Math.max(8, a.top - r.height - 4);
+  } else {
+    const parentPanel = candTree.panels[level-1].el.getBoundingClientRect();
+    left = parentPanel.right - 2; top = a.top - 5;
+    if(left + r.width > cal.vw - 8) left = parentPanel.left - r.width + 2;
+  }
+  if(left + r.width > cal.vw - 8) left = cal.vw - 8 - r.width;
+  left = Math.max(8, left);
+  if(top + r.height > cal.vh - 8) top = Math.max(8, cal.vh - 8 - r.height);
+  el.style.left = (left * cal.k) + "px";
+  el.style.top = (top * cal.k) + "px";
+  el.style.visibility = "";
+  const pn = {el, def, level, activeIdx: -1};
+  candTree.panels[level] = pn;
+  // OJO (encontrado probando en vivo): aqui hubo un mouseenter que limpiaba hoverTimer al entrar al
+  // panel, pensado para el cruce en diagonal. Pero el navegador dispara mouseover ANTES que
+  // mouseenter, asi que borraba justo el timer que el item recien habia puesto: el primer item que
+  // se tocaba al entrar a un panel nuevo nunca abria su submenu. No hace falta: hay un solo
+  // hoverTimer global, y el mouseover del panel hijo ya reemplaza el timer pendiente del padre.
+  el.addEventListener("mouseover", (e)=>{
+    const item = e.target.closest(".cand-tree-item");
+    if(!item || !candTree) return;
+    const idx = +item.dataset.idx;
+    // Mismo item ya activo: solo no hace nada si su submenu YA esta abierto (o no tiene). Sin esta
+    // excepcion, el primer item resaltado al abrir (el paso actual, ver openCandidateStatusTree())
+    // nunca abria su submenu al pasarle el mouse — encontrado probando en vivo.
+    if(pn.activeIdx === idx && (candTree.panels.length > level + 1 || !def.nodes[idx].children)) return;
+    clearTimeout(candTree.hoverTimer);
+    // Un instante de gracia antes de cambiar de rama cuando ya hay un submenu abierto: asi el
+    // mouse puede cruzar en diagonal hacia el submenu (pasando por encima de otros items) sin que
+    // ese submenu se cierre en el camino.
+    const deeperOpen = candTree.panels.length > level + 1;
+    candTree.hoverTimer = setTimeout(()=> candTreeActivate(level, idx, {openChild:true}), deeperOpen ? 170 : 60);
+  });
+  el.addEventListener("click", (e)=>{
+    const item = e.target.closest(".cand-tree-item");
+    if(!item) return;
+    const idx = +item.dataset.idx;
+    const n = def.nodes[idx];
+    clearTimeout(candTree.hoverTimer);
+    // La flecha (o un item deshabilitado que igual tiene hijos) solo ABRE el siguiente nivel, nunca
+    // elige: es el camino para touch, donde no hay hover.
+    if(e.target.closest(".cti-caret") || (n.disabled && n.children)){
+      candTreeActivate(level, idx, {openChild:true, focusChild:true});
+      return;
+    }
+    if(n.disabled) return;
+    candTreePick(n);
+  });
+  return pn;
+}
+function candTreeActivate(level, idx, opts={}){
+  if(!candTree) return;
+  const pn = candTree.panels[level];
+  if(!pn) return;
+  pn.activeIdx = idx;
+  pn.el.querySelectorAll(".cand-tree-item").forEach(it=> it.classList.toggle("active", +it.dataset.idx === idx));
+  const item = pn.el.querySelector(`.cand-tree-item[data-idx="${idx}"]`);
+  if(item && opts.focus !== false) item.focus({preventScroll:false});
+  const n = pn.def.nodes[idx];
+  if(n && n.children && opts.openChild){
+    const child = candTreeOpenPanel(level + 1, n.children(), item);
+    if(opts.focusChild && child) candTreeActivate(level + 1, candTreeFirstEnabled(child.def.nodes));
+  } else {
+    candTree.panels.splice(level + 1).forEach(p=> p.el.remove());
+  }
+}
+function candTreeSelectable(n){ return n && n.kind !== "sep" && n.kind !== "label"; }
+function candTreeFirstEnabled(nodes){
+  const i = nodes.findIndex(n=> candTreeSelectable(n) && !n.disabled);
+  return i >= 0 ? i : nodes.findIndex(candTreeSelectable);
+}
+function openCandidateStatusTree(p, candidateId, trigger){
+  const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
+  if(!c) return;
+  const wasOpenForThis = candTree && candTree.c === c;
+  closeCandidateStatusTree();
+  if(wasOpenForThis) return;
+  candTree = {p, c, trigger, panels: [], hoverTimer: null, path: candidateTreePath(p, c), cal: candTreeCalibrate()};
+  trigger.setAttribute("aria-expanded", "true");
+  const root = candTreeOpenPanel(0, candidateStatusTreeNodes(p, c, "root"), trigger);
+  // Arranca resaltando el primer paso del camino actual (o el primer item elegible) para que el
+  // teclado ya tenga donde estar parado.
+  const startIdx = root.def.nodes.findIndex(n=> n.id === candTree.path[0]);
+  candTreeActivate(0, startIdx >= 0 ? startIdx : candTreeFirstEnabled(root.def.nodes));
+  candTree.onDocDown = (e)=>{
+    if(!candTree) return;
+    if(candTree.panels.some(pn=> pn.el.contains(e.target)) || candTree.trigger.contains(e.target)) return;
+    closeCandidateStatusTree();
+  };
+  candTree.onScroll = (e)=>{
+    if(!candTree || candTree.panels.some(pn=> pn.el.contains(e.target))) return;
+    closeCandidateStatusTree();
+  };
+  candTree.onResize = ()=> closeCandidateStatusTree();
+  candTree.onKey = (e)=>{
+    if(!candTree) return;
+    const level = candTree.panels.length - 1 - [...candTree.panels].reverse().findIndex(pn=> pn.el.contains(document.activeElement));
+    const curLevel = (level >= 0 && level < candTree.panels.length) ? level : 0;
+    const pn = candTree.panels[curLevel];
+    const nodes = pn.def.nodes;
+    const move = (dir)=>{
+      let i = pn.activeIdx;
+      for(let step=0; step<nodes.length; step++){
+        i = (i + dir + nodes.length) % nodes.length;
+        if(candTreeSelectable(nodes[i])) break;
+      }
+      candTreeActivate(curLevel, i);
+    };
+    const n = nodes[pn.activeIdx];
+    if(e.key === "ArrowDown"){ e.preventDefault(); move(1); }
+    else if(e.key === "ArrowUp"){ e.preventDefault(); move(-1); }
+    else if(e.key === "ArrowRight"){ e.preventDefault(); if(n && n.children) candTreeActivate(curLevel, pn.activeIdx, {openChild:true, focusChild:true}); }
+    else if(e.key === "ArrowLeft"){
+      e.preventDefault();
+      if(curLevel > 0){ candTree.panels.splice(curLevel).forEach(x=> x.el.remove()); candTreeActivate(curLevel-1, candTree.panels[curLevel-1].activeIdx); }
+    }
+    else if(e.key === "Enter" || e.key === " "){
+      e.preventDefault();
+      if(!n) return;
+      if(n.disabled){ if(n.children) candTreeActivate(curLevel, pn.activeIdx, {openChild:true, focusChild:true}); return; }
+      candTreePick(n);
+    }
+    else if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); const t = candTree.trigger; closeCandidateStatusTree(); t?.focus(); }
+    else if(e.key === "Tab"){ closeCandidateStatusTree(); }
+  };
+  document.addEventListener("mousedown", candTree.onDocDown, true);
+  document.addEventListener("keydown", candTree.onKey, true);
+  window.addEventListener("scroll", candTree.onScroll, true);
+  window.addEventListener("resize", candTree.onResize);
+}
+// La eleccion en si — cada tipo de nodo termina en la funcion de guardado que YA existia para eso.
+async function candTreePick(n){
+  if(!candTree) return;
+  const {p, c} = candTree;
+  closeCandidateStatusTree();
+  if(n.kind === "status"){
+    if(n.value !== c.status) await updateCandidateStatus(p, c.id, n.value);
+  } else if(n.kind === "offerStep"){
+    await setCandidateOfferStep(p, c, n.value);
+  } else if(n.kind === "hired"){
+    if(c.status === "Hired") return;
+    await promptCandidateMilestoneDate(p, c, "hire");
+  }
+}
+// Sub-estado de la oferta (18-slas.md: "se actualiza cuando se sabe, y se pueden saltar pasos").
+// Si el candidato todavia no esta en la oferta, primero pasa por updateCandidateStatus(...,"Offer
+// Request") — el mismo camino de siempre (picker de headcount, Offer Request Date, avance del req).
+// "Offer accepted" ES el Fill Date de siempre (Irth confirmo carta enviada + aceptada), asi que pide
+// esa fecha y la guarda con saveCandidateFillDate(), no por un camino aparte.
+async function setCandidateOfferStep(p, c, step){
+  if(!CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)){
+    if(c.status === "Hired") return;
+    const r = await updateCandidateStatus(p, c.id, "Offer Request");
+    if(!r || !r.ok || c.status !== "Offer Request") return;
+  }
+  const prev = candidateOfferStep(p, c);
+  let justLoggedFill = false;
+  if(step === "Offer accepted" && !c.fillDate){
+    const ok = await promptCandidateMilestoneDate(p, c, "fill");
+    if(!ok) return;
+    justLoggedFill = true;
+  }
+  // Pre-employment screening/cleared vienen DESPUES de aceptar: si se salta directo ahi (permitido,
+  // "se pueden saltar pasos"), el valor guardado sigue en "Offer Request" hasta que alguien loguee
+  // el Fill Date — el sub-estado si se registra igual, que es lo que se supo.
+  if(prev === step && !justLoggedFill){ renderDetailModal(); return; }
+  c.offerSubStatus = step;
+  // El Fill Date recien logueado ya deja su propia entrada ("Fill Date logged for X"), y "Offer
+  // accepted" es exactamente eso: una segunda linea diciendo lo mismo seria ruido en Activity.
+  if(!(justLoggedFill && step === "Offer accepted")){
+    const text = `${CANDIDATE_OFFER_STEP_PREFIX(c.name)}${prev} to ${step}.`;
+    p.extra = p.extra || [];
+    p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text});
+    if(isConnected()){
+      try { await graphAppendHistorial(p.id, p.title, text, currentAuthorName(), "action"); }
+      catch(err){ console.error("Could not log this candidate's offer step (non-fatal, kept in this tab):", err); }
+    }
+  }
+  renderDetailModal();
+}
+// Pide la fecha obligatoria de un hito de la oferta (18-slas.md: "Lo unico obligatorio para
+// avanzar es la fecha del contrato firmado... y la fecha de inicio") con el modal generico de un
+// campo, y la guarda con la MISMA funcion que usa el input de la fila del candidato (mismas
+// validaciones: nunca futura, nunca antes de la fecha anterior, mismo avance del req). Resuelve
+// true solo si de verdad quedo guardada.
+function promptCandidateMilestoneDate(p, c, which){
+  const isFill = which === "fill";
+  return new Promise(resolve=>{
+    let settled = false;
+    openEditFieldModal({
+      title: isFill ? `Offer Accepted: ${c.name}` : `Contract Signed: ${c.name}`,
+      label: isFill ? "Fill Date (the day Irth confirmed the candidate accepted the offer)" : "Hire Date (the day the candidate signed the contract)",
+      noteHtml: isFill
+        ? `Logging this moves ${escapeHtml(c.name)} to <b>Filled · Offer accepted</b> and this requisition to Filled. It can't be a future date.`
+        : `Logging this moves ${escapeHtml(c.name)} to <b>Hired</b> and this requisition to Hired. It can't be a future date. Placed happens on its own once the Start Date arrives.`,
+      inputType: "date",
+      max: localTodayStr(),
+      value: localTodayStr(),
+      onSave: async (val)=>{
+        if(!val) throw new Error("Pick a date first.");
+        if(isFill) await saveCandidateFillDate(p, c.id, val);
+        else await saveCandidateHireDate(p, c.id, val);
+        const saved = isFill ? c.fillDate === val : c.hireDate === val;
+        if(!saved) throw new Error("The date wasn't saved, see the message that just showed up.");
+        settled = true;
+        resolve(true);
+      },
+      onCancel: ()=>{ if(!settled){ settled = true; resolve(false); } },
+    });
+  });
 }
 // Notas por candidato (Nicolas, 2026-10-08) — reusa HistorialTable tal cual (graphAppendHistorial,
 // la MISMA tabla/funcion que cualquier otro remark de este req), nunca una tabla nueva: type
@@ -5560,6 +6108,20 @@ let ganttRoleFilter = null;
 // una descripcion a los chips de BY STAGE — si se comportan como el resto de filtros de esa misma
 // fila (clic filtra las filas en vivo, clic otra vez lo quita), no hace falta explicar que son.
 let ganttStageFilter = null;
+// FILTROS NUEVOS DEL PROGRESS CHART 2026-11-30 (Nicolas: ya se habia pedido antes y nunca se
+// entrego). Se suman a Recruiter/Role (que se quedan exactamente como estaban) y se combinan con
+// ellos y entre si (AND). Cada campo sale de un dato que el req YA tiene (ver 06-tracker.md,
+// "Campos de una posicion"): hiringManager, country (el "mercado objetivo" del skill, puede traer
+// varios paises), workArrangement, la compensacion confirmada (salaryMin/Max o su equivalente
+// salaryUsdMin/Max) y client (solo se muestra si de verdad hay mas de uno). Stage NO esta aqui a
+// proposito: el filtro por etapa con conteos vive en su propia fila ("By Stage", otro trabajo en
+// paralelo), duplicarlo seria tener 2 controles para lo mismo. Se resetean igual que Role cada vez
+// que se abre otra tarjeta (toggleGanttPanel()).
+let ganttHmFilter = null;
+let ganttCountryFilter = null;
+let ganttArrangementFilter = null;
+let ganttCompFilter = null;
+let ganttClientFilter = null;
 // Nicolas, 2026-09-26, version final (las anteriores — paginacion con selector Show 4/10/25/30 —
 // eran una mala lectura de esto mismo, revertidas): "si hay 16, 24, 30, 90 posiciones activas, se
 // debe poder scrolear el numero del card especificamente, mas no que se limite a 4... a lo que me
@@ -6461,6 +7023,176 @@ function ganttLegendHtml(){
   ];
   return items.map(it=>`<span class="gantt-stage-chip"${it.title ? ` title="${escapeHtml(it.title)}"` : ""}><span class="${it.diamond ? "gantt-legend-diamond" : "gantt-legend-swatch"}" style="background:${it.color};"></span>${escapeHtml(it.label)}</span>`).join("");
 }
+// --- Filtros nuevos del Progress Chart (ver ganttHmFilter y compañia, arriba) ---
+// Compensacion en baldes de USD por año. Por que baldes y no un rango libre: hay pocas reqs y los
+// montos reales estan muy dispersos (USD, CAD, INR...), un slider de min/max seria mas control que
+// informacion. Se compara SIEMPRE en USD anual: si la moneda es USD, salaryMin/Max; si no, el
+// equivalente en USD que ya se guarda aparte (salaryUsdMin/Max, ver formatSalary()); y se anualiza
+// segun salaryPeriod (mo x12, hr x2080 = 40h x 52 semanas). Un req calza en un balde si su rango SE
+// CRUZA con el balde (un 90K-110K aparece en "$80K-$120K", y un 100K-140K en los 2 baldes que toca)
+// — el reclutador busca "que reqs pagan algo en este rango", no un punto exacto.
+const GANTT_COMP_BUCKETS = [
+  {key:"lt80", label:"Under $80K", lo:0, hi:80000},
+  {key:"80-120", label:"$80K-$120K", lo:80000, hi:120000},
+  {key:"120-160", label:"$120K-$160K", lo:120000, hi:160000},
+  {key:"160plus", label:"$160K+", lo:160000, hi:Infinity},
+  {key:"none", label:"Not confirmed in USD"},
+];
+function positionUsdAnnualRange(p){
+  const isUsd = p.salaryCurrency === "USD";
+  const rawMin = isUsd ? p.salaryMin : p.salaryUsdMin;
+  const rawMax = isUsd ? p.salaryMax : p.salaryUsdMax;
+  if(rawMin == null || rawMin === "" || isNaN(Number(rawMin))) return null;
+  const mult = p.salaryPeriod === "mo" ? 12 : p.salaryPeriod === "hr" ? 2080 : 1;
+  const min = Number(rawMin) * mult;
+  const max = (rawMax == null || rawMax === "" || isNaN(Number(rawMax))) ? min : Number(rawMax) * mult;
+  return {min: Math.min(min, max), max: Math.max(min, max)};
+}
+function positionMatchesCompBucket(p, bucketKey){
+  const r = positionUsdAnnualRange(p);
+  if(bucketKey === "none") return !r;
+  const b = GANTT_COMP_BUCKETS.find(x=>x.key===bucketKey);
+  if(!b || !r) return false;
+  return r.max >= b.lo && r.min < b.hi;
+}
+// Cada filtro como {key, test}. `except` deja fuera uno de ellos: las opciones (y sus conteos) de
+// cada filtro se calculan con TODOS los demas aplicados menos el propio (mismo criterio que Role,
+// cuyas opciones salen de lo que deja Recruiter) — asi nunca se ofrece una opcion que da 0 filas
+// por culpa de otro filtro, y elegir una opcion no esconde a sus hermanas.
+function ganttExtraFilterDefs(){
+  return [
+    {key:"hm", value:ganttHmFilter, test:(p)=> p.hiringManager === ganttHmFilter},
+    {key:"country", value:ganttCountryFilter, test:(p)=> countryList(p).includes(ganttCountryFilter)},
+    {key:"arrangement", value:ganttArrangementFilter, test:(p)=> (p.workArrangement || "Remote") === ganttArrangementFilter},
+    {key:"comp", value:ganttCompFilter, test:(p)=> positionMatchesCompBucket(p, ganttCompFilter)},
+    {key:"client", value:ganttClientFilter, test:(p)=> p.client === ganttClientFilter},
+  ];
+}
+function applyGanttExtraFilters(list, except){
+  const active = ganttExtraFilterDefs().filter(f=> f.value && f.key !== except);
+  return active.length ? list.filter(p=> active.every(f=> f.test(p))) : list;
+}
+function ganttExtraFiltersActive(){
+  return ganttExtraFilterDefs().some(f=> f.value);
+}
+function resetGanttExtraFilters(){
+  ganttHmFilter = ganttCountryFilter = ganttArrangementFilter = ganttCompFilter = ganttClientFilter = null;
+}
+// Texto corto para el titulo del Gantt (junto a Recruiter/Role/Stage elegidos), mismo formato.
+function ganttExtraFilterNotes(){
+  const notes = [];
+  if(ganttHmFilter) notes.push(`HM: ${ganttHmFilter}`);
+  if(ganttCountryFilter) notes.push(ganttCountryFilter);
+  if(ganttArrangementFilter) notes.push(ganttArrangementFilter);
+  if(ganttCompFilter) notes.push((GANTT_COMP_BUCKETS.find(b=>b.key===ganttCompFilter)||{}).label || "");
+  if(ganttClientFilter) notes.push(ganttClientFilter);
+  return notes.filter(Boolean);
+}
+// Fila de filtros nuevos, debajo de la de Recruiter/Role. Mismos 2 controles que ya existen en esa
+// fila, nada de lenguaje visual nuevo (Nicolas, 2026-09-24: "algo elegante y profesional, no la
+// tipica lista desplegable"): pills segmentadas (.gantt-scope-toggle, como Recruiter) para los
+// campos de pocas opciones fijas (Work Arrangement, Compensation, Client), y el buscador con
+// sugerencias (.gantt-role-search, como Role) para los de muchas opciones (Hiring Manager, Country).
+// `base` = las filas ya filtradas por Recruiter/Role, para que todo componga.
+function ganttExtraFiltersRowHtml(base){
+  const countBy = (list, fn)=>{ const m = {}; list.forEach(p=> [].concat(fn(p)).filter(Boolean).forEach(v=> m[v] = (m[v]||0)+1)); return m; };
+  const hmCounts = countBy(applyGanttExtraFilters(base, "hm"), p=> p.hiringManager);
+  const countryCounts = countBy(applyGanttExtraFilters(base, "country"), p=> countryList(p));
+  const arrCounts = countBy(applyGanttExtraFilters(base, "arrangement"), p=> p.workArrangement || "Remote");
+  const compBase = applyGanttExtraFilters(base, "comp");
+  const clientCounts = countBy(applyGanttExtraFilters(base, "client"), p=> p.client);
+  // El valor ya elegido siempre se ofrece (aunque otro filtro lo deje en 0), igual que el boton del
+  // Recruiter activo en renderGanttGroup(): un filtro activo nunca queda invisible.
+  if(ganttArrangementFilter && !(ganttArrangementFilter in arrCounts)) arrCounts[ganttArrangementFilter] = 0;
+  if(ganttClientFilter && !(ganttClientFilter in clientCounts)) clientCounts[ganttClientFilter] = 0;
+  const arrangements = Object.keys(arrCounts).sort();
+  const clients = Object.keys(clientCounts).sort();
+  const pill = (attr, value, label, active, count, title)=> `<button type="button" class="gantt-scope-btn${active ? " active" : ""}" ${attr}="${escapeHtml(value)}"${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(label)}${count != null ? ` <span style="opacity:.6; font-weight:500;">${count}</span>` : ""}</button>`;
+  const search = (id, placeholder, current)=> `
+    <div class="gantt-role-search" style="width:200px;">
+      <input type="text" class="gantt-role-search-input" id="${id}Input" placeholder="${escapeHtml(placeholder)}" autocomplete="off" value="${escapeHtml(current || "")}">
+      <button type="button" class="gantt-role-search-clear${current ? " show" : ""}" id="${id}Clear" title="Clear this filter">&times;</button>
+      <div class="gantt-role-suggestions" id="${id}Suggestions"></div>
+    </div>`;
+  const compPills = GANTT_COMP_BUCKETS.map(b=>{
+    const n = compBase.filter(p=> positionMatchesCompBucket(p, b.key)).length;
+    const title = b.key === "none"
+      ? "Compensation not confirmed yet, or confirmed only in a local currency with no USD equivalent saved."
+      : `Annual compensation range, in USD, that overlaps ${b.label} (hourly and monthly rates are annualized).`;
+    return (n || ganttCompFilter === b.key) ? pill("data-comp", b.key, b.label, ganttCompFilter === b.key, n, title) : "";
+  }).join("");
+  return {
+    html: `
+    <div class="gantt-filter-row" id="ganttExtraFilters">
+      <div class="gantt-filter-group">
+        <span class="gantt-filter-label" title="The hiring manager of each requisition">Hiring Manager</span>
+        ${search("ganttHmSearch", "Search a hiring manager…", ganttHmFilter)}
+      </div>
+      <div class="gantt-filter-group">
+        <span class="gantt-filter-label" title="The target market (country) of each requisition. A requisition open in several countries shows up under each of them.">Country</span>
+        ${search("ganttCountrySearch", "Search a country…", ganttCountryFilter)}
+      </div>
+      <div class="gantt-filter-group">
+        <span class="gantt-filter-label">Work Arrangement</span>
+        <div class="gantt-scope-toggle" id="ganttArrangementToggle">
+          ${pill("data-arrangement", "", "All", !ganttArrangementFilter)}
+          ${arrangements.map(a=> pill("data-arrangement", a, a, ganttArrangementFilter === a, arrCounts[a])).join("")}
+        </div>
+      </div>
+      <div class="gantt-filter-group">
+        <span class="gantt-filter-label" title="Confirmed compensation, compared in USD per year">Compensation (USD/yr)</span>
+        <div class="gantt-scope-toggle" id="ganttCompToggle">
+          ${pill("data-comp", "", "All", !ganttCompFilter)}
+          ${compPills}
+        </div>
+      </div>
+      ${clients.length > 1 ? `<div class="gantt-filter-group">
+        <span class="gantt-filter-label">Client</span>
+        <div class="gantt-scope-toggle" id="ganttClientToggle">
+          ${pill("data-client", "", "All", !ganttClientFilter)}
+          ${clients.map(c=> pill("data-client", c, c, ganttClientFilter === c, clientCounts[c])).join("")}
+        </div>
+      </div>` : ""}
+    </div>`,
+    hmOptions: Object.keys(hmCounts).sort().map(v=>({value:v, count:hmCounts[v]})),
+    countryOptions: Object.keys(countryCounts).sort().map(v=>({value:v, count:countryCounts[v]})),
+  };
+}
+// Mismo comportamiento exacto que el buscador de Role (ver renderGanttGroup()): foco o tecleo abre
+// sugerencias con su conteo, elegir una filtra, la "x" limpia, y editar el texto suelta el filtro.
+function wireGanttSearchFilter(idBase, options, getValue, setValue, rerender){
+  const input = document.getElementById(idBase + "Input");
+  const sugg = document.getElementById(idBase + "Suggestions");
+  if(!input || !sugg) return;
+  const render = (query)=>{
+    const q = (query || "").trim().toLowerCase();
+    const matches = q ? options.filter(o=> o.value.toLowerCase().includes(q)) : options;
+    sugg.innerHTML = matches.length
+      ? matches.map(o=>`<div class="gantt-role-suggestion" data-value="${escapeHtml(o.value)}">${escapeHtml(o.value)}<span class="count">${o.count}</span></div>`).join("")
+      : `<div class="gantt-role-suggestions-empty">No matches for "${escapeHtml(query)}".</div>`;
+    sugg.classList.add("open");
+    sugg.querySelectorAll("[data-value]").forEach(item=>{
+      item.addEventListener("mousedown", (e)=>{
+        e.preventDefault();
+        setValue(item.dataset.value);
+        rerender();
+      });
+    });
+  };
+  input.addEventListener("focus", ()=> render(input.value));
+  input.addEventListener("input", ()=>{
+    if(getValue() && input.value !== getValue()) setValue(null);
+    render(input.value);
+  });
+  input.addEventListener("blur", ()=>{
+    setTimeout(()=> sugg.classList.remove("open"), 150);
+    // Si se borro el texto a mano (sin usar la x), el filtro ya se solto en "input": re-render
+    // para que las filas lo reflejen al salir del campo.
+    if(!getValue() && !input.value && input.dataset.hadValue === "1") rerender();
+  });
+  input.dataset.hadValue = getValue() ? "1" : "";
+  document.getElementById(idBase + "Clear")?.addEventListener("click", ()=>{ setValue(null); rerender(); });
+}
 function renderGanttGroup(key){
   const group = GANTT_DATA[key];
   const panelEl = document.getElementById("ganttPanel");
@@ -6495,6 +7227,11 @@ function renderGanttGroup(key){
   let data = allData;
   if(ganttRecruiterFilter) data = data.filter(p=>positionInvolvesRecruiter(p, ganttRecruiterFilter));
   if(ganttRoleFilter) data = data.filter(p=>p.title===ganttRoleFilter);
+  // 2026-11-30: filtros nuevos (Hiring Manager, Country, Work Arrangement, Compensation, Client),
+  // aplicados encima de Recruiter/Role y ANTES de By Stage, para que los conteos de etapa tambien
+  // reflejen lo que se filtro aqui (todo compone, AND).
+  const extraFilters = ganttExtraFiltersRowHtml(data);
+  data = applyGanttExtraFilters(data);
   // "By Stage" en la fila de filtros — Nicolas, 2026-10-06: "esto recuerda que es solo para los
   // card de positions y active positions nada mas" — mismas 2 tarjetas que el resto de este
   // archivo ya trata distinto (ver showLegacyCharts en renderGanttInsights()), nunca el resto.
@@ -6535,8 +7272,8 @@ function renderGanttGroup(key){
   const win = ganttClampedWindow(summaryScopeWindow() || ganttScopeWindow("all", data), data);
   const shown = data;
   const cal = ganttBuildCalendar(win);
-  const filtersActive = !!(ganttRecruiterFilter || ganttRoleFilter || ganttStageFilter);
-  const titleFilterNote = [ganttRecruiterFilter, ganttRoleFilter, ganttStageFilter].filter(Boolean).map(escapeHtml).join(" · ");
+  const filtersActive = !!(ganttRecruiterFilter || ganttRoleFilter || ganttStageFilter) || ganttExtraFiltersActive();
+  const titleFilterNote = [ganttRecruiterFilter, ganttRoleFilter, ganttStageFilter, ...ganttExtraFilterNotes()].filter(Boolean).map(escapeHtml).join(" · ");
   panelEl.innerHTML = `
     <div class="gantt-head">
       <div class="gantt-title">${escapeHtml(group.label)}${titleFilterNote ? ` <span style="color:var(--brand);">· ${titleFilterNote}</span>` : ""} <span>— ${shown.length} requisition${shown.length===1?"":"s"} in ${win.label}</span></div>
@@ -6563,6 +7300,7 @@ function renderGanttGroup(key){
         <div class="gantt-stage-chips" id="ganttActiveByStage">${stageRows.map((r,i)=>`<span class="gantt-stage-chip clickable-stat${ganttStageFilter===r.label ? " active" : ""}" data-idx="${i}" title="Click to show only ${escapeHtml(r.label)} in the Progress Chart below">${escapeHtml(r.label)}<b>${r.value}</b></span>`).join("")}</div>
       </div>` : ""}
     </div>
+    ${extraFilters.html}
     <p class="gantt-quarter-note">Showing <b>${win.label}</b>${summaryScope==="all" ? " — this view opens here by default" : ""}.</p>
     <div class="gantt-legend gantt-stage-chips">${ganttLegendHtml()}</div>
     <div class="gantt-calendar">
@@ -6652,7 +7390,20 @@ function renderGanttGroup(key){
     ganttRecruiterFilter = null;
     ganttRoleFilter = null;
     ganttStageFilter = null;
+    resetGanttExtraFilters();
     renderGanttGroup(key);
+  });
+  // 2026-11-30: cableado de la fila de filtros nuevos (ver ganttExtraFiltersRowHtml()).
+  wireGanttSearchFilter("ganttHmSearch", extraFilters.hmOptions, ()=> ganttHmFilter, (v)=>{ ganttHmFilter = v; }, ()=> renderGanttGroup(key));
+  wireGanttSearchFilter("ganttCountrySearch", extraFilters.countryOptions, ()=> ganttCountryFilter, (v)=>{ ganttCountryFilter = v; }, ()=> renderGanttGroup(key));
+  panelEl.querySelectorAll("#ganttArrangementToggle .gantt-scope-btn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{ ganttArrangementFilter = btn.dataset.arrangement || null; renderGanttGroup(key); });
+  });
+  panelEl.querySelectorAll("#ganttCompToggle .gantt-scope-btn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{ ganttCompFilter = btn.dataset.comp || null; renderGanttGroup(key); });
+  });
+  panelEl.querySelectorAll("#ganttClientToggle .gantt-scope-btn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{ ganttClientFilter = btn.dataset.client || null; renderGanttGroup(key); });
   });
   panelEl.querySelectorAll("#ganttActiveByStage .gantt-stage-chip").forEach((el,i)=>{
     el.addEventListener("click", ()=>{
@@ -6703,6 +7454,7 @@ function toggleGanttPanel(key, label, positions){
   ganttDefaultAppliedFor = ganttRecruiterFilter;
   ganttRoleFilter = null;
   ganttStageFilter = null;
+  resetGanttExtraFilters();
   panelEl.classList.add("show");
   renderGanttGroup(key);
   syncGanttOpenStatClass();
@@ -8246,42 +8998,64 @@ function renderDetailModal(){
   document.getElementById("modalSub").textContent = `${p.client} · ${formatLocation(p)}`;
   const isView = activeDetailMode === "view";
 
-  const positionFacts = [];
-  // En modo edicion, Hiring Manager/Status/Country/City/Work Arrangement se muestran como
-  // celdas editables aparte (basicInfoEditHtml, cada una con su propio boton Edit) en vez de
-  // texto fijo aqui, para poder corregirlos sin tener que ir al Excel (ej. un req marcado
-  // United States que en realidad era para Canada).
-  if(isView) positionFacts.push({label:"Hiring Manager", value:escapeHtml(p.hiringManager)});
+  // RECUADROS 2026-11-30 (Nicolas: "ordenemos de mejor manera lo de la informacion del rec... que lo
+  // encasillemos en recuadros... para que se separe la informacion y no se mezcle como al ojo,
+  // visualmente"). Antes todo esto era UNA lista plana de celdas (positionFacts + basicInfoEditHtml +
+  // urls + outcome), donde Hiring Manager quedaba al lado de Accepted, Status al lado de Country, y
+  // el Placed Candidate solo al final de todo, despues de los candidatos. Ahora cada dato vive en el
+  // recuadro de lo que ES (ver reqInfoBoxHtml() mas abajo): People, Status & Outcome, Compensation &
+  // Location, Links; y Timeline / Headcount Group / Submission Batches cada uno en su propio
+  // recuadro. Ningun dato se quito ni se agrego, y cada boton Edit/Add conserva su mismo id y su
+  // mismo listener de siempre (ver if(!isView) mas abajo) — solo cambio en que caja aparece.
+  const peopleFacts = [];
+  const statusFacts = [];
+  const compFacts = [];
+  // Hiring Manager en los 2 modos (antes en edicion vivia en basicInfoEditHtml, junto a Country/
+  // City). En edicion lleva un "Edit" que abre el MISMO #editReqInfoModal de "Edit Basic Info"
+  // (ahi es donde de verdad se edita, junto con el resto de los datos basicos).
+  peopleFacts.push({label:"Hiring Manager", value: (p.hiringManager ? escapeHtml(p.hiringManager) : `<span style="color:var(--text-muted);">Not set</span>`)
+    + (isView ? "" : ` <button class="fact-edit-link" type="button" id="editReqInfoHmBtn" title="Opens Edit Basic Info, where the hiring manager is edited">Edit</button>`)});
   // Reassign solo en modo edicion (Tracking) — es una accion de gestion, no algo que un
   // viewer de solo lectura (drill-down desde Dashboard/Positions) deba poder disparar.
-  positionFacts.push({label:"Recruiter", value: escapeHtml(p.recruiter)});
+  peopleFacts.push({label:"Recruiter", value: escapeHtml(p.recruiter)});
+  // Invitados a ayudar (2026-11-30, ver positionInvitees()): ya se veian abajo en la zona de acceso
+  // ("Shared With"), pero son PERSONAS del req, asi que tambien se leen aqui. Solo lectura: invitar/
+  // revocar sigue viviendo en esa zona (renderModalAccessZone()), un solo lugar para la accion.
+  const peopleInvitees = positionInvitees(p);
+  peopleFacts.push({label:"Invited To Help", value: peopleInvitees.length
+    ? peopleInvitees.map(escapeHtml).join(", ")
+    : `<span style="color:var(--text-muted);">Nobody</span>`});
   // Antes esto no se mostraba en NINGUN lado del modal — la unica señal de que una req estaba
   // aceptada era indirecta (la ausencia del banner de pendientes o del badge "Pending Accept"
   // en posLabel). Eso genero confusion real (RD-020: Nicolas no tenia forma de confirmar a
   // simple vista que si la habia aceptado). Visible en los dos modos, nunca editable aqui — ver
   // la regla contra backdatear este campo (riesgo de manipulacion de KPI).
-  positionFacts.push(p.handoffFrom
+  peopleFacts.push(p.handoffFrom
     ? {label:"Handoff Context", value: p.handoffAcceptedDate
         ? `<span class="sla-chip within"><span class="dot" style="background:${STATUS_META.within.color}"></span>Confirmed ${escapeHtml(p.handoffAcceptedDate)}</span>`
         : `<span class="sla-chip risk"><span class="dot" style="background:${STATUS_META.risk.color}"></span>Not confirmed yet</span>`}
     : {label:"Accepted", value: p.recruiterAcceptedDate
         ? `<span class="sla-chip within"><span class="dot" style="background:${STATUS_META.within.color}"></span>${escapeHtml(p.recruiterAcceptedDate)}</span>`
         : `<span class="sla-chip out"><span class="dot" style="background:${STATUS_META.out.color}"></span>Not accepted yet</span>`});
-  if(isView){
-    positionFacts.push({label:"Status", value:statusChip(p.status)});
-    positionFacts.push({label:"Location", value:locationOnly(p)});
-    positionFacts.push({label:"Work Arrangement", value:arrangementBadge(p)});
-    const salaryDisplay = formatSalary(p);
-    if(salaryDisplay) positionFacts.push({label:"Compensation", value:escapeHtml(salaryDisplay)});
-  }
+  // Status: chip fijo en vista; en edicion, el mismo dropdown propio de siempre (statusDropdownHtml,
+  // definido mas abajo, se inserta al armar el recuadro porque depende de ese HTML).
+  if(isView) statusFacts.push({label:"Status", value:statusChip(p.status)});
+  // Compensation & Location: los mismos 4 datos en los 2 modos (antes en vista eran 3 celdas
+  // sueltas dentro de positionFacts, y en edicion 4 dentro de basicInfoEditHtml junto con Hiring
+  // Manager y Status). Se editan con "Edit Basic Info" (en el encabezado del recuadro, edicion).
+  const salaryDisplay = formatSalary(p);
+  compFacts.push({label:"Compensation", value: salaryDisplay ? escapeHtml(salaryDisplay) : `<span style="color:var(--text-muted);">Not confirmed yet</span>`});
+  compFacts.push({label:"Country", value: p.country ? escapeHtml(p.country) : `<span style="color:var(--text-muted);">Not set</span>`});
+  compFacts.push({label:"City", value: p.city ? escapeHtml(p.city) : `<span style="color:var(--text-muted);">Not set</span>`});
+  compFacts.push({label:"Work Arrangement", value: arrangementBadge(p)});
   // Editable en los dos modos (a diferencia de Compensation, que en edicion vive dentro de Edit
   // reqs ya existentes tambien necesitan poder agruparse retroactivamente por headcount, no
   // solo las que se crean nuevas desde SSOT Management.
   if(isView){
-    if(p.headcountGroup) positionFacts.push({label:"Headcount Group", value:escapeHtml(p.headcountGroup)});
+    if(p.headcountGroup) statusFacts.push({label:"Headcount Group", value:escapeHtml(p.headcountGroup)});
   } else {
     const hgDisplay = p.headcountGroup ? escapeHtml(p.headcountGroup) : `<span style="color:var(--text-muted);">Not set</span>`;
-    positionFacts.push({label:"Headcount Group", value:`${hgDisplay} <button class="fact-edit-link" type="button" id="editHeadcountGroupBtn">${p.headcountGroup ? "Edit" : "Add"}</button>`});
+    statusFacts.push({label:"Headcount Group", value:`${hgDisplay} <button class="fact-edit-link" type="button" id="editHeadcountGroupBtn">${p.headcountGroup ? "Edit" : "Add"}</button>`});
   }
 
   // Las 3 URLs (Irth/Spott/LinkedIn) van en su propia fila de 3 columnas, en los dos modos —
@@ -8324,11 +9098,13 @@ function renderDetailModal(){
   // placed." En edicion ahora siempre aparece (Edit/Add, mismo patron que Headcount Group/las
   // URLs), sin importar el status — no hay razon para esperar a Filled/Hired para poder anotar
   // el nombre si el reclutador ya lo sabe antes.
-  const outcomeFactsHtml = isView ? factsSection("", outcomeFacts) : `
-    <div class="facts-grid" style="margin-bottom:22px;">
-      ${editableFactCell("Placed Candidate", p.placedCandidate ? escapeHtml(p.placedCandidate) : "", "editPlacedCandidateBtn")}
-      ${readOnlyOutcomeFactsHtml}
-    </div>`;
+  // 2026-11-30 (recuadros): antes esto era su propio facts-grid suelto al FINAL del modal, debajo de
+  // todos los candidatos. Ahora son celdas del recuadro "Status & Outcome" (el desenlace del req va
+  // junto a su status), mismas celdas y mismo boton editPlacedCandidateBtn de siempre.
+  const outcomeCellsHtml = isView
+    ? outcomeFacts.map(f=>`<div><div class="fact-label">${f.label}</div><div class="fact-value">${f.value}</div></div>`).join("")
+    : `${editableFactCell("Placed Candidate", p.placedCandidate ? escapeHtml(p.placedCandidate) : "", "editPlacedCandidateBtn")}
+      ${readOnlyOutcomeFactsHtml}`;
 
   // Intake Waived vive DENTRO de la celda de Intake Requested Date (debajo de su input), no
   // como celda propia aparte ni debajo de Intake Meeting Date — ahi es donde tiene sentido:
@@ -8424,18 +9200,12 @@ function renderDetailModal(){
           </div>`).join("")}
       </div>
     </div>`;
-  const basicInfoEditHtml = isView ? "" : `
-    <div class="facts-grid" style="margin-bottom:16px;">
-      <div><div class="fact-label">Hiring Manager</div><div class="fact-value">${p.hiringManager ? escapeHtml(p.hiringManager) : `<span style="color:var(--text-muted);">Not set</span>`}</div></div>
-      <div><div class="fact-label">Status</div><div class="fact-value">${statusDropdownHtml}</div></div>
-      <div><div class="fact-label">Country</div><div class="fact-value">${p.country ? escapeHtml(p.country) : `<span style="color:var(--text-muted);">Not set</span>`}</div></div>
-      <div><div class="fact-label">City</div><div class="fact-value">${p.city ? escapeHtml(p.city) : `<span style="color:var(--text-muted);">Not set</span>`}</div></div>
-      <div><div class="fact-label">Work Arrangement</div><div class="fact-value">${arrangementBadge(p)}</div></div>
-      <div><div class="fact-label">Compensation</div><div class="fact-value">${formatSalary(p) ? escapeHtml(formatSalary(p)) : `<span style="color:var(--text-muted);">Not confirmed yet</span>`}</div></div>
-    </div>
-    <div style="margin-bottom:24px;">
-      <button type="button" class="btn ghost small" id="editReqInfoBtn">Edit Basic Info</button>
-    </div>`;
+  // 2026-11-30 (recuadros): el viejo basicInfoEditHtml (Hiring Manager + Status + Country + City +
+  // Work Arrangement + Compensation en una sola grilla, con "Edit Basic Info" debajo) se repartio:
+  // Hiring Manager a People, Status a Status & Outcome, y el resto a Compensation & Location, con
+  // "Edit Basic Info" (mismo id editReqInfoBtn, mismo modal) en el encabezado de ese recuadro.
+  if(!isView) statusFacts.unshift({label:"Status", value:statusDropdownHtml});
+  const editBasicInfoBtnHtml = isView ? "" : `<button type="button" class="btn ghost small" id="editReqInfoBtn" title="Edit the hiring manager, country, city, work arrangement and compensation">Edit Basic Info</button>`;
 
   // En vista: texto fijo (los mismos urlFacts de arriba). En edicion (Tracking): compacto (link
   // + boton Edit) si ya tiene valor, formulario de captura si no; Edit/Add abren el modal
@@ -8457,7 +9227,7 @@ function renderDetailModal(){
     ? (urlFacts.length ? `<div class="facts-grid" style="grid-template-columns:repeat(4,1fr);">${urlFacts.map(f=>
         `<div><div class="fact-label">${f.label}</div><div class="fact-value">${f.value}</div></div>`).join("")}</div>` : "")
     : `
-    <div class="facts-grid" style="margin-bottom:22px; grid-template-columns:repeat(4,1fr);">
+    <div class="facts-grid" style="grid-template-columns:repeat(4,1fr);">
       ${urlFactCell("Workable URL", p.workableUrl, "View In Workable", "editWorkableUrlBtn")}
       ${urlFactCell("Irth Careers Page URL", p.careersUrl, "View Posting", "editCareersUrlBtn")}
       ${urlFactCell("Spott Job URL", p.spottJobId, "View In Spott", "editSpottIdBtn", sourcingLockMsg)}
@@ -8537,14 +9307,27 @@ function renderDetailModal(){
   // Dashboard/Overview (activeDetailFromDashboard=true) — en Tracking (panel acoplado) no se
   // muestra, para no duplicar/sobrecargar esa vista. Decision explicita de Nicolas.
   document.getElementById("modalFlowZone").innerHTML = activeDetailFromDashboard ? renderRequisitionFlow(p) : "";
+  // Un recuadro = titulo + (accion opcional a la derecha) + su contenido. Sin titulo propio cuando el
+  // contenido ya trae su .modal-section-title (Timeline, Headcount Group, Submission Batches): ese
+  // titulo pasa a ser el encabezado del recuadro (ver el CSS de .req-info-box), asi no se toca el
+  // HTML de adentro de esas 3 secciones.
+  const factCellsHtml = (facts)=> facts.map(f=>`<div><div class="fact-label">${f.label}</div><div class="fact-value">${f.value}</div></div>`).join("");
+  const reqInfoBoxHtml = (title, innerHtml, actionHtml="")=> innerHtml && innerHtml.trim() ? `
+    <section class="req-info-box">
+      ${title ? `<div class="req-info-box-head"><span class="req-info-box-title">${title}</span>${actionHtml}</div>` : ""}
+      ${innerHtml}
+    </section>` : "";
+  const peopleBoxHtml = reqInfoBoxHtml("People", `<div class="facts-grid">${factCellsHtml(peopleFacts)}</div>`);
+  const statusBoxHtml = reqInfoBoxHtml("Status &amp; Outcome", `<div class="facts-grid">${factCellsHtml(statusFacts)}${outcomeCellsHtml}</div>`);
+  const compBoxHtml = reqInfoBoxHtml("Compensation &amp; Location", `<div class="facts-grid">${factCellsHtml(compFacts)}</div>`, editBasicInfoBtnHtml);
+  const linksBoxHtml = reqInfoBoxHtml("Links", urlFactsHtml);
   document.getElementById("modalFacts").innerHTML =
-    factsSection("", positionFacts) +
-    basicInfoEditHtml +
-    urlFactsHtml +
-    headcountGroupHtml +
-    timelineHtml +
-    batchesHtml +
-    outcomeFactsHtml;
+    `<div class="req-info-boxes">${peopleBoxHtml}${statusBoxHtml}</div>` +
+    compBoxHtml +
+    linksBoxHtml +
+    reqInfoBoxHtml("", headcountGroupHtml) +
+    reqInfoBoxHtml("", timelineHtml) +
+    reqInfoBoxHtml("", batchesHtml);
   // Navegacion entre hermanas de Headcount Group — SIEMPRE conectada (nunca dentro del if(!isView)
   // de abajo), preserva el mismo modo/tamaño con el que ya estaba abierto este modal (view/edit,
   // agrandado o no) en vez de resetearlo.
@@ -8564,6 +9347,9 @@ function renderDetailModal(){
     document.querySelectorAll(".pivotSlaTrigger").forEach(btn=> btn.addEventListener("click", ()=> openLogBatchModal(p, {pivotView:true})));
     document.getElementById("modalDatesSave").addEventListener("click", saveModalDates);
     document.getElementById("editReqInfoBtn").addEventListener("click", openEditReqInfoModal);
+    // "Edit" junto al Hiring Manager en el recuadro People (2026-11-30): mismo modal, solo otro
+    // punto de entrada, porque el Hiring Manager ya no vive en la misma caja que "Edit Basic Info".
+    document.getElementById("editReqInfoHmBtn")?.addEventListener("click", openEditReqInfoModal);
     document.getElementById("editHeadcountGroupBtn").addEventListener("click", ()=>{
       openEditFieldModal({
         title: "Edit Headcount Group",
@@ -9869,8 +10655,17 @@ function wireCandidateEvents(p){
   document.querySelectorAll(".deleteBatchBtn").forEach(btn=>{
     btn.addEventListener("click", ()=> deleteBatch(p, btn.dataset.batchDate));
   });
-  document.querySelectorAll(".candidateStatusSelect").forEach(sel=>{
-    sel.addEventListener("change", ()=> updateCandidateStatus(p, sel.dataset.candidateId, sel.value));
+  // 2026-11-30: el <select class="candidateStatusSelect"> plano se reemplazo por el arbol de estados
+  // (ver openCandidateStatusTree()). "Nicolas: yo despliego la lista" = click abre el primer nivel,
+  // y desde ahi el hover (o la flecha ▸ en touch, o las flechas del teclado) va abriendo el resto.
+  // Cualquier re-render del modal destruye los botones viejos, asi que un menu abierto se cierra
+  // antes de cablear los nuevos (si no, quedaria flotando colgado de un boton que ya no existe).
+  closeCandidateStatusTree();
+  document.querySelectorAll(".cand-status-trigger").forEach(btn=>{
+    btn.addEventListener("click", (e)=>{
+      e.stopPropagation();
+      openCandidateStatusTree(p, btn.dataset.candidateId, btn);
+    });
   });
   document.querySelectorAll(".candidateAttachCvBtn").forEach(btn=>{
     btn.addEventListener("click", ()=>{
@@ -10028,6 +10823,10 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
   }
   const prevStatus = c.status;
   c.status = newStatus;
+  // 2026-11-30 (arbol de estados): el sub-estado de la oferta elegido en esta sesion
+  // (c.offerSubStatus, ver setCandidateOfferStep()) solo tiene sentido mientras el candidato siga en
+  // la etapa de oferta — si sale (declina, vuelve a entrevistas), una oferta futura arranca de cero.
+  if(!CANDIDATE_OFFER_STAGE_STATUSES.includes(newStatus)) c.offerSubStatus = null;
   try {
     if(isConnected()) await graphUpdateBatchCandidateField(candidateId, "Status", newStatus);
   } catch(err){
@@ -10320,11 +11119,14 @@ async function closeFilledCandidateInHeadcountSiblings(p, c){
 // en Timeline (ese campo se quito de ahi). Avanza el req a "Filled" — Filled/Hired ya no estan en
 // CANDIDATE_STATUS_TO_POSITION_STATUS (no son un status de candidato), asi que este avance vive
 // aparte, con la misma logica forward-only/AUTO_STATUS_LOCKED que advancePositionForCandidateStatus.
-async function saveCandidateFillDate(p, candidateId){
+// dateOverride (2026-11-30, arbol de estados): "Offer accepted" en el arbol del candidato pide esta
+// misma fecha en un modal (ver promptCandidateMilestoneDate()) en vez del input de la fila. Solo
+// cambia DE DONDE sale la fecha; todas las validaciones y efectos de abajo son los mismos.
+async function saveCandidateFillDate(p, candidateId, dateOverride){
   const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
-  const input = document.querySelector(`.candidateFillDateInput[data-candidate-id="${cssEscape(candidateId)}"]`);
-  if(!c || !input) return;
-  if(!input.value){
+  const input = dateOverride ? null : document.querySelector(`.candidateFillDateInput[data-candidate-id="${cssEscape(candidateId)}"]`);
+  if(!c || (!input && !dateOverride)) return;
+  if(!dateOverride && !input.value){
     // BUG REAL 2026-10-13 (ver el comentario grande en wireCandidateEvents()): antes esto salia en
     // silencio tambien cuando SI se habia escrito algo pero el click aterrizo en el segmento
     // equivocado (mes/año en vez de dia) — nunca llegaba a ser una fecha valida, asi que
@@ -10337,7 +11139,7 @@ async function saveCandidateFillDate(p, candidateId){
     }
     return;
   }
-  const dateStr = input.value;
+  const dateStr = dateOverride || input.value;
   // Nicolas, 2026-10-09: 2 rounds de este mismo bug — ver wireCandidateEvents() para el detalle
   // completo (el click se lo comia el picker nativo; el primer intento de fix via "change"
   // guardaba a mitad de escribir el año). El guard de abajo (fecha sin cambios = no-op) evita que
@@ -10449,18 +11251,20 @@ async function saveCandidateFillDate(p, candidateId){
 // A diferencia del Start Date, el contrato firmado SI mueve el status de inmediato (Filled ->
 // Hired): es un hecho que ya paso, nunca una fecha futura, mismo patron que saveCandidateFillDate().
 // Es una accion del reclutador (lo loguea cuando Irth se lo cuenta), nunca un chequeo por fecha.
-async function saveCandidateHireDate(p, candidateId){
+// dateOverride: mismo caso que saveCandidateFillDate() (Hired elegido desde el arbol de estados del
+// candidato, ver promptCandidateMilestoneDate()). Mismas validaciones y efectos.
+async function saveCandidateHireDate(p, candidateId, dateOverride){
   const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
-  const input = document.querySelector(`.candidateHireDateInput[data-candidate-id="${cssEscape(candidateId)}"]`);
-  if(!c || !input) return;
-  if(!input.value){
+  const input = dateOverride ? null : document.querySelector(`.candidateHireDateInput[data-candidate-id="${cssEscape(candidateId)}"]`);
+  if(!c || (!input && !dateOverride)) return;
+  if(!dateOverride && !input.value){
     // Mismo fix/razon que saveCandidateFillDate() — ver ese comentario (BUG REAL 2026-10-13).
     if(input.validity && input.validity.badInput){
       alert("That date didn't save — it looks incomplete or landed in the wrong part of the field (day/month/year). Click directly on the day first, then type the full date again.");
     }
     return;
   }
-  const dateStr = input.value;
+  const dateStr = dateOverride || input.value;
   // Mismo fix/razon que saveCandidateFillDate() — ver ese comentario.
   if(c.hireDate === dateStr) return;
   if(Number(dateStr.slice(0,4)) < 2000) return;
@@ -14935,6 +15739,11 @@ function openEditFieldModal(ctx){
   const select = document.getElementById("editFieldModalSelect");
   const backToList = document.getElementById("editFieldModalBackToList");
   input.placeholder = ctx.placeholder || "";
+  // inputType/max opcionales (2026-11-30, ver promptCandidateMilestoneDate()): un modal de un solo
+  // campo que pide una FECHA (Fill Date/Hire Date desde el arbol de estados del candidato). Se
+  // resetea a "text" en cada apertura para que ningun otro uso de este modal herede el type="date".
+  input.type = ctx.inputType || "text";
+  if(ctx.max) input.max = ctx.max; else input.removeAttribute("max");
   document.getElementById("editFieldModalMsg").textContent = "";
 
   if(ctx.options && ctx.options.length){
