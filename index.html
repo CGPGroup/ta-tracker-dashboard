@@ -238,7 +238,6 @@
   .team-name, .team-title { max-height: 40px; white-space: normal; }
   .sidebar-cgp-label { max-height: 16px; }
   .sidebar-tagline { max-height: 32px; }
-  .nav-group-caret { opacity: 1; transition: opacity 0.18s ease, transform 0.15s ease; }
   .rail-section-title, #sidebarRecentReqsZone, .sidebar-foot-note {
     opacity: 1; overflow: hidden;
     transition: opacity 0.22s cubic-bezier(0.4,0,0.2,1), max-height 0.28s cubic-bezier(0.4,0,0.2,1), margin 0.28s cubic-bezier(0.4,0,0.2,1);
@@ -252,7 +251,6 @@
   .sidebar-foot-note { max-height: 60px; }
   .shell.sidebar-collapsed .brand-text,
   .shell.sidebar-collapsed .nav-label,
-  .shell.sidebar-collapsed .nav-group-caret,
   .shell.sidebar-collapsed .team-name,
   .shell.sidebar-collapsed .team-title,
   .shell.sidebar-collapsed .rail-section-title,
@@ -266,20 +264,9 @@
   .shell.sidebar-collapsed .sidebar-profile { justify-content: center; padding-left: 0; padding-right: 0; }
   .shell.sidebar-collapsed .sidebar-foot { left: 10px; right: 10px; }
   .shell.sidebar-collapsed .sidebar-cgp-credit { align-items: center; margin-bottom: 0; }
-  /* Nicolas, round 7: "esos 3 iconos [se] colapsen... si yo colapso, se desaparece el icono del
-     workspace" — el round anterior OCULTABA el boton acordeon completo al colapsar, pensando que
-     ya no hacia falta (las 2 opciones de abajo ya tienen su propio icono). Nicolas queria lo
-     contrario: los 3 iconos (el de "Workspace" arriba, Team, Individual) se quedan SIEMPRE
-     visibles en el rail colapsado, en el MISMO orden que se ven expandidos — el boton acordeon NO
-     desaparece, solo pierde su texto/caret (ya se ocultan solos via .nav-label/.nav-group-caret,
-     mismo patron que cualquier otro nav-item) y queda como icono solo, centrado, igual que
-     Dashboard/Positions/etc. Clic en el mientras esta colapsado sigue sin hacer nada (no hay
-     texto que expandir/contraer sin espacio para el), pero el icono en si nunca se esconde. */
-  .shell.sidebar-collapsed .nav-workspace-switch {
-    display: flex !important; padding: 0; margin-bottom: 4px; border-bottom: 1px solid var(--border);
-  }
-  .shell.sidebar-collapsed .nav-workspace-btn { justify-content: center; padding: 10px 0; }
-  .shell.sidebar-collapsed .nav-workspace-label { display: none; }
+  /* 2026-11-30 (Nicolas: quitar el Workspace switcher por completo): aqui vivian las reglas del
+     rail colapsado para el acordeon "Workspace" (Team / My Workspace) — eliminado junto con el
+     concepto mismo de workspace, ver el comentario junto a dashboardPositions(). */
   /* Nicolas, round 5, con datos EXACTOS extraidos de gokeystone.ai via consola (svgs reales +
      su stroke-width): sus iconos usan stroke-width="2" tal cual, renderizados a 16x16 (viewBox
      24x24) — el round anterior los habia adelgazado a 1.4 basado en una comparacion a ojo desde
@@ -291,7 +278,7 @@
      no el stroke-width. stroke-width en CSS gana sobre el atributo inline del SVG (es solo un
      valor de presentacion, no un !important), asi que un solo selector aca fija el mismo valor
      real (2) para todos los iconos del nav de una vez. */
-  .nav-ic svg, .sidebar-toggle svg, .nav-workspace-btn svg { stroke-width: 2; }
+  .nav-ic svg, .sidebar-toggle svg { stroke-width: 2; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 22px; }
   .brand-mark { width: 34px; height: 34px; object-fit: contain; display: block; }
   .brand-text { line-height: 1.2; }
@@ -420,13 +407,6 @@
   .nav-item.active { background: rgba(var(--brand-rgb),0.22); color: #ff6900; border-left: 3px solid var(--brand); }
   .nav-ic { width: 16px; height: 16px; flex: none; opacity: 1; }
   .nav-ic svg { width: 100%; height: 100%; display: block; }
-  /* "Workspace" es su propio acordeon, independiente de en que vista estes parado (antes su
-     visibilidad dependia de que Dashboard fuera la vista activa, lo cual no se sentia como un
-     desplegable real) — toggleWorkspaceMenu() controla esta caret y muestra/oculta
-     #navWorkspaceSwitch directamente. */
-  .nav-group-header { justify-content: flex-start; }
-  .nav-group-caret { width: 14px; height: 14px; flex: none; margin-left: auto; opacity: 0.7; transition: transform 0.15s ease; }
-  .nav-group-caret.collapsed { transform: rotate(-90deg); }
 
   /* Nicolas, 2026-09-26, round 3, con captura real de su pantalla completa: el footer seguia
      dejando un espacio real y grande debajo (no los ~20px que medi yo mismo en mis pruebas —
@@ -460,9 +440,10 @@
   .cgp-credit-logo { height: 32px; width: auto; display: block; }
 
   .dashboard-main { transition: opacity 0.18s ease; }
-  /* Perfil del reclutador activo, DENTRO del nav principal (ya no un panel/aside aparte junto
-     al contenido) — solo visible dentro de tu propio workspace (setDashboardScope() lo
-     muestra/oculta). Reusa .team-avatar/.team-name/.team-title, las mismas 3 clases que antes
+  /* Perfil de quien esta viendo (MY_RECRUITER_NAME), DENTRO del nav principal (ya no un
+     panel/aside aparte junto al contenido) — visible siempre que haya una identidad real de
+     reclutador detras (ver renderSidebarProfile()); antes solo dentro de "tu propio workspace",
+     concepto eliminado 2026-11-30. Reusa .team-avatar/.team-name/.team-title, las mismas 3 clases que antes
      vivian en la vieja tarjeta de Team. */
   .sidebar-profile { display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
   .team-avatar {
@@ -481,24 +462,6 @@
   .recent-req-row:hover { background: var(--hover-wash); color: var(--text-primary); }
   .recent-req-row .rr-code { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
 
-  /* Switcher Team Workspace / My Workspace, desplegado justo debajo de Dashboard SOLO mientras
-     Dashboard es la vista activa (ver activateView()) — como un acordeon de sidebar normal,
-     reemplaza el viejo flujo de clic-en-tu-tarjeta + Profile Gate modal. Elegir cualquiera de
-     las dos te deja viendo Dashboard siempre (nunca salta a Tracking), solo cambia el scope de
-     datos que el Dashboard muestra. Solo dos opciones (no un dropdown de reclutadores): esto es
-     exactamente lo que Nicolas pidio, y hoy solo existe 1 reclutador real de todos modos. */
-  .nav-workspace-switch { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 10px 34px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
-  /* Nicolas, round 5: "te pedi que a los workspaces les pusieras esos iconos" — el icono va EN
-     cada opcion (2 personas para el equipo, 1 persona para el workspace individual), no en el
-     boton del acordeon en si (eso quedo revertido, ver toggleWorkspaceMenu()). */
-  .nav-workspace-btn {
-    appearance: none; background: none; border: none; text-align: left; cursor: pointer;
-    font-family: inherit; font-size: 12px; font-weight: 600; color: var(--text-muted);
-    padding: 4px 0; display: flex; align-items: center; gap: 6px;
-  }
-  .nav-workspace-btn svg { width: 14px; height: 14px; flex: none; }
-  .nav-workspace-btn:hover { color: var(--text-primary); }
-  .nav-workspace-btn.active { color: var(--brand); }
 
   /* "Positions & Placements" (Overview) — REDISEÑADO 2026-09-19: ya no son 4 numeros sueltos sin
      contexto (Nicolas: "no sabemos a que se refiere nada"). Positions -> Active -> Potential son
@@ -1144,53 +1107,10 @@
   }
   @media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } .dash-grid > .panel { grid-column: auto !important; } }
 
-  /* Tracking: lista a la izquierda, detalle fijo a la derecha (no tapa la lista al abrir una
-     posicion). El mismo #detailModal que usan Positions/Dashboard se "acopla" aqui via JS
-     (dockDetailModal()) en vez de duplicar todo su render. */
-  /* El detalle domina el espacio por default (una vez abres un req, la lista ya no aporta
-     nada que el detalle no muestre tambien), pero el ancho real ahora lo decide quien lo usa
-     arrastrando el separador, no un ratio fijo — en pantallas muy anchas un ratio fijo dejaba
-     espacio muerto sin usar. La preferencia se guarda por navegador (ver trackingSplitInit()). */
-  /* Nicolas (correccion 2026-09-19, el intento anterior estiraba Activity hasta ~1300px para
-     igualar la altura del panel derecho — MAL, no era lo pedido): solo el cuadro de Tracking
-     (la lista de requisitions) debia quedar mas alto. Activity va DEBAJO de ese cuadro mas alto,
-     con su tamaño normal de siempre y su propio scroll — nunca estirado a proposito. */
-  .tracking-split { display: flex; align-items: flex-start; }
-  .tracking-list-col { flex: none; width: 900px; min-width: 280px; max-width: 940px; }
-  /* height fija (no max-height): con max-height, una lista filtrada corta (ej. 4 posiciones)
-     hacia que la caja se encogiera a su contenido — exactamente lo que Nicolas seguia viendo
-     ("sigue igual de largo... no entiendes? el cuadro... necesito que estires hacia abajo"), el
-     cuadro nunca se veia realmente mas grande salvo que hubiera de sobra para llenar 480px. Con
-     height fija el cuadro SIEMPRE mide esto (espacio vacio abajo si hay pocas filas, scroll
-     interno si hay mas de las que caben) — antes ~5-6 filas visibles con 300px. */
-  .tracking-table-scroll { overflow-x: auto; overflow-y: auto; height: 480px; }
-  .tracking-table-scroll thead th { position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
-  .tracking-resize-handle {
-    width: 14px; flex: none; align-self: stretch; cursor: col-resize;
-    display: flex; align-items: center; justify-content: center;
-  }
-  .tracking-resize-handle::after {
-    content: ""; width: 3px; height: 44px; border-radius: 3px;
-    background: var(--border); transition: background 0.15s ease, height 0.15s ease;
-  }
-  .tracking-resize-handle:hover::after, .tracking-resize-handle.dragging::after {
-    background: var(--brand); height: 60px;
-  }
-  .tracking-detail-col { flex: 1; min-width: 340px; position: sticky; top: 20px; }
-  .tracking-activity-panel { margin-top: 16px; }
-  @media (max-width: 1300px) {
-    .tracking-split { flex-direction: column; }
-    .tracking-list-col { width: 100%; max-width: none; }
-    .tracking-resize-handle { display: none; }
-    .tracking-detail-col { width: 100%; max-width: none; min-width: 0; position: static; }
-  }
-  .modal-overlay.docked {
-    position: static; display: block !important; background: none; padding: 0;
-    inset: auto; z-index: auto; overflow: visible;
-    /* Acoplado = panel fijo en Tracking, no un popup — siempre visible, nunca animado. */
-    opacity: 1 !important; visibility: visible !important; pointer-events: auto !important;
-  }
-  .modal-overlay.docked .modal-card { max-width: none; width: 100%; transform: none !important; }
+  /* 2026-11-30 (Nicolas: "los que son reclutadores puedan editar en el modal que se abre desde el
+     Progress Chart"): aqui vivia todo el layout de la vista Tracking (lista + detalle acoplado via
+     .modal-overlay.docked, separador arrastrable). Tracking ya no existe como vista; toda su
+     edicion vive ahora en el mismo #detailModal flotante, ver openDetailModal()/canEditPosition(). */
 
   /* min-width:0 es el fix real para un bug clasico de grid/flex: .panel es hijo directo de
      .dash-grid (grid), y un grid item sin min-width propio por defecto usa min-width:auto — es
@@ -1691,7 +1611,7 @@
   }
   .modal-overlay.expanded .modal-head,
   .modal-overlay.expanded #modalNote,
-  .modal-overlay.expanded #modalEditInTrackingZone { flex: none; }
+  .modal-overlay.expanded #modalAccessZone { flex: none; }
   /* BUG REAL 2026-10-08: con el mini-Gantt de calendario (alto, 70% de la ventana) reemplazado por
      el timeline horizontal de pasos (corto, una sola fila), el viejo arreglo "#modalFlowZone se
      queda con TODO lo que sobra (flex:1 1 auto), modal-body-cols mide su propio contenido (flex:0
@@ -1986,33 +1906,21 @@
         <div class="l2">Talent Acquisition Tracker</div>
       </div>
     </div>
-    <!-- Reemplaza el viejo panel lateral aparte (aside .team-rail, ya no existe): tu perfil
-         vive DIRECTO en el nav principal, no en un segundo panel flotando junto al contenido.
-         Solo visible dentro de tu propio workspace (setDashboardScope() lo muestra/oculta). -->
+    <!-- Reemplaza el viejo panel lateral aparte (aside .team-rail, ya no existe): el perfil de
+         quien esta viendo vive DIRECTO en el nav principal. Visible siempre que haya una identidad
+         real de reclutador (MY_RECRUITER_NAME), ver renderSidebarProfile(). -->
     <div class="sidebar-profile" id="sidebarProfile" style="display:none;"></div>
     <nav class="nav">
-      <!-- "Workspace" (de que datos se trata: Team o tu propio perfil) y "Dashboard" (a donde
-           vas: los tabs con las graficas) son 2 cosas distintas — antes vivian mezcladas en un
-           solo boton "Dashboard" con el switcher anidado debajo, lo cual generaba dudas (el
-           switcher solo aparecia si Dashboard era la vista activa, no se sentia como un
-           desplegable de verdad). Ahora "Workspace" es su propio acordeon, con su propio toggle
-           independiente de en que vista estes parado (ver toggleWorkspaceMenu()). Elegir Team o
-           tu titulo SIEMPRE te deja viendo Dashboard — solo cambia que datos ve. -->
-      <button type="button" class="nav-item nav-group-header" id="workspaceMenuToggle">
-        <span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>
-        <span class="nav-label">Workspace</span>
-        <svg class="nav-group-caret" id="workspaceMenuCaret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
-      <div class="nav-workspace-switch" id="navWorkspaceSwitch">
-        <button type="button" class="nav-workspace-btn active" id="navWorkspaceTeamBtn" title="Talent Acquisition Team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> <span class="nav-workspace-label">Talent Acquisition Team</span></button>
-        <button type="button" class="nav-workspace-btn" id="navWorkspaceMineBtn" style="display:none;" title="My Workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> <span class="nav-workspace-label" id="navWorkspaceMineLabel">My Workspace</span></button>
-      </div>
+      <!-- 2026-11-30 (Nicolas): aqui vivia el acordeon "Workspace" (Talent Acquisition Team / My
+           Workspace). Eliminado como concepto, no solo escondido: el Dashboard siempre muestra a
+           todo el equipo, y el filtro Recruiter del Progress Chart arranca solo en el nombre de
+           quien esta viendo (ver viewerDefaultGanttRecruiter()); "All" sigue mostrando a todos. -->
       <button class="nav-item active" data-view="dashboard"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="10" y1="10" x2="10" y2="20"/></svg></span> <span class="nav-label">Dashboard</span></button>
-      <!-- Solo visible dentro de tu propio workspace (setDashboardScope() lo muestra/oculta,
-           igual que antes cuando esto vivia como un dash-tab mas arriba) — Nicolas pidio
-           devolverlo al panel izquierdo como los demas nav-item, en vez de una pestaña mas
-           dentro de la fila de tabs del Dashboard. -->
-      <button class="nav-item" data-view="tracking" id="navItemTracking" style="display:none;"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span> <span class="nav-label">Tracking</span></button>
+      <!-- 2026-11-30 (Nicolas: "que las personas que no son reclutadores... simplemente abren el
+           modal rec por rec y ya" / "los que son reclutadores puedan editar en el modal que se abre
+           desde el Progress Chart"): aqui vivia el nav-item "Tracking". Eliminado por completo; toda
+           su edicion (status, fechas, remarks, batches/candidatos, URLs, Basic Info, Reassign) vive
+           ahora en el modal de detalle, gateado por req con canEditPosition(). -->
       <button class="nav-item" data-view="positions"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span> <span class="nav-label">Positions</span></button>
       <button class="nav-item" data-view="manage"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="21" y1="5" x2="14" y2="5"/><line x1="10" y1="5" x2="3" y2="5"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="19" x2="16" y2="19"/><line x1="12" y1="19" x2="3" y2="19"/><line x1="14" y1="3" x2="14" y2="7"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="17" x2="16" y2="21"/></svg></span> <span class="nav-label">SSOT Management</span></button>
       <button class="nav-item" data-view="guide"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg></span> <span class="nav-label">Process & SLA Guide</span></button>
@@ -2045,7 +1953,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>
         </button>
         <div class="topbar-title-block">
-          <h1 id="topbarTitle"><span class="topbar-eyebrow">Workspace</span>Talent Acquisition Team</h1>
+          <h1 id="topbarTitle">Talent Acquisition Team</h1>
           <div class="sub" id="topbarSub">Dashboard — Overview of all active positions</div>
         </div>
       </div>
@@ -2151,7 +2059,8 @@
               <!-- Average Time To Submit es el equivalente de Active Workload By Recruiter para tu
                    PROPIO workspace individual (Active Workload solo tiene sentido comparando entre
                    varios reclutadores a la vez, por eso ahora vive dentro del Gantt, que ya es
-                   team-only — ver setDashboardScope()). -->
+                   team-only). 2026-11-30, sin workspaces: se muestra a quien tenga identidad real de
+                   reclutador, calculado sobre sus propias reqs — ver renderAvgTtsChart(). -->
               <div class="panel" id="panelAvgTts" style="display:none; grid-column: span 6;">
                 <h3>Average Time To Submit</h3>
                 <div class="panel-sub">Your average TTS across active positions still waiting on their first submission batch, vs the 9 business day target — business days since the intake meeting, never the Kickoff.</div>
@@ -2246,77 +2155,18 @@
         </div>
       </section>
 
-      <!-- ======================= TRACKING ======================= -->
-      <section class="view" id="view-tracking">
-        <div class="panel" style="margin-bottom:16px;">
-          <h3>Needs Attention</h3>
-          <div class="panel-sub">Your active positions out of SLA or at risk, plus requisitions falling behind on Kickoff/Intake follow-up, most urgent first.</div>
-          <div id="needsAttentionList"></div>
-        </div>
-        <div class="tracking-split">
-          <div class="tracking-list-col">
-            <div class="panel">
-              <h3>Tracking</h3>
-              <div class="panel-sub">Codes, SLA, and the latest activity for your positions, in one place. Click a row to see its detail on the right, add a remark, or update its status.</div>
-              <div class="toolbar">
-                <input type="text" id="trackingSearch" placeholder="Search by position or hiring manager…">
-                <select id="trackingStatus"><option value="">All Statuses</option></select>
-                <button class="btn ghost small filter-more-btn" type="button" id="trackingMoreFiltersBtn">More Filters<span class="filter-badge" id="trackingMoreBadge" style="display:none;"></span></button>
-                <span class="count" id="trackingCount"></span>
-              </div>
-              <div class="toolbar filter-more-panel" id="trackingMorePanel" style="display:none;">
-                <select id="trackingTTS" title="Time To Submit"><option value="">Time To Submit: All</option></select>
-                <select id="trackingTTF" title="Time To Fill"><option value="">Time To Fill: All</option></select>
-                <select id="trackingTTH" title="Time To Hire"><option value="">Time To Hire: All</option></select>
-                <label style="font-size:12px;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
-                  <input type="checkbox" id="trackingOnlyActive" checked> Active Only
-                </label>
-                <span class="filter-more-divider"></span>
-                <select id="trackingPresetSelect"><option value="">Saved Filters…</option></select>
-                <button class="btn ghost small" type="button" id="trackingSaveFilterBtn">Save Filters</button>
-                <button class="btn ghost small" type="button" id="trackingDeleteFilterBtn">Delete Saved</button>
-              </div>
-              <div class="filter-chips" id="trackingChips"></div>
-              <!-- Barra de accion en lote, visible solo cuando el perfil que estas viendo es
-                   editable por ti (trackingCanEdit()) — mismo criterio que ya usa el boton
-                   individual de Reassign dentro del detalle. Reusa el mismo #reassignModal que
-                   Positions, solo que aqui es self-service (tus propias reqs), no una accion de
-                   admin sobre todo el equipo. -->
-              <div class="alert-banner tier-orange" id="trackingBulkBar" style="display:none; align-items:center; justify-content:space-between;">
-                <span id="trackingBulkCount"></span>
-                <div style="display:flex; gap:8px;">
-                  <button class="btn ghost small" type="button" id="trackingBulkClearBtn">Clear Selection</button>
-                  <button class="btn primary small" type="button" id="trackingBulkReassignBtn">Reassign / Handoff</button>
-                </div>
-              </div>
-              <div class="tracking-table-scroll">
-                <table class="data" id="trackingTable">
-                  <thead><tr>
-                    <th id="trackingSelectAllHeader" style="display:none;"><input type="checkbox" id="trackingSelectAllCheckbox"></th>
-                    <th>Position</th><th>Code</th><th>Hiring Manager</th><th>Market Location</th><th>Arrangement</th><th>Status</th>
-                    <th title="Time To Submit">TTS</th><th title="Time To Fill">TTF</th><th title="Time To Hire">TTH</th>
-                  </tr></thead>
-                  <tbody></tbody>
-                </table>
-              </div>
-            </div>
-            <!-- Actividad de la posicion seleccionada a la derecha (no de todas, eso ya lo cubre
-                 "Recent Activity" arriba) — se llena en renderTrackingSelectedActivity(). -->
-            <div class="panel tracking-activity-panel">
-              <h3 style="margin:0 0 2px;">Activity</h3>
-              <div class="panel-sub" id="trackingSelectedActivitySub">Select a requisition on the left to see its history here.</div>
-              <ul class="timeline" id="trackingSelectedActivityList"></ul>
-            </div>
-          </div>
-          <div class="tracking-resize-handle" id="trackingResizeHandle"></div>
-          <div class="tracking-detail-col" id="trackingDetailHost"></div>
-        </div>
-      </section>
+      <!-- ======================= TRACKING (ELIMINADO 2026-11-30) =======================
+           Nicolas: "los que son reclutadores puedan editar en el modal que se abre desde el Progress
+           Chart". Aqui vivia la seccion completa de Tracking (Needs Attention + lista + detalle
+           acoplado + Activity de la req seleccionada + barra de Reassign en lote). Su edicion se
+           movio al modal de detalle (#detailModal, ver canEditPosition()/renderDetailModal());
+           Needs Attention ya existe igual en SLA & Completion (renderDashboardAttentionBanner()), y
+           Reassign / Handoff vive ahora como boton dentro del modal (ver modalAccessZone). -->
 
       <!-- ======================= SSOT MANAGEMENT ======================= -->
       <section class="view" id="view-manage">
         <div class="callout">
-          <b>How this section works:</b> this creates brand-new entities only (a new position or a new recruiter). It's not for updating an existing position, that happens from Tracking. Connect to Microsoft 365 with the button at the top to save what you create here straight to the shared file.
+          <b>How this section works:</b> this creates brand-new entities only (a new position or a new recruiter). It's not for updating an existing position, that happens in the position's own detail window (click its row in the Progress Chart or in Positions). Connect to Microsoft 365 with the button at the top to save what you create here straight to the shared file.
         </div>
 
         <div class="grid-2">
@@ -2689,9 +2539,13 @@
     </div>
     <div class="alert-banner tier-yellow compact" id="modalNote">Not connected to Microsoft 365, updates here only stay in this browser tab. Click "Connect Microsoft 365" at the top to save changes to the shared file.</div>
 
-    <div id="modalEditInTrackingZone" style="display:none; margin-bottom:14px;">
-      <button type="button" id="modalEditInTrackingBtn" class="btn ghost small">Edit in Tracking →</button>
-    </div>
+    <!-- 2026-11-30: reemplaza el viejo #modalEditInTrackingZone ("Edit in Tracking →" / "Go to your
+         workspace to edit →"), que mandaba a editar a otra vista. Ahora la edicion vive aqui mismo,
+         asi que esta zona solo dice QUIEN puede editar esta req (solo-lectura vs editable, y por que)
+         y, para el dueño o Nicolas, el acceso compartido (invitar/revocar ayudantes) + Reassign. Se
+         llena en renderModalAccessZone(). Diseño funcional minimo a proposito, se re-estiliza luego
+         en Figma. -->
+    <div id="modalAccessZone" style="margin-bottom:14px;"></div>
 
     <!-- Requisition Flow (Gantt completo) — solo se llena cuando el modal se abrio desde el Gantt
          del Dashboard/Overview (activeDetailFromDashboard, ver renderDetailModal()); vive FUERA de
@@ -4063,45 +3917,101 @@ function isAdmin(){
   if(!email) return isLocalTestingContext();
   return email === ADMIN_EMAIL;
 }
-// Cualquiera puede ENTRAR al perfil/dashboard de cualquier reclutador (para ver), pero solo
-// puede editar (status, remarks, fechas) si su cuenta de MS365 conectada es literalmente esa
-// persona. Sin conexion, solo en pruebas locales (ver isLocalTestingContext()) se trata como
-// editable, mismo criterio que isAdmin().
-// Nicolas, 2026-10-15: "necesito remover el hold de uno de los FSD y no puedo... los reqs que no
-// son mios no me deja editarlos" — real, el criterio de arriba exigia ser LITERALMENTE el dueño
-// del req, sin excepcion ni para el admin. Nicolas (isAdmin()) ahora puede editar cualquier req,
-// de cualquier reclutador, sin tener que entrar al workspace de esa persona primero — sigue
-// siendo el UNICO gate real de edicion en todo el archivo (ver los demas usos de
-// trackingCanEdit()), asi que este cambio se propaga solo a status/batches/remarks/fechas, sin
-// tocar nada mas. Otros reclutadores (no-admin) siguen exactamente igual que antes: solo sus
-// propios reqs.
-function trackingCanEdit(){
-  // Ver publicAccessMode: sin este chequeo, un visitante real de Public Access (sin login,
-  // pero que SI paso por el gate) caia en el mismo "sin conexion = confiable" que las pruebas
-  // locales, exponiendo el modal de detalle en modo edicion completo (ej. desde Needs
-  // Attention en Overview, visible sin ningun click extra). Bug real reportado por Nicolas.
+// ===== Permisos de edicion POR REQ + invitaciones (2026-11-30) =====
+// Nicolas, 2026-11-30: "que las personas que no son reclutadores... simplemente abren el modal rec
+// por rec y ya" / "los que son reclutadores puedan editar en el modal que se abre desde el Progress
+// Chart". Reemplaza a trackingCanEdit(), que decidia la edicion por WORKSPACE (activeDashboardScope:
+// "estas parado en tu propio perfil?") — concepto eliminado junto con Tracking y el switcher Team/My
+// Workspace. Ahora la pregunta es POR REQ, una sola vez, en un solo lugar (mismo principio que
+// TERMINAL/NOT_ACTIVELY_WORKED: una sola fuente de verdad, nunca copias por cada boton):
+//   1. Nicolas (Lead Talent Partner de toda la cuenta) edita CUALQUIER req, siempre — via su login
+//      real de MS365 (isAdmin()) o, si algun dia entra por PIN, por su nombre (LEAD_TALENT_PARTNER).
+//   2. Cualquier otro reclutador edita SOLO sus propias reqs (p.recruiter === MY_RECRUITER_NAME)...
+//   3. ...o una req ajena a la que el dueño (o Nicolas) lo invito a ayudar (columna "Invited
+//      Recruiters", ver positionInvitees()). Ejemplo real de Nicolas: Juan David ayudandole a
+//      Nicolas en una de las reqs de Nicolas.
+//   Nadie mas (Public Access, sin identidad, otro reclutador no invitado) edita nada: el modal se
+//   abre igual, en solo-lectura.
+// Se conservan intactas las 2 reglas viejas de trackingCanEdit() que ya eran por SESION, no por
+// workspace: Public Access nunca edita (bug real reportado por Nicolas, ver publicAccessMode), y
+// "sin conexion" solo cuenta como confiable en pruebas locales (ver isLocalTestingContext(), BUG
+// REAL 2026-10-13 en incognito). Unico matiz nuevo: en prueba local CON una identidad puesta (demo
+// mode pone MY_RECRUITER_NAME), se aplican las reglas por req de verdad en vez de "todo editable",
+// para poder probar el solo-lectura sin conexion real.
+//
+// Columna real nueva de PositionsTable (paso manual de setup, igual que cualquier columna nueva
+// de este archivo): "Invited Recruiters" — lista separada por comas de nombres EXACTOS de
+// RecruitersTable (ej. "Juan David Contreras, María Paula Hoyos"). Texto plano a proposito: se lee
+// y se corrige a mano en el Excel sin herramientas, igual que Headcount Group/Handoff From (tambien
+// guardan nombres en texto), y ningun nombre real de reclutador lleva coma. idx() da -1 si la
+// columna todavia no existe: nadie aparece invitado, nada truena.
+const INVITED_RECRUITERS_HEADER = "Invited Recruiters";
+function parseInvitedRecruiters(raw){
+  if(raw === null || raw === undefined) return [];
+  const seen = new Set();
+  return String(raw).split(/[,;]/).map(s=>s.trim()).filter(s=>{
+    if(!s || seen.has(s)) return false;
+    seen.add(s);
+    return true;
+  });
+}
+function positionInvitees(p){
+  if(!p) return [];
+  // El dueño nunca cuenta como "invitado" a su propia req, aunque alguien lo haya escrito a mano
+  // en la celda — evita que su req le cuente doble en Active Workload (ver renderGanttInsights()).
+  return parseInvitedRecruiters(p.invitedRecruiters).filter(n=> n !== p.recruiter);
+}
+// "Esta req es trabajo de esta persona?" — dueño O invitado. La usan el filtro Recruiter del
+// Progress Chart y Active Workload By Recruiter, para que una req compartida cuente para el
+// ayudante tambien (pedido explicito de Nicolas), sin dejar de contar para su dueño.
+function positionInvolvesRecruiter(p, name){
+  if(!p || !name) return false;
+  return p.recruiter === name || positionInvitees(p).includes(name);
+}
+// Regla base compartida por canEditPosition()/canManagePositionAccess(): devuelve true/false si la
+// SESION ya decide sola (Public Access, Nicolas, prueba local sin identidad), o null si hay que
+// mirar la req en si.
+function sessionEditVerdict(){
   if(publicAccessMode) return false;
-  if(!isConnected()) return isLocalTestingContext();
-  if(isAdmin()) return true;
-  return !!activeDashboardScope && MY_RECRUITER_NAME === activeDashboardScope;
+  if(!isConnected()){
+    if(!isLocalTestingContext()) return false;
+    if(!MY_RECRUITER_NAME) return true;
+  } else if(isAdmin()){
+    return true;
+  }
+  if(MY_RECRUITER_NAME && MY_RECRUITER_NAME === LEAD_TALENT_PARTNER) return true;
+  if(!MY_RECRUITER_NAME) return false;
+  return null;
+}
+function canEditPosition(p){
+  if(!p) return false;
+  const verdict = sessionEditVerdict();
+  if(verdict !== null) return verdict;
+  return p.recruiter === MY_RECRUITER_NAME || positionInvitees(p).includes(MY_RECRUITER_NAME);
+}
+// Invitar/revocar ayudantes y Reassign/Handoff: SOLO el dueño real o Nicolas — un invitado puede
+// trabajar la req, pero no repartir acceso a terceros ni reasignarla (es la req de otra persona).
+function canManagePositionAccess(p){
+  if(!p) return false;
+  const verdict = sessionEditVerdict();
+  if(verdict !== null) return verdict;
+  return p.recruiter === MY_RECRUITER_NAME;
+}
+// "edit"/"view" para openDetailModal() — un solo lugar, para que ningun punto de entrada al modal
+// (Progress Chart, Positions, quick lists, banners, hermanas de Headcount Group) vuelva a decidir
+// esto por su cuenta.
+function detailModeFor(positionId){
+  return canEditPosition(POSITIONS.find(x=>x.id===positionId)) ? "edit" : "view";
 }
 
-// Cuando activeDashboardScope tiene un nombre, el Dashboard (KPIs, graficas, SLA) se calcula
-// solo con las posiciones de ese reclutador en vez del libro completo. null = vista de equipo.
-let activeDashboardScope = null;
-// true cuando estas mirando el Dashboard de OTRO reclutador en modo solo-lectura (llegaste ahi
-// haciendo clic en su tarjeta en Team, no entrando a tu propio Workspace) — ver
-// viewRecruiterDashboard(). trackingCanEdit() ya bloqueaba la edicion en este caso de todas
-// formas (compara MY_RECRUITER_NAME contra activeDashboardScope), esta bandera solo se usa para
-// esconder el tab de Tracking, que es una herramienta de trabajo, no algo que tenga sentido
-// mirar de otra persona.
-let activeDashboardReadOnly = false;
-// Solo la PRIMERA vez que tu correo resuelve a un reclutador en esta pestaña — sin este guard,
-// el auto-refresh de cada 2 minutos (que tambien pasa por loadFromGraph) te sacaria de Team
-// Workspace o de Positions/Tracking cada vez que recarga, aunque hayas navegado a otro lado.
-let didAutoEnterWorkspace = false;
+// 2026-11-30 (Nicolas: quitar el Workspace switcher por completo, "Team Workspace"/"My Workspace"):
+// antes aqui vivian activeDashboardScope (que reclutador "posee" el Dashboard que estas viendo),
+// activeDashboardReadOnly y didAutoEnterWorkspace. Eliminados como concepto: el Dashboard SIEMPRE
+// es el del equipo completo, y lo personal (ver tus propias reqs de entrada) lo resuelve el filtro
+// Recruiter del Progress Chart, que arranca solo en tu nombre (ver viewerDefaultGanttRecruiter()).
+// dashboardPositions() se queda como funcion (la usan muchisimos renders) para no tocar a cada uno.
 function dashboardPositions(){
-  return activeDashboardScope ? POSITIONS.filter(p=>p.recruiter===activeDashboardScope) : POSITIONS;
+  return POSITIONS;
 }
 function renderDashboardPanels(){
   renderPendingAssignments();
@@ -4111,26 +4021,33 @@ function renderDashboardPanels(){
   renderCompletionChart();
   renderAvgTtsChart();
   renderDashboardAttentionBanner();
-  // A diferencia de todo lo de arriba (siempre visible, cambia con el scope), el perfil en el
-  // nav solo existe DENTRO de un workspace — pero tiene que refrescarse en cada
-  // renderDashboardPanels(), no solo la vez que entras al workspace, para que no se quede viejo
-  // despues de guardar un cambio o del auto-refresh de 2 minutos.
-  if(activeDashboardScope) renderSidebarProfile();
+  // Se refresca en cada render (no solo al conectar) para que no se quede viejo despues de un
+  // cambio de identidad (PIN login, Switch To Public Access) o del auto-refresh de 2 minutos.
+  renderSidebarProfile();
+  renderRecentReqs();
 }
+// Antes: el perfil del dueño del WORKSPACE en el que estabas parado. Ahora: el de quien esta
+// viendo (MY_RECRUITER_NAME), siempre que exista — sin identidad real (Public Access, admin sin
+// fila en RecruitersTable) no hay perfil que mostrar.
 function renderSidebarProfile(){
-  const name = activeDashboardScope;
+  const el = document.getElementById("sidebarProfile");
+  const name = MY_RECRUITER_NAME;
+  el.style.display = name ? "" : "none";
+  if(!name){ el.innerHTML = ""; return; }
   const photo = RECRUITER_PHOTOS[name];
   const title = RECRUITER_TITLES[name] || "Recruiter";
   const avatarStyle = photo ? `background-image:url('${escapeHtml(photo)}');` : `background:${colorForName(name)};`;
-  document.getElementById("sidebarProfile").innerHTML = `
+  el.innerHTML = `
     <div class="team-avatar" style="${avatarStyle}">${photo ? "" : escapeHtml(initialsFor(name))}</div>
     <div>
       <div class="team-name">${escapeHtml(name)}</div>
       <div class="team-title">${escapeHtml(title)}</div>
     </div>`;
 }
-// Solo tiene sentido dentro de un perfil (panelAvgTts esta oculto en la vista de equipo), pero
-// no cuesta nada calcularlo siempre.
+// Metrica PERSONAL ("Your average TTS"): antes solo existia dentro de tu propio workspace. Sin
+// workspaces (2026-11-30), se muestra a quien tenga identidad real de reclutador (MY_RECRUITER_NAME)
+// y se calcula solo sobre SUS propias reqs (dueño, no invitado — el TTS de una req compartida sigue
+// siendo responsabilidad de su dueño). Sin identidad, el panel se oculta, igual que antes en Team.
 // BUG REAL encontrado 2026-09-21 (Nicolas: "no entiendo esa metrica... no me da informacion"),
 // 3 problemas reales:
 // 1. El texto decia "from Kickoff to Submitted" — el TTS real arranca el dia habil siguiente al
@@ -4144,8 +4061,9 @@ function renderSidebarProfile(){
 //    hace rato — de ahi que aparecieran reqs en Client Interview/Offer Request en una lista que
 //    se supone son relojes "activos", sin ningun numero que explicara por que estaban ahi.
 function renderAvgTtsChart(){
-  const positions = dashboardPositions().filter(p=>
-    isActivelyWorkedByUs(p) && !p.submit);
+  document.getElementById("panelAvgTts").style.display = MY_RECRUITER_NAME ? "" : "none";
+  const positions = POSITIONS.filter(p=>
+    p.recruiter === MY_RECRUITER_NAME && isActivelyWorkedByUs(p) && !p.submit);
   const withTtsPairs = positions.map(p=>({p, s: slaFor(p,"TTS",p.submit)})).filter(x=>x.s.status!=="none");
   const target = SLA_TARGETS.TTS;
   const el = document.getElementById("chartAvgTts");
@@ -4187,7 +4105,11 @@ function renderPendingAssignments(){
   // Solo en TU PROPIO dashboard (no en el Team Dashboard, ni en el perfil de otro recruiter
   // que estes mirando de paso) — es una accion que solo tu puedes tomar, asi que no tiene
   // sentido que aparezca en ningun otro contexto.
-  if(MY_RECRUITER_NAME && activeDashboardScope === MY_RECRUITER_NAME){
+  // 2026-11-30: sin workspaces, "tu propio dashboard" = simplemente tener identidad real de
+  // reclutador (MY_RECRUITER_NAME). Sigue filtrado a TUS reqs (p.recruiter===MY_RECRUITER_NAME
+  // abajo), nunca muestra el Accept de otro, y es el UNICO camino para aceptar (openDetailModal()
+  // fuerza solo-lectura hasta aceptar) — sin este cambio, nadie volveria a ver este banner nunca.
+  if(MY_RECRUITER_NAME){
     // Handoffs se excluyen de aqui (tienen su propio banner abajo, con su propio checklist de
     // aceptacion) para no mostrar el mismo req dos veces con dos botones distintos.
     const pending = POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && p.kickoff && !p.recruiterAcceptedDate && !p.handoffFrom);
@@ -4288,83 +4210,19 @@ async function acceptAssignment(positionId){
     }
   }
 }
-// Tracking solo existe dentro del perfil de un reclutador (nunca en la vista de equipo, ni
-// mirando el Dashboard de otro reclutador en modo solo-lectura), asi que el tab entero se
-// oculta sin scope propio.
-function setDashboardScope(name, opts){
-  const readOnly = !!(opts && opts.readOnly);
-  // Un reclutador conectado que no es admin puede ver a TODO el equipo (Team Workspace, sus
-  // KPIs) sin restriccion — de eso se trata Team. Lo unico que no puede
-  // es ENTRAR al workspace personal de otro reclutador (su perfil individual, editable, con
-  // sus propios KPIs/Tracking) — eso se corrige aqui mismo, una sola vez para todos los
-  // callers, en vez de tener que acordarse de blindar cada boton por separado. Si necesita ver
-  // requisitions de otro reclutador por alguna razon, para eso existe Positions (sin bloquear,
-  // ver renderPositions()) — nunca entrando a su workspace. isAdmin() ya trata "sin conexion"
-  // como admin (pruebas locales / gente viendo el link publico sin loguearse). El modo readOnly
-  // (viewRecruiterDashboard, desde las tarjetas de Active Workload By Recruiter) es la
-  // excepcion: ahi SI se permite entrar al nombre de otro reclutador para cualquiera, porque no
-  // es su Workspace — es su Dashboard, solo lectura (trackingCanEdit() ya bloquea cualquier
-  // edicion real comparando MY_RECRUITER_NAME contra activeDashboardScope).
-  // CORREGIDO 2026-09-22 (Nicolas, bug real): exigir "MY_RECRUITER_NAME" en la condicion dejaba
-  // pasar de largo cualquier visitante SIN identidad (Public Access, donde MY_RECRUITER_NAME
-  // nunca se llena) — podia entrar al workspace personal de CUALQUIER reclutador via
-  // modalEditInTrackingBtn u otros atajos. El comentario original ("isAdmin() ya trata sin
-  // conexion como... gente viendo el link publico") es de ANTES de que publicAccessMode existiera
-  // como gate propio (ver isAdmin()) — ya no aplica. Ahora el fallback es MY_RECRUITER_NAME si
-  // existe, o null (Team) si no hay ninguna identidad real detras.
-  if(!readOnly && !isAdmin() && name && name !== MY_RECRUITER_NAME) name = MY_RECRUITER_NAME || null;
-  activeDashboardScope = name;
-  activeDashboardReadOnly = readOnly && name !== MY_RECRUITER_NAME;
-  document.getElementById("navItemTracking").style.display = (name && !activeDashboardReadOnly) ? "" : "none";
-  // Los mini-charts que antes vivian en la tarjeta "Insights" aparte (team-only) ahora viven
-  // DENTRO del Gantt (ver renderGanttInsights()), que ya existe en cualquier workspace — no hace
-  // falta un toggle de visibilidad aparte aca. En tu propio workspace, dashboardPositions() ya te
-  // deja viendo solo tus propias reqs, asi que Active Workload simplemente muestra tu propia
-  // tarjeta (correcto, no un bug) en vez de comparar contra otros reclutadores.
-  updateManageNavVisibility();
-  document.getElementById("panelAvgTts").style.display = name ? "" : "none";
-  // Positions es intencionalmente el directorio COMPLETO para cualquiera, admin o no — es el
-  // camino sancionado para ver requisitions de otro reclutador sin entrar a su workspace. Solo
-  // se pre-filtra como comodidad al entrar a un workspace (el tuyo o, si eres admin, el de
-  // otro), y ese pre-filtro siempre se puede quitar con un clic.
-  const posRecSel = document.getElementById("positionsRecruiter");
-  // renderPositions() ya deriva positionsPanelSub del valor real de este select (ver ahi), asi
-  // que no hace falta duplicar ese texto aqui.
-  if(posRecSel){ posRecSel.value = name || ""; posRecSel.disabled = false; renderPositions(); }
-  // El perfil (avatar/nombre/cargo, dentro del nav principal) solo existe DENTRO del workspace
-  // de un reclutador — en Team Workspace no hay un dueño individual que mostrar.
-  document.getElementById("sidebarProfile").style.display = name ? "" : "none";
-  document.getElementById("navWorkspaceTeamBtn").classList.toggle("active", !name);
-  // Mirando el Dashboard de otro reclutador (readOnly) no es ni "Team" ni "My Workspace" — no
-  // resalta ninguno de los dos botones, para no dar a entender que estas parado en tu propio
-  // perfil cuando no lo estas.
-  document.getElementById("navWorkspaceMineBtn").classList.toggle("active", !!name && name === MY_RECRUITER_NAME);
-  // A diferencia de la version anterior, esta funcion YA NO decide a que vista saltas — los 3
-  // callers (el switcher Team/My Workspace, el auto-entry al conectar, y "Edit In Tracking" en
-  // Positions) ya llaman activateView() ellos mismos con la vista que corresponda. Elegir Team/
-  // My Workspace desde el switcher te deja viendo Dashboard siempre, nunca te saca de ahi.
-  // Fundido corto al cambiar de Team Dashboard a Recruiter Dashboard (o entre reclutadores) en
-  // vez de que el contenido salte de golpe. requestAnimationFrame no sirve aqui (no corre si la
-  // pestaña esta en segundo plano) — en vez de eso, se fuerza un reflow sincrono entre el salto
-  // a opacity:0 y el regreso a 1, para que la transicion de CSS si se dispare sin depender de
-  // que el navegador pinte un frame de por medio.
-  const main = document.getElementById("dashboardMain");
-  main.style.transition = "none";
-  main.style.opacity = "0";
-  void main.offsetHeight;
-  renderDashboardPanels();
-  renderRecentReqs();
-  main.style.transition = "";
-  main.style.opacity = "1";
-}
+// 2026-11-30 (Nicolas: quitar el Workspace switcher por completo): aqui vivia setDashboardScope(),
+// que cambiaba "de quien es" el Dashboard (Team vs tu propio Workspace vs el de otro reclutador en
+// solo-lectura), mostraba/ocultaba el nav de Tracking, pre-filtraba Positions y resaltaba el boton
+// del switcher. Eliminada junto con todo el concepto de workspace — el Dashboard es siempre el del
+// equipo, lo personal ahora lo cubre el filtro Recruiter del Progress Chart (arranca en tu nombre,
+// ver viewerDefaultGanttRecruiter()) y la edicion se decide POR REQ (ver canEditPosition()).
 // Tarjeta "Needs Attention" dentro de SLA & Completion (ver panelDashboardAttention en el HTML,
 // movida ahi desde Overview — Nicolas pidio repensar que va en cada tab; esta es el desglose
 // posicion-por-posicion de los numeros agregados de SLA Health, justo arriba en el mismo tab, asi
 // que tiene mas sentido vivir ahi que compitiendo por espacio en Overview con Submitted Vs
-// Expected) — mismo patron y mismos datos/componente que el panel "Needs Attention" de Tracking
-// (buildAttentionRows + attentionRowsHtml), asi que las banderas se ven identicas en los dos
-// lugares. Corre en Team Workspace y en tu propio workspace por igual (dashboardPositions() ya
-// resuelve el scope correcto en los dos casos).
+// Expected) — mismo patron y mismos datos/componente que el viejo panel "Needs Attention" de
+// Tracking (buildAttentionRows + attentionRowsHtml, eliminado junto con Tracking 2026-11-30), asi
+// que esta es ahora la UNICA lista de Needs Attention, sobre todo el equipo.
 function renderDashboardAttentionBanner(){
   const {slaRows, completionRows} = buildAttentionRows(dashboardPositions());
   const zone = document.getElementById("dashboardAttentionZone");
@@ -4373,22 +4231,27 @@ function renderDashboardAttentionBanner(){
   zone.innerHTML = total ? attentionRowsHtml(slaRows, completionRows)
     : `<div class="panel-sub" style="margin:0;">Nothing urgent right now. Every active position is within SLA, on track with Requisition Completion, or hasn't started its clock yet.</div>`;
   zone.querySelectorAll(".pending-offer-row").forEach(row=>{
-    row.addEventListener("click", ()=> openDetailModal(row.dataset.id, trackingCanEdit() ? "edit" : "view"));
+    row.addEventListener("click", ()=> openDetailModal(row.dataset.id, detailModeFor(row.dataset.id)));
   });
 }
+// "Recently Assigned" en el nav: antes solo dentro de un workspace (las reqs del dueño de ese
+// workspace). 2026-11-30, sin workspaces: las reqs recien asignadas a quien esta viendo
+// (MY_RECRUITER_NAME, dueño); sin identidad real no hay nada "tuyo" que listar. El clic ya no salta
+// a Tracking (eliminado) — abre el mismo modal grande del Progress Chart, editable si
+// canEditPosition() lo permite.
 function renderRecentReqs(){
   const zone = document.getElementById("sidebarRecentReqsZone");
-  if(!activeDashboardScope){ zone.innerHTML = ""; return; }
+  if(!MY_RECRUITER_NAME){ zone.innerHTML = ""; return; }
   // Una vez una req llega a un status terminal (Hired/Cancelled/Fell Through), ya no es algo
   // "reciente" que seguir trabajando desde este atajo — el camino real para corregir algo en
-  // una req ya cerrada es Positions -> Edit In Tracking (sigue funcionando igual, ver
-  // modalEditInTrackingBtn), no este atajo lateral que sugiere que sigue activa.
+  // una req ya cerrada es abrirla desde Positions o el Progress Chart, no este atajo lateral que
+  // sugiere que sigue activa.
   // Ventana real de 7 dias por Kickoff Date (antes: top 10 mas recientes sin importar que tan
   // vieja fuera la ultima) — Nicolas pidio que esto refleje "reciente" de verdad, no un conteo.
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - 7);
   const cutoffStr = cutoff.getFullYear() + "-" + String(cutoff.getMonth()+1).padStart(2,"0") + "-" + String(cutoff.getDate()).padStart(2,"0");
-  const recent = dashboardPositions().filter(p=>!TERMINAL.includes(p.status) && p.kickoff && p.kickoff >= cutoffStr).slice()
+  const recent = POSITIONS.filter(p=>p.recruiter===MY_RECRUITER_NAME && !TERMINAL.includes(p.status) && p.kickoff && p.kickoff >= cutoffStr).slice()
     .sort((a,b)=> (b.kickoff||"").localeCompare(a.kickoff||""));
   if(!recent.length){ zone.innerHTML = ""; return; }
   zone.innerHTML = `
@@ -4400,8 +4263,7 @@ function renderRecentReqs(){
       </div>`).join("")}`;
   zone.querySelectorAll(".recent-req-row").forEach(row=>{
     row.addEventListener("click", ()=>{
-      activateView("tracking");
-      openDetailModal(row.dataset.id, trackingCanEdit() ? "edit" : "view");
+      openDetailModal(row.dataset.id, detailModeFor(row.dataset.id), false, true, true);
     });
   });
 }
@@ -5317,6 +5179,8 @@ function candidateFeedbackChipHtml(p, c){
 // Arreglo aqui: unificar con el resto de la fila, mostrando un texto fijo de solo lectura en vez
 // del input fantasma cuando isView es true — autoexplicativo (dice literalmente "view only, switch
 // to your own workspace to log it"), nunca una zona que parece interactiva y no hace nada.
+// 2026-11-30: texto actualizado — ya no existen workspaces; ahora nombra quien SI puede loguearlo
+// (dueño, invitado o Lead Talent Partner, ver canEditPosition()).
 // SPLIT 2026-11-30 (Recruiting Workflows v3.0, ver STATUS_ORDER): ahora son 3 fechas, no 2 ,
 // Fill Date -> Hire Date (NUEVO significado: contrato firmado, columna "Hire Date" de
 // BatchCandidatesTable, mueve el req a Hired) -> Start Date (primer dia real, columna "Start Date"
@@ -5332,7 +5196,7 @@ function candidateOfferDatesHtml(c, isView){
   const parts = [];
   if(!c.fillDate){
     parts.push(isView
-      ? `<span class="offer-date-fact" style="color:var(--text-muted);">Fill Date not logged yet (view only — switch to your own workspace to log it)</span>`
+      ? `<span class="offer-date-fact" style="color:var(--text-muted);">Fill Date not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
       : `<span class="offer-date-field">
         <span class="offer-date-label" title="When Immy confirms Irth sent the offer letter and the candidate accepted it.">Fill Date</span>
         <input type="date" class="candidateFillDateInput" data-candidate-id="${escapeHtml(c.id)}" max="${localTodayStr()}">
@@ -5342,7 +5206,7 @@ function candidateOfferDatesHtml(c, isView){
     parts.push(`<span class="offer-date-fact">Fill Date <b>${escapeHtml(c.fillDate)}</b></span>`);
     if(!c.hireDate){
       parts.push(isView
-        ? `<span class="offer-date-fact" style="color:var(--text-muted);">Hire Date (contract signed) not logged yet (view only, switch to your own workspace to log it)</span>`
+        ? `<span class="offer-date-fact" style="color:var(--text-muted);">Hire Date (contract signed) not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
         : `<span class="offer-date-field">
           <span class="offer-date-label" title="The date the candidate signed the contract, from Irth. Logging it moves this requisition to Hired right away. It can't be a future date.">Hire Date</span>
           <input type="date" class="candidateHireDateInput" data-candidate-id="${escapeHtml(c.id)}" max="${localTodayStr()}">
@@ -5358,7 +5222,7 @@ function candidateOfferDatesHtml(c, isView){
       parts.push(`<span class="offer-date-fact" title="The candidate's confirmed first day. This requisition moves to Placed automatically once this date arrives, as long as the contract signature (Hire Date) is logged.">Starts <b>${escapeHtml(c.startDate)}</b></span>`);
     } else if(c.hireDate){
       parts.push(isView
-        ? `<span class="offer-date-fact" style="color:var(--text-muted);">Start Date not logged yet (view only — switch to your own workspace to log it)</span>`
+        ? `<span class="offer-date-fact" style="color:var(--text-muted);">Start Date not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
         : `<span class="offer-date-field">
           <span class="offer-date-label" title="The candidate's real confirmed first day, from Irth. This requisition moves to Placed automatically once this date arrives.">Start Date</span>
           <input type="date" class="candidateStartDateInput" data-candidate-id="${escapeHtml(c.id)}">
@@ -5497,7 +5361,9 @@ function openCandidateNoteModal(positionId, candidateName){
   candidateNoteTarget = {positionId, candidateName};
   document.getElementById("candidateNoteTitle").textContent = candidateName;
   document.getElementById("candidateNoteSub").textContent = `${p.id} — ${p.title}`;
-  const canAdd = trackingCanEdit();
+  // 2026-11-30: permiso POR REQ (dueño, invitado o Nicolas), ya no por workspace — ver
+  // canEditPosition(). Mismo criterio que el resto del modal de detalle.
+  const canAdd = canEditPosition(p);
   document.querySelector("#candidateNoteModal .add-remark").style.display = canAdd ? "" : "none";
   document.getElementById("candidateNoteInput").value = "";
   document.getElementById("candidateNoteMsg").textContent = "";
@@ -6394,16 +6260,21 @@ function renderGanttInsights(containerId, positions, key){
     // un recruiter con menos carga esa semana no deberia "saltar" adelante en la fila.
     // RECRUITERS filtrado a solo quienes tienen reqs en esta vista en particular (respeta el
     // filtro de recruiter/rol del Gantt), pero SIN reordenar.
-    const recruiterNames = RECRUITERS.filter(r=>positions.some(p=>p.recruiter===r));
+    // 2026-11-30 (invitaciones, Nicolas: el que ayuda en una req ajena tambien debe verla en su
+    // carga): positionInvolvesRecruiter() cuenta dueño O invitado. Una misma req cuenta UNA vez por
+    // persona (filter, nunca un push por cada rol), asi que al dueño no le cambia nada y al
+    // ayudante no se le duplica; `helping` solo existe para decirlo explicito en su tarjeta.
+    const recruiterNames = RECRUITERS.filter(r=>positions.some(p=>positionInvolvesRecruiter(p, r)));
     const workloadRows = recruiterNames.map(r=>{
-      const assigned = active.filter(p=>p.recruiter===r);
+      const assigned = active.filter(p=>positionInvolvesRecruiter(p, r));
+      const helping = assigned.filter(p=>p.recruiter!==r).length;
       const weighted = assigned.reduce((sum,p)=> sum + (STAGE_WEIGHT[p.status] ?? 1), 0);
       // Nicolas, 2026-11-11: "on hold" aqui es SOLO el status "On Hold" exacto, nunca "On Hold —
       // Internal Candidates" (razon de negocio distinta) -- contado contra `positions` (todas las
       // reqs de este reclutador en esta vista), no contra `active` (On Hold ya esta excluido ahi a
       // proposito, ver NOT_ACTIVELY_WORKED/isActivelyWorkedByUs).
       const onHold = positions.filter(p=>p.recruiter===r && p.status==="On Hold").length;
-      return {label:r, count: assigned.length, value: Math.round(weighted*10)/10, slaRate: recruiterSlaRate(assigned), onHold};
+      return {label:r, count: assigned.length, value: Math.round(weighted*10)/10, slaRate: recruiterSlaRate(assigned), onHold, helping};
     });
     const workloadCardsHtml = workloadRows.map(r=>{
       const photo = RECRUITER_PHOTOS[r.label];
@@ -6420,6 +6291,7 @@ function renderGanttInsights(containerId, positions, key){
         <div class="workload-title">${escapeHtml(title)}</div>
         <div class="workload-track"><div class="workload-fill" style="width:${pct.toFixed(1)}%; background:${gradientFill(workloadColor(r.count))};"></div></div>
         <div class="workload-count">${r.count} / ${WORKLOAD_MAX} req${r.count===1?"":"s"} (${r.value} weighted)</div>
+        ${r.helping ? `<div class="workload-onhold" title="Active requisitions assigned to another recruiter where ${escapeHtml(r.label)} was invited to help. They're already included in the count above.">🤝 Includes ${r.helping} req${r.helping===1?"":"s"} helping a teammate</div>` : ""}
         ${slaHtml}
         ${onHoldHtml}
       </div>`;
@@ -6576,14 +6448,22 @@ function renderGanttGroup(key){
   const oldCalendarEl = panelEl.querySelector(".gantt-calendar");
   const savedCalendarScrollLeft = oldCalendarEl ? oldCalendarEl.scrollLeft : 0;
   const allData = group.positions;
-  const recruiters = [...new Set(allData.map(p=>p.recruiter).filter(Boolean))].sort();
-  const roleSourceData = ganttRecruiterFilter ? allData.filter(p=>p.recruiter===ganttRecruiterFilter) : allData;
+  // 2026-11-30 (invitaciones, ver positionInvitees()): un reclutador invitado a ayudar en una req
+  // ajena tambien aparece como boton aqui, y filtrar por el muestra sus reqs propias + las que esta
+  // ayudando (positionInvolvesRecruiter()), igual que Active Workload abajo. Y el filtro arranca en
+  // el nombre de quien esta viendo (viewerDefaultGanttRecruiter()) — si esa persona no tiene
+  // ninguna req en esta tarjeta, su boton se agrega igual para que el filtro activo SIEMPRE se vea
+  // (nunca una lista vacia sin ningun boton resaltado que explique por que); "All" queda a un clic.
+  const recruiterSet = new Set(allData.flatMap(p=>[p.recruiter, ...positionInvitees(p)]).filter(Boolean));
+  if(ganttRecruiterFilter) recruiterSet.add(ganttRecruiterFilter);
+  const recruiters = [...recruiterSet].sort();
+  const roleSourceData = ganttRecruiterFilter ? allData.filter(p=>positionInvolvesRecruiter(p, ganttRecruiterFilter)) : allData;
   const roles = [...new Set(roleSourceData.map(p=>p.title).filter(Boolean))].sort();
   // Si el rol elegido ya no existe dentro del reclutador recien elegido, se limpia en vez de
   // dejar un filtro invisible que oculta todo sin explicacion.
   if(ganttRoleFilter && !roles.includes(ganttRoleFilter)) ganttRoleFilter = null;
   let data = allData;
-  if(ganttRecruiterFilter) data = data.filter(p=>p.recruiter===ganttRecruiterFilter);
+  if(ganttRecruiterFilter) data = data.filter(p=>positionInvolvesRecruiter(p, ganttRecruiterFilter));
   if(ganttRoleFilter) data = data.filter(p=>p.title===ganttRoleFilter);
   // "By Stage" en la fila de filtros — Nicolas, 2026-10-06: "esto recuerda que es solo para los
   // card de positions y active positions nada mas" — mismas 2 tarjetas que el resto de este
@@ -6774,16 +6654,17 @@ function renderGanttGroup(key){
   panelEl.querySelectorAll(".gantt-row").forEach(rowEl=>{
     // "view" a proposito NO — Nicolas: "no tiene sentido si no lo deja editar y lo obliga a
     // trabajar en tracking... ya que metimos el gantt, tiene que poder trabajarse desde aqui
-    // tambien" — mismo permiso real (trackingCanEdit()) que ya usan Tracking/Positions, Tracking
-    // sigue siendo el menu mas directo si alguien prefiere trabajar ahi, pero el Gantt ya no
-    // obliga a saltar a otra parte solo para editar.
+    // tambien". 2026-11-30: este modal es ahora el UNICO lugar de edicion de todo el tracker
+    // (Tracking se elimino, "los que son reclutadores puedan editar en el modal que se abre desde
+    // el Progress Chart") — el permiso es POR REQ (dueño, invitado o Nicolas, ver
+    // canEditPosition()/detailModeFor()), ya no por workspace.
     // allowDelete SIEMPRE false aqui — bug real (Nicolas: "el boton de delete por que existe si ya
     // habiamos puesto una regla?"): esta fila pasaba isAdmin(), violando la regla ya documentada un
     // poco mas abajo en renderDetailModal() ("Eliminar una posicion solo es posible desde
     // Positions, nunca desde Tracking ni desde los drill-down del Dashboard"). El Gantt del
     // Dashboard es exactamente ese drill-down — Delete solo debe verse abriendo el req real desde
     // Positions.
-    rowEl.addEventListener("click", ()=> openDetailModal(rowEl.dataset.id, trackingCanEdit() ? "edit" : "view", false, true, true));
+    rowEl.addEventListener("click", ()=> openDetailModal(rowEl.dataset.id, detailModeFor(rowEl.dataset.id), false, true, true));
   });
   // Restaura el scroll guardado arriba, en los elementos NUEVOS (los viejos ya no existen, el
   // innerHTML de mas arriba los reemplazo por completo).
@@ -6804,12 +6685,35 @@ function toggleGanttPanel(key, label, positions){
     return;
   }
   ganttOpenKey = key;
-  ganttRecruiterFilter = null;
+  // 2026-11-30: antes null ("All") — ahora arranca en el nombre de quien esta viendo (ver
+  // viewerDefaultGanttRecruiter()), mismo reset en cada tarjeta que se abre, igual que antes.
+  ganttRecruiterFilter = viewerDefaultGanttRecruiter();
+  ganttDefaultAppliedFor = ganttRecruiterFilter;
   ganttRoleFilter = null;
   ganttStageFilter = null;
   panelEl.classList.add("show");
   renderGanttGroup(key);
   syncGanttOpenStatClass();
+}
+// Nicolas, 2026-11-30, al quitar el Workspace switcher (Team Workspace / My Workspace): en vez de
+// un workspace propio, el filtro Recruiter del Progress Chart (mismo componente, misma apariencia)
+// simplemente arranca en TU nombre — Maria Paula ve sus reqs de entrada sin tener que elegirse a si
+// misma; "All" en ese mismo filtro sigue mostrando a todo el equipo, igual que siempre. Sin identidad
+// real de reclutador (Public Access, admin sin fila en RecruitersTable) arranca en "All", como antes.
+function viewerDefaultGanttRecruiter(){
+  return MY_RECRUITER_NAME || null;
+}
+// La identidad (MY_RECRUITER_NAME) muchas veces se resuelve DESPUES de que el Progress Chart ya se
+// abrio solo al aterrizar (autoOpenActiveGanttOnLanding(), o el snapshot publico que carga primero) —
+// esto aplica el default una vez por identidad: al hacer login/PIN/restaurar sesion. Nunca en el
+// auto-refresh de 2 minutos con la MISMA identidad (eso pisaria lo que el usuario ya eligio a mano).
+let ganttDefaultAppliedFor;
+function applyViewerGanttDefault(){
+  const me = viewerDefaultGanttRecruiter();
+  if(ganttDefaultAppliedFor === me) return;
+  ganttDefaultAppliedFor = me;
+  ganttRecruiterFilter = me;
+  if(ganttOpenKey) renderGanttGroup(ganttOpenKey);
 }
 // BUG REAL (Nicolas, con captura: "no se alcanza a diferenciar que ese es el indicador de la
 // info que estoy viendo"): renderKpis() es la UNICA que agrega/quita ps-stat-open al construir
@@ -7588,7 +7492,10 @@ function renderPositions(){
     </tr>`;
   }).join("");
   document.querySelectorAll("#positionsTable tbody tr.clickable").forEach(tr=>{
-    tr.addEventListener("click", ()=> openDetailModal(tr.dataset.id, "view", isAdmin(), true));
+    // 2026-11-30: antes siempre "view" + el link "Edit in Tracking →" del modal como unica salida
+    // para editar. Sin Tracking, ese link ya no tiene a donde llevar — la req se edita aqui mismo
+    // si canEditPosition() lo permite (mismo permiso por req que el Progress Chart), solo-lectura si no.
+    tr.addEventListener("click", ()=> openDetailModal(tr.dataset.id, detailModeFor(tr.dataset.id), isAdmin(), true));
   });
   if(bulkOn){
     document.querySelectorAll(".positions-row-check").forEach(cb=>{
@@ -7789,148 +7696,15 @@ function attentionRowsHtml(slaRows, completionRows){
   }).join("");
   return slaHtml + completionHtml;
 }
-function renderNeedsAttention(){
-  const {slaRows, completionRows} = buildAttentionRows(dashboardPositions());
-  const list = document.getElementById("needsAttentionList");
-  if(!slaRows.length && !completionRows.length){
-    list.innerHTML = `<div class="panel-sub" style="margin:0;">Nothing urgent right now. Every active position is within SLA, on track with Requisition Completion, or hasn't started its clock yet.</div>`;
-    return;
-  }
-  list.innerHTML = attentionRowsHtml(slaRows, completionRows);
-  list.querySelectorAll(".pending-offer-row").forEach(row=>{
-    row.addEventListener("click", ()=> openDetailModal(row.dataset.id, trackingCanEdit() ? "edit" : "view"));
-  });
-}
-function renderTracking(){
-  renderNeedsAttention();
-  const statusSel = document.getElementById("trackingStatus");
-  const ttsSel = document.getElementById("trackingTTS");
-  const ttfSel = document.getElementById("trackingTTF");
-  const tthSel = document.getElementById("trackingTTH");
-  fillSelectOnce(statusSel, STATUS_ORDER, statusLabel);
-  fillSlaSelectOnce(ttsSel);
-  fillSlaSelectOnce(ttfSel);
-  fillSlaSelectOnce(tthSel);
-
-  const searchEl = document.getElementById("trackingSearch");
-  const q = searchEl.value.trim().toLowerCase();
-  const est = statusSel.value;
-  const ttsF = ttsSel.value, ttfF = ttfSel.value, tthF = tthSel.value;
-  const onlyActiveEl = document.getElementById("trackingOnlyActive");
-  const onlyActive = onlyActiveEl.checked;
-
-  // Mismo patron que Positions: panel secundario nunca se auto-cierra, pero SI se auto-abre
-  // si trae un filtro activo, para que nunca quede uno "escondido" sin que se note.
-  const secondaryCount = [ttsF, ttfF, tthF].filter(Boolean).length + (onlyActive ? 0 : 1);
-  const moreBadge = document.getElementById("trackingMoreBadge");
-  moreBadge.style.display = secondaryCount ? "" : "none";
-  moreBadge.textContent = secondaryCount;
-  if(secondaryCount) document.getElementById("trackingMorePanel").style.display = "";
-
-  const slaLabel = v => (SLA_FILTER_OPTIONS.find(([val])=>val===v) || [])[1] || v;
-  const chips = [];
-  if(searchEl.value.trim()) chips.push({label:`Search: "${searchEl.value.trim()}"`, clear:()=>{ searchEl.value=""; }});
-  if(est) chips.push({label:`Status: ${statusLabel(est)}`, clear:()=>{ statusSel.value=""; }});
-  if(ttsF) chips.push({label:`Time To Submit: ${slaLabel(ttsF)}`, clear:()=>{ ttsSel.value=""; }});
-  if(ttfF) chips.push({label:`Time To Fill: ${slaLabel(ttfF)}`, clear:()=>{ ttfSel.value=""; }});
-  if(tthF) chips.push({label:`Time To Hire: ${slaLabel(tthF)}`, clear:()=>{ tthSel.value=""; }});
-  if(!onlyActive) chips.push({label:`Showing All (Incl. Closed)`, clear:()=>{ onlyActiveEl.checked = true; }});
-  const chipsEl = document.getElementById("trackingChips");
-  chipsEl.innerHTML = chips.map((c,i)=>`<span class="filter-chip">${c.label}<button type="button" data-chip-idx="${i}">&times;</button></span>`).join("")
-    + (chips.length ? `<button type="button" class="filter-chips-clear" id="trackingClearAllChips">Clear all</button>` : "");
-  chipsEl.querySelectorAll("[data-chip-idx]").forEach(btn=>{
-    btn.addEventListener("click", ()=>{ chips[+btn.dataset.chipIdx].clear(); renderTracking(); });
-  });
-  const clearAllChipsBtn = document.getElementById("trackingClearAllChips");
-  if(clearAllChipsBtn) clearAllChipsBtn.addEventListener("click", ()=>{ chips.forEach(c=>c.clear()); renderTracking(); });
-
-  // dashboardPositions() ya viene filtrado al reclutador del perfil activo (Tracking solo se
-  // puede ver dentro de un perfil), asi que no hace falta un select de "Recruiter" aparte.
-  // Nicolas, 2026-11-11: orden ascendente por Kickoff Date en cualquier listado del tracker, ver
-  // sortByKickoffDesc() junto a isActivelyWorkedByUs().
-  const rows = sortByKickoffDesc(dashboardPositions().filter(p=>{
-    // "Active Only" usaba solo TERMINAL — dejaba pasar Filled/On Hold/On Hold-Internal, que ya
-    // no cuentan como "activo" en ningun otro lugar del tracker (ver NOT_ACTIVELY_WORKED,
-    // encontrado en auditoria 2026-09-19: este checkbox era el unico lugar que se habia quedado
-    // con la definicion vieja).
-    if(onlyActive && !isActivelyWorkedByUs(p)) return false;
-    if(est && p.status!==est) return false;
-    if(ttsF || ttfF || tthF){
-      const s = computeSla(p);
-      if(ttsF && s.TTS.status!==ttsF) return false;
-      if(ttfF && s.TTF.status!==ttfF) return false;
-      if(tthF && s.TTH.status!==tthF) return false;
-    }
-    if(q && !(p.title.toLowerCase().includes(q) || p.id.toLowerCase().includes(q) || p.hiringManager.toLowerCase().includes(q) || p.recruiter.toLowerCase().includes(q))) return false;
-    return true;
-  }));
-  document.getElementById("trackingCount").textContent = rows.length + " positions";
-  // Checkbox de seleccion en lote: solo si el perfil actual es editable por ti — reasignar
-  // reqs es una accion tuya sobre tus propias posiciones, no algo que tenga sentido mientras
-  // solo estas viendo el perfil de otro reclutador de paso. trackingCanEdit() por si solo trata
-  // "sin conexion" como editable (mismo allowance de pruebas locales que isAdmin()); el
-  // isConnected() aqui evita que un visitante de Public Access llegue a verla, aunque hoy la
-  // pestaña de Tracking ya este oculta para ese caso — defensa en profundidad, mismo criterio
-  // que el bulkOn de Positions.
-  const bulkOn = isConnected() && trackingCanEdit();
-  document.getElementById("trackingSelectAllHeader").style.display = bulkOn ? "" : "none";
-  const validTrackingIds = new Set(POSITIONS.map(p=>p.id));
-  trackingSelectedIds.forEach(id=>{ if(!validTrackingIds.has(id)) trackingSelectedIds.delete(id); });
-  document.querySelector("#trackingTable tbody").innerHTML = rows.map(p=>{
-    const s = computeSla(p);
-    return `<tr class="clickable" data-id="${escapeHtml(p.id)}">
-      ${bulkOn ? `<td><input type="checkbox" class="tracking-row-check" data-id="${escapeHtml(p.id)}" ${trackingSelectedIds.has(p.id)?"checked":""}></td>` : ""}
-      <td class="cell-position">${posLabel(p, false)}</td><td class="cell-code">${escapeHtml(p.id)}</td><td>${escapeHtml(p.hiringManager)}</td><td>${marketLocation(p)}</td><td>${arrangementBadge(p)}</td>
-      <td>${statusChip(p.status)}</td>
-      <td>${slaChip(s.TTS)}</td><td>${slaChip(s.TTF)}</td><td>${slaChip(s.TTH)}</td>
-    </tr>`;
-  }).join("");
-  document.querySelectorAll("#trackingTable tbody tr.clickable").forEach(tr=>{
-    tr.addEventListener("click", ()=> openDetailModal(tr.dataset.id, trackingCanEdit() ? "edit" : "view"));
-  });
-  if(bulkOn){
-    document.querySelectorAll(".tracking-row-check").forEach(cb=>{
-      cb.addEventListener("click", (e)=> e.stopPropagation());
-      cb.addEventListener("change", (e)=>{
-        if(e.target.checked) trackingSelectedIds.add(e.target.dataset.id);
-        else trackingSelectedIds.delete(e.target.dataset.id);
-        updateTrackingBulkBar();
-        syncTrackingSelectAllCheckbox(rows);
-      });
-    });
-    const selectAllCb = document.getElementById("trackingSelectAllCheckbox");
-    selectAllCb.onclick = (e)=> e.stopPropagation();
-    selectAllCb.onchange = (e)=>{
-      rows.forEach(p=>{
-        if(e.target.checked) trackingSelectedIds.add(p.id);
-        else trackingSelectedIds.delete(p.id);
-      });
-      renderTracking();
-    };
-    syncTrackingSelectAllCheckbox(rows);
-  }
-  updateTrackingBulkBar();
-}
-let trackingSelectedIds = new Set();
-function syncTrackingSelectAllCheckbox(rows){
-  const cb = document.getElementById("trackingSelectAllCheckbox");
-  if(!cb || !rows.length){ if(cb) cb.checked = false; return; }
-  cb.checked = rows.every(p=>trackingSelectedIds.has(p.id));
-}
-function updateTrackingBulkBar(){
-  const bar = document.getElementById("trackingBulkBar");
-  const n = trackingSelectedIds.size;
-  bar.style.display = n ? "flex" : "none";
-  document.getElementById("trackingBulkCount").textContent = `${n} position${n===1?"":"s"} selected`;
-}
-document.getElementById("trackingBulkClearBtn").addEventListener("click", ()=>{
-  trackingSelectedIds.clear();
-  renderTracking();
-});
-document.getElementById("trackingBulkReassignBtn").addEventListener("click", ()=>{
-  const selected = POSITIONS.filter(p=>trackingSelectedIds.has(p.id));
-  if(selected.length) openReassignModal(selected);
-});
+// 2026-11-30 (Nicolas: "los que son reclutadores puedan editar en el modal que se abre desde el
+// Progress Chart"): aqui vivian renderNeedsAttention() (Needs Attention de Tracking), renderTracking()
+// (la lista de Tracking con sus filtros/presets/chips) y la seleccion en lote para Reassign/Handoff
+// self-service (trackingSelectedIds/updateTrackingBulkBar()). Eliminados junto con la vista:
+// - Needs Attention sigue existiendo igual en SLA & Completion (renderDashboardAttentionBanner()).
+// - La lista de reqs la reemplaza el Progress Chart (filtro Recruiter arranca en tu nombre).
+// - Reassign/Handoff self-service ahora es un boton dentro del modal de cada req (ver
+//   renderModalAccessZone()), con el MISMO #reassignModal/openReassignModal() de siempre; el
+//   Reassign en lote de admin sigue en Positions, sin cambios.
 
 /* ============================================================
    Position detail: combined automatic + manual activity log
@@ -8123,21 +7897,9 @@ function timelineFieldHtml(label, id, value, locked, unlockHint, capToday, extra
       ${extraHtml || ""}
     </div>`;
 }
-// Actividad de la posicion actualmente seleccionada en Tracking, mostrada en el panel de la
-// izquierda (debajo de la lista) en vez de en el panel de detalle de la derecha — p null limpia
-// el panel a su estado vacio (nada seleccionado todavia, o se cerro con la X).
-function renderTrackingSelectedActivity(p, timeline){
-  const sub = document.getElementById("trackingSelectedActivitySub");
-  const list = document.getElementById("trackingSelectedActivityList");
-  if(!p){
-    sub.textContent = "Select a requisition on the left to see its history here.";
-    list.innerHTML = "";
-    return;
-  }
-  const t = timeline || buildTimeline(p).slice().reverse();
-  sub.innerHTML = `${posLabel(p)} — most recent first.`;
-  list.innerHTML = timelineListHtml(t);
-}
+// 2026-11-30: aqui vivia renderTrackingSelectedActivity() (Activity de la req seleccionada en el
+// panel izquierdo de Tracking). Eliminada con Tracking — la Activity de cada req se ve siempre
+// dentro del propio modal (#modalActivityBlock), que ya no se "acopla" en ningun lado.
 
 let activeDetailId = null;
 // Estado del boton "Attach CV" de un candidato ya existente (ver candidateRowHtml()) — un solo
@@ -8155,21 +7917,25 @@ function openDetailModal(id, mode, allowDelete, fromDashboard, expanded){
   // Nicolas vio esto en el mockup ("modal casi-pantalla-completa... como una ventana que se
   // sobrepone") y lo esperaba tal cual, no una version mas chica. Se reusa #detailModal completo
   // (nunca un modal separado/duplicado) via una sola clase CSS, asi que cualquier otro punto de
-  // entrada (Positions, Tracking, banners) sigue exactamente igual que siempre.
+  // entrada (Positions, banners, quick lists) sigue exactamente igual que siempre.
   document.getElementById("detailModal").classList.toggle("expanded", !!expanded);
   // Sin aceptar la asignacion (o, si vino por Handoff, sin confirmar el contexto), se puede VER
   // la req — hace falta para poder decidir si aceptarla — pero no editar nada. Accept vive en el
-  // banner de pendientes (Dashboard/Tracking), no adentro de este modal, asi que esto nunca
+  // banner de pendientes (Dashboard), no adentro de este modal, asi que esto nunca
   // bloquea el camino real para aceptar. Regla explicita de Nicolas: "si el reclutador no
   // acepta el req, no deberia poder... editar nada" — se fuerza aqui, un solo punto, en vez de
   // agregar el check en cada uno de los ~10 botones de guardado del modal, reusando el mismo
   // "isView" que ya esconde/deshabilita todos ellos (ver renderDetailModal()). No afecta
-  // Delete (activeDetailAllowDelete es independiente) ni Reassign/Handoff (viven fuera del
-  // modal, en la barra de seleccion de Positions/Tracking) — un admin sigue pudiendo reasignar
-  // o borrar una req que nunca se acepto.
+  // Delete (activeDetailAllowDelete es independiente) ni Reassign/Handoff (Positions en lote para
+  // admin, o el boton propio de renderModalAccessZone()) — un admin sigue pudiendo reasignar o
+  // borrar una req que nunca se acepto.
+  // 2026-11-30 (edicion movida de Tracking a este modal): canEditPosition(p) se revisa AQUI
+  // tambien, sin importar el `mode` que mande quien abre el modal — defensa en profundidad, para
+  // que ningun punto de entrada (actual o futuro) pueda abrir en modo edicion una req que este
+  // viewer no puede editar. `mode` solo puede BAJAR a "view", nunca subir a "edit" por su cuenta.
   const p = POSITIONS.find(x=>x.id===id);
   const notYetAccepted = p && ((p.handoffFrom && !p.handoffAcceptedDate) || (!p.handoffFrom && !p.recruiterAcceptedDate));
-  activeDetailMode = notYetAccepted ? "view" : (mode || "edit");
+  activeDetailMode = (notYetAccepted || !canEditPosition(p) || mode === "view") ? "view" : "edit";
   activeDetailAllowDelete = allowDelete || false;
   activeDetailFromDashboard = fromDashboard || false;
   renderDetailModal();
@@ -8182,28 +7948,9 @@ function closeDetailModal(){
   document.getElementById("editStatusModal").classList.remove("open");
   document.getElementById("editReqInfoModal").classList.remove("open");
   activeDetailId = null;
-  if(modal.classList.contains("docked")) renderDetailPlaceholder();
 }
-// Estado vacio del panel de Tracking (docked) antes de elegir una posicion, o despues de
-// cerrarla con la X. En modal flotante esto nunca se ve (closeDetailModal ya lo oculta).
-function renderDetailPlaceholder(){
-  document.getElementById("modalTitle").textContent = "Select A Requisition";
-  document.getElementById("modalSub").textContent = "";
-  document.getElementById("modalNote").style.display = "none";
-  document.getElementById("modalEditInTrackingZone").style.display = "none";
-  document.getElementById("modalFacts").innerHTML = `<div class="panel-sub" style="margin:0;">Click a requisition on the left to see its details, update its status, or add a remark.</div>`;
-  document.getElementById("pivotSlaBadge").innerHTML = "";
-  document.getElementById("modalSlaGrid").innerHTML = "";
-  document.getElementById("modalCompletionTitle").style.display = "none";
-  document.getElementById("modalCompletionGrid").innerHTML = "";
-  document.getElementById("modalCompletionAlert").innerHTML = "";
-  document.getElementById("modalRemarkTitle").style.display = "none";
-  document.getElementById("modalRemarkSection").style.display = "none";
-  document.getElementById("modalTimeline").innerHTML = "";
-  document.getElementById("modalNextStep").innerHTML = "";
-  document.getElementById("modalDeleteZone").style.display = "none";
-  renderTrackingSelectedActivity(null);
-}
+// 2026-11-30: aqui vivia renderDetailPlaceholder() (el estado vacio "Select A Requisition" del
+// panel acoplado de Tracking). El modal ya nunca se acopla, asi que no hay estado vacio que pintar.
 // Preview / drill-down: se abre desde un click en cualquier estadistica, segmento de grafica,
 // o fila de lista (SLA Health, Active Pipeline By Status, Active Workload By Recruiter,
 // Placements This Month, Positions By Location...). Muestra una lista corta de las
@@ -8227,7 +7974,8 @@ function openQuickList(title, sub, positions, subLineFn, extraChipFn){
   body.querySelectorAll(".quick-list-row").forEach(row=>{
     row.addEventListener("click", ()=>{
       closeQuickList();
-      openDetailModal(row.dataset.id, "view", false, true);
+      // 2026-11-30: mismo permiso por req que el resto de entradas al modal (ver detailModeFor()).
+      openDetailModal(row.dataset.id, detailModeFor(row.dataset.id), false, true);
     });
   });
   document.getElementById("quickListModal").classList.add("open");
@@ -8777,7 +8525,9 @@ function renderDetailModal(){
   document.querySelectorAll(".hg-sibling-card").forEach(el=>{
     el.addEventListener("click", ()=>{
       const wasExpanded = document.getElementById("detailModal").classList.contains("expanded");
-      openDetailModal(el.dataset.gotoId, activeDetailMode, activeDetailAllowDelete, activeDetailFromDashboard, wasExpanded);
+      // 2026-11-30: el modo se recalcula para la HERMANA (detailModeFor()), no se hereda — una
+      // hermana del mismo grupo puede ser de otro reclutador, o tener otros invitados.
+      openDetailModal(el.dataset.gotoId, detailModeFor(el.dataset.gotoId), activeDetailAllowDelete, activeDetailFromDashboard, wasExpanded);
     });
   });
   if(!isView){
@@ -8800,7 +8550,6 @@ function renderDetailModal(){
           await logFieldEdit(p, newVal ? `Headcount Group set to "${newVal}".` : "Headcount Group cleared.");
           renderDetailModal();
           renderPositions();
-          renderTracking();
           renderKpis();
         },
       });
@@ -8839,7 +8588,6 @@ function renderDetailModal(){
           }
           renderDetailModal();
           renderPositions();
-          renderTracking();
         },
       });
     });
@@ -8856,7 +8604,6 @@ function renderDetailModal(){
           await logFieldEdit(p, newVal ? "Workable URL updated." : "Workable URL cleared.");
           renderDetailModal();
           renderPositions();
-          renderTracking();
         },
       });
     });
@@ -8873,7 +8620,6 @@ function renderDetailModal(){
           await logFieldEdit(p, newVal ? "Irth Careers Page URL updated." : "Irth Careers Page URL cleared.");
           renderDetailModal();
           renderPositions();
-          renderTracking();
         },
       });
     });
@@ -8890,7 +8636,6 @@ function renderDetailModal(){
           await logFieldEdit(p, newVal ? "LinkedIn Recruiter URL updated." : "LinkedIn Recruiter URL cleared.");
           renderDetailModal();
           renderPositions();
-          renderTracking();
         },
       });
     });
@@ -8906,7 +8651,6 @@ function renderDetailModal(){
           await logFieldEdit(p, newVal ? `Placed Candidate set to ${newVal}.` : "Placed Candidate cleared.");
           renderDetailModal();
           renderPositions();
-          renderTracking();
         },
       });
     });
@@ -9087,40 +8831,124 @@ function renderDetailModal(){
 
   const timeline = buildTimeline(p).slice().reverse();
   document.getElementById("modalTimeline").innerHTML = timelineListHtml(timeline);
-  // En Tracking (docked), la Activity vive en el panel de la izquierda en vez de aqui, para
-  // dejar mas espacio vertical a la lista de reqs (ver #trackingSelectedActivityPanel).
-  document.getElementById("modalActivityBlock").style.display =
-    document.getElementById("detailModal").classList.contains("docked") ? "none" : "";
-  renderTrackingSelectedActivity(p, timeline);
+  // Antes, en Tracking (docked), la Activity se ocultaba aqui porque vivia en el panel de la
+  // izquierda. Sin Tracking (2026-11-30) el modal nunca se acopla: Activity siempre visible aqui.
+  document.getElementById("modalActivityBlock").style.display = "";
 
   document.getElementById("modalRemarkText").value = "";
   document.getElementById("modalRemarkMsg").textContent = "";
 
   document.getElementById("modalRemarkTitle").style.display = isView ? "none" : "";
   document.getElementById("modalRemarkSection").style.display = isView ? "none" : "";
-  // Eliminar una posicion solo es posible desde Positions, nunca desde Tracking ni desde
-  // los drill-down del Dashboard, para que no sea algo que se haga sin querer.
+  // Eliminar una posicion solo es posible desde Positions, nunca desde los drill-down del
+  // Dashboard/Progress Chart, para que no sea algo que se haga sin querer.
   document.getElementById("modalDeleteZone").style.display = activeDetailAllowDelete ? "" : "none";
-  // Antes solo revisaba de donde vino el modal (activeDetailFromDashboard), nunca si la persona
-  // realmente puede editar algo — un visitante de Public Access viendo un req desde el Dashboard
-  // (o desde el Gantt, que tambien abre con fromDashboard=true) veia este boton igual que
-  // cualquier reclutador real. Bug real reportado por Nicolas ("estoy en public access y dice
-  // edit in tracking"). trackingCanEdit() ya es la fuente de verdad que usa el resto del archivo.
-  // CORREGIDO OTRA VEZ 2026-09-26 (Nicolas): la condicion de arriba estaba invertida para lo que
-  // este link necesita hacer de verdad — "desde el workspace de TA team, en ningun acceso deberia
-  // poder editarse nada... si alguien lo quiere editar que tenga acceso, le deberia aparecer 'Edit
-  // in Tracking' o 'Go to your workspace to edit'" — el link es una SALIDA hacia un lugar donde SI
-  // se puede editar, asi que tiene que aparecer justo cuando trackingCanEdit() es false aca (Team,
-  // viendo el req de otra persona, etc.), nunca cuando ya se puede editar en el mismo modal.
-  // publicAccessMode/MY_RECRUITER_NAME ausente sigue sin mostrar nada (no hay "tu workspace" a
-  // donde mandarlos). Dueño real del req -> "Edit in Tracking" (lo lleva a editarlo de verdad);
-  // cualquier otro reclutador viendo un req ajeno -> "Go to your workspace to edit" (los manda a
-  // SU propio Tracking, nunca a este req especifico, que de todas formas no es suyo para editar).
-  const editZone = document.getElementById("modalEditInTrackingZone");
-  const editBtn = document.getElementById("modalEditInTrackingBtn");
-  const canRouteToEdit = activeDetailFromDashboard && !trackingCanEdit() && !!MY_RECRUITER_NAME;
-  editZone.style.display = canRouteToEdit ? "" : "none";
-  if(canRouteToEdit) editBtn.textContent = p.recruiter === MY_RECRUITER_NAME ? "Edit in Tracking →" : "Go to your workspace to edit →";
+  // 2026-11-30: aqui vivia el link "Edit in Tracking →" / "Go to your workspace to edit →" (con su
+  // historial de bugs reales: Public Access lo veia, condicion invertida, etc.). Era una SALIDA hacia
+  // donde si se podia editar; ahora se edita aqui mismo, asi que en su lugar esta zona solo explica
+  // quien puede editar ESTA req y deja manejar el acceso compartido (ver renderModalAccessZone()).
+  renderModalAccessZone(p, isView);
+}
+
+// Zona de acceso del modal (2026-11-30, Nicolas: "que las personas que no son reclutadores...
+// simplemente abren el modal rec por rec y ya"). Tres cosas, en este orden:
+// 1. Una linea que dice si PUEDES editar esta req y por que (o por que no) — self-contained, nombra
+//    a la persona real (ver [[feedback_self_contained_text]]), nunca un "view only" sin explicacion.
+// 2. "Shared with": quienes estan invitados a ayudar en esta req (visible para todos, es informacion,
+//    no una accion). Para el dueño o Nicolas (canManagePositionAccess()), cada nombre lleva su boton
+//    Revoke y abajo un selector para invitar a alguien mas.
+// 3. Reassign / Handoff para esta req sola — reemplaza la barra de seleccion en lote que vivia en
+//    Tracking (self-service sobre tus propias reqs). Mismo #reassignModal/openReassignModal() de
+//    siempre, mismo guard isConnected() que tenia el bulkOn viejo de Tracking (un Reassign sin
+//    conexion real no tiene donde guardarse).
+// Diseño funcional minimo a proposito — Nicolas lo re-estiliza despues en Figma.
+function renderModalAccessZone(p, isView){
+  const zone = document.getElementById("modalAccessZone");
+  if(!zone) return;
+  const owner = p.recruiter || "the assigned recruiter";
+  const invitees = positionInvitees(p);
+  const canEdit = canEditPosition(p);
+  const canManage = canManagePositionAccess(p);
+  const notYetAccepted = (p.handoffFrom && !p.handoffAcceptedDate) || (!p.handoffFrom && !p.recruiterAcceptedDate);
+  let accessLine;
+  if(!isView){
+    if(MY_RECRUITER_NAME && p.recruiter === MY_RECRUITER_NAME) accessLine = `You can edit this requisition, you're its assigned recruiter.`;
+    else if(MY_RECRUITER_NAME && invitees.includes(MY_RECRUITER_NAME)) accessLine = `You can edit this requisition: you were invited to help ${escapeHtml(owner)} on it.`;
+    else if(MY_RECRUITER_NAME || isAdmin()) accessLine = `You can edit this requisition as Lead Talent Partner. It's assigned to ${escapeHtml(owner)}.`;
+    else accessLine = `You can edit this requisition.`;
+  } else if(canEdit && notYetAccepted){
+    accessLine = p.handoffFrom
+      ? `View only until ${escapeHtml(owner)} confirms the handoff context for this requisition (Accept Handoff, in the banner at the top of the Dashboard).`
+      : `View only until ${escapeHtml(owner)} accepts this assignment (Accept, in the banner at the top of the Dashboard).`;
+  } else {
+    accessLine = `View only. Only ${escapeHtml(owner)} (the assigned recruiter), recruiters ${escapeHtml(owner)} invites to help, and the Lead Talent Partner can edit this requisition.`;
+  }
+  const sharedChips = invitees.map(n=>`
+    <span class="status-chip" style="background:rgba(var(--brand-rgb),0.12); color:var(--text-primary); gap:6px;" title="${escapeHtml(n)} can edit this requisition and it counts toward ${escapeHtml(n)}'s workload too, as a helper of ${escapeHtml(owner)}.">
+      ${escapeHtml(n)}
+      ${canManage ? `<button type="button" class="fact-edit-link inviteRevokeBtn" data-name="${escapeHtml(n)}" title="Remove ${escapeHtml(n)}'s access to this requisition">Revoke</button>` : ""}
+    </span>`).join(" ");
+  const inviteOptions = (typeof RECRUITERS !== "undefined" ? RECRUITERS : [])
+    .filter(n=> n && n !== p.recruiter && !invitees.includes(n));
+  const inviteFormHtml = canManage
+    ? (inviteOptions.length
+        ? `<span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <select id="inviteRecruiterSelect">${inviteOptions.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}</select>
+            <button type="button" class="btn ghost small" id="inviteRecruiterBtn" title="The person you invite can edit this requisition, and it counts toward their workload too. ${escapeHtml(owner)} stays the assigned recruiter.">Invite To Help</button>
+          </span>`
+        : `<span class="panel-sub" style="margin:0;">Every other recruiter is already invited.</span>`)
+    : "";
+  const reassignHtml = (canManage && isConnected())
+    ? `<button type="button" class="btn ghost small" id="modalReassignBtn">Reassign / Handoff</button>`
+    : "";
+  zone.innerHTML = `
+    <div class="panel-sub" style="margin:0 0 6px;">${accessLine}</div>
+    ${(invitees.length || canManage) ? `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px;">
+      <span class="fact-label" style="margin:0;" title="Recruiters invited to help on this requisition: they can edit it, and it counts toward their workload as well as ${escapeHtml(owner)}'s.">Shared With</span>
+      ${invitees.length ? sharedChips : `<span style="color:var(--text-muted);">Nobody else yet</span>`}
+      ${inviteFormHtml}
+      ${reassignHtml}
+    </div>` : ""}`;
+  zone.querySelectorAll(".inviteRevokeBtn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const name = btn.dataset.name;
+      if(!confirm(`Remove ${name}'s access to ${p.id} (${p.title})? They won't be able to edit it anymore, and it stops counting toward their workload.`)) return;
+      savePositionInvitees(p, positionInvitees(p).filter(n=>n!==name), `Removed ${name}'s invite to help on this requisition.`);
+    });
+  });
+  document.getElementById("inviteRecruiterBtn")?.addEventListener("click", ()=>{
+    const name = document.getElementById("inviteRecruiterSelect").value;
+    if(!name) return;
+    savePositionInvitees(p, [...positionInvitees(p), name], `Invited ${name} to help on this requisition (can edit it, and it counts toward ${name}'s workload too).`);
+  });
+  document.getElementById("modalReassignBtn")?.addEventListener("click", ()=> openReassignModal([p]));
+}
+// Escribe la columna "Invited Recruiters" (ver INVITED_RECRUITERS_HEADER) y deja rastro en Activity
+// (mismo patron que logFieldEdit(): el log va DESPUES del write real, nunca antes). A diferencia de
+// los editableFactCell simples, aqui SI se revierte el cambio local si el write falla — un invite
+// que se ve aplicado en pantalla pero nunca llego al Excel le daria a alguien un permiso que en la
+// siguiente recarga desaparece sin explicacion (o al reves, un Revoke que no revoco nada). Caso
+// esperado de falla: la columna todavia no existe en el archivo real (graphUpdatePositionFieldByHeader
+// ya trae el mensaje claro de "Add a column with exactly that header text").
+async function savePositionInvitees(p, names, activityText){
+  const prev = p.invitedRecruiters;
+  const value = names.join(", ");
+  p.invitedRecruiters = value || null;
+  try {
+    if(isConnected()) await graphUpdatePositionFieldByHeader(p.id, INVITED_RECRUITERS_HEADER, value);
+  } catch(err){
+    p.invitedRecruiters = prev;
+    console.error(err);
+    alert("Could not save this change to the shared file, so nothing was changed.\n\n" + err.message);
+    if(activeDetailId === p.id) renderDetailModal();
+    return;
+  }
+  await logFieldEdit(p, activityText);
+  if(activeDetailId === p.id) renderDetailModal();
+  renderPositions();
+  // Active Workload By Recruiter (dentro del Progress Chart) y el propio filtro Recruiter dependen
+  // de los invitados (ver positionInvolvesRecruiter()) — se refrescan de una vez.
+  renderDashboardPanels();
 }
 
 async function saveModalDates(){
@@ -9490,7 +9318,6 @@ function openWaiveIntakeModal(p){
       }
       renderDetailModal();
       renderPositions();
-      renderTracking();
       renderKpis();
     },
   });
@@ -9561,7 +9388,6 @@ async function confirmIntakeSummarySent(p){
   });
   renderDetailModal();
   renderPositions();
-  renderTracking();
   const msg = document.getElementById("nextStepDoneMsg");
   if(isConnected()){
     if(msg){ msg.textContent = "Logging…"; msg.style.color = "var(--text-muted)"; }
@@ -9627,11 +9453,11 @@ function onStatusOptionClick(p, newStatus){
   // abajo sin exigir la aceptacion.
   if(newStatus !== "Kickoff"){
     if(p.handoffFrom && !p.handoffAcceptedDate){
-      alert(`Can't move to "${statusLabel(newStatus)}" yet — the handoff context hasn't been confirmed. Accept the handoff first from the pending-assignment banner in Dashboard or Tracking.`);
+      alert(`Can't move to "${statusLabel(newStatus)}" yet — the handoff context hasn't been confirmed. Accept the handoff first from the pending-assignment banner at the top of the Dashboard.`);
       return;
     }
     if(!p.handoffFrom && !p.recruiterAcceptedDate){
-      alert(`Can't move to "${statusLabel(newStatus)}" yet — this requisition hasn't been accepted. Accept it first from the pending-assignment banner in Dashboard or Tracking.`);
+      alert(`Can't move to "${statusLabel(newStatus)}" yet — this requisition hasn't been accepted. Accept it first from the pending-assignment banner at the top of the Dashboard.`);
       return;
     }
   }
@@ -10544,7 +10370,6 @@ async function saveCandidateFillDate(p, candidateId){
   }
   await closeFilledCandidateInHeadcountSiblings(p, c);
   renderDetailModal();
-  renderTracking();
   renderPositions();
   renderKpis();
   if(isConnected()){
@@ -10592,7 +10417,6 @@ async function saveCandidateFillDate(p, candidateId){
   // todo y los hcs asi mismo" — sincroniza de inmediato en vez de esperar al proximo auto-refresh.
   await reconcileHeadcountGroups();
   renderDetailModal();
-  renderTracking();
   renderPositions();
 }
 // SPLIT REAL 2026-11-30 (Recruiting Workflows v3.0, 18-slas.md "Seguimiento de la oferta"): esta
@@ -10647,7 +10471,6 @@ async function saveCandidateHireDate(p, candidateId){
     p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remarkText});
   }
   renderDetailModal();
-  renderTracking();
   renderPositions();
   renderKpis();
   if(isConnected()){
@@ -10685,7 +10508,6 @@ async function saveCandidateHireDate(p, candidateId){
   await checkArrivedStartDates();
   await reconcileHeadcountGroups();
   renderDetailModal();
-  renderTracking();
   renderPositions();
   renderKpis();
 }
@@ -10725,7 +10547,6 @@ async function saveCandidateStartDate(p, candidateId){
   p.extra = p.extra || [];
   p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: startRemarkText});
   renderDetailModal();
-  renderTracking();
   renderPositions();
   if(isConnected()){
     // Mismo patron de pasos independientes que saveCandidateFillDate() (BUG REAL 2026-10-01,
@@ -10754,7 +10575,6 @@ async function saveCandidateStartDate(p, candidateId){
   await checkArrivedStartDates();
   await reconcileHeadcountGroups();
   renderDetailModal();
-  renderTracking();
   renderPositions();
   renderKpis();
 }
@@ -11919,7 +11739,6 @@ document.getElementById("logBatchSave").addEventListener("click", async ()=>{
   await reconcileHeadcountGroups();
   renderDetailModal();
   renderPositions();
-  renderTracking();
   const savedNote = autoStatusChange ? ` Status moved to ${statusLabel(autoStatusChange.to)}.` : "";
   const cvNote = cvWarnings.length ? ` CV upload failed for: ${cvWarnings.join(", ")} — they're saved, just attach the CV again from their candidate row.` : "";
   if(failed.length){
@@ -12191,7 +12010,6 @@ document.getElementById("reassignSave").addEventListener("click", async ()=>{
   }
   renderDetailModal();
   renderPositions();
-  renderTracking();
   renderPendingAssignments();
   if(saveError){
     msg.textContent = "Could not save: " + saveError.message;
@@ -12207,7 +12025,10 @@ document.getElementById("reassignSave").addEventListener("click", async ()=>{
     msg.style.color = "var(--warning)";
   }
   positionsSelectedIds.clear();
-  trackingSelectedIds.clear();
+  // (trackingSelectedIds ya no existe: la seleccion en lote de Tracking se elimino 2026-11-30.)
+  // Si el Reassign vino del boton del modal de detalle (renderModalAccessZone()), el modal sigue
+  // abierto detras — se refresca para que muestre ya al nuevo dueño y su propio permiso de edicion.
+  if(activeDetailId) openDetailModal(activeDetailId, detailModeFor(activeDetailId), activeDetailAllowDelete, activeDetailFromDashboard, document.getElementById("detailModal").classList.contains("expanded"));
   setTimeout(closeReassignModal, 900);
 });
 // Regla exacta del usuario: el checkbox 1 (looped en el thread del kickoff) es obligatorio si
@@ -12257,7 +12078,6 @@ document.getElementById("acceptHandoffSave").addEventListener("click", async ()=
   renderPendingAssignments();
   renderDetailModal();
   renderPositions();
-  renderTracking();
   if(isConnected()){
     msg.textContent = "Saving…";
     msg.style.color = "var(--text-muted)";
@@ -12305,7 +12125,6 @@ async function commitStatusChange(p, newStatus, dateField, dateVal){
     await reconcileHeadcountGroups();
     renderDetailModal();
     renderPositions();
-    renderTracking();
     if(document.getElementById("editStatusModal").classList.contains("open")){
       setTimeout(()=>{ document.getElementById("editStatusModal").classList.remove("open"); }, 300);
     }
@@ -12317,7 +12136,6 @@ async function commitStatusChange(p, newStatus, dateField, dateVal){
   pendingStatusChange = null;
   renderDetailModal();
   renderPositions();
-  renderTracking();
   renderKpis();
   renderSlaChart();
   renderSlaMeter();
@@ -12347,7 +12165,6 @@ async function commitStatusChange(p, newStatus, dateField, dateVal){
   await reconcileHeadcountGroups();
   renderDetailModal();
   renderPositions();
-  renderTracking();
   if(document.getElementById("editStatusModal").classList.contains("open")){
     setTimeout(()=>{ document.getElementById("editStatusModal").classList.remove("open"); }, 900);
   }
@@ -12400,7 +12217,6 @@ async function confirmNextStepDone(p){
   p.extra = p.extra || [];
   p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: remarkText});
   renderDetailModal();
-  renderTracking();
   renderPositions();
   const msg = document.getElementById("nextStepDoneMsg");
   if(isConnected()){
@@ -12429,7 +12245,6 @@ async function saveModalRemark(){
   p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"manual", author:currentAuthorName(), text});
   p.lastRemark = text;
   renderDetailModal();
-  renderTracking();
   renderPositions();
   const msg = document.getElementById("modalRemarkMsg");
   if(isConnected()){
@@ -12467,23 +12282,8 @@ document.getElementById("modalStatusSave").addEventListener("click", async ()=>{
   await commitStatusChange(p, newStatus, dateField, dateVal);
 });
 document.getElementById("modalRemarkSave").addEventListener("click", saveModalRemark);
-document.getElementById("modalEditInTrackingBtn").addEventListener("click", ()=>{
-  const p = POSITIONS.find(x=>x.id===activeDetailId);
-  if(!p) return;
-  closeDetailModal();
-  // Dueño real del req: llevarlo a SU workspace (donde ya puede editar) y reabrir este mismo req
-  // ahi, editable de una vez. Cualquier otro reclutador: este req especifico nunca va a ser
-  // editable para el (no es suyo) — llevarlo a SU PROPIO workspace en general ("Go to your
-  // workspace to edit"), sin intentar reabrir un req ajeno ahi.
-  if(p.recruiter === MY_RECRUITER_NAME){
-    setDashboardScope(p.recruiter);
-    activateView("tracking");
-    openDetailModal(p.id, trackingCanEdit() ? "edit" : "view", false, false);
-  } else {
-    setDashboardScope(MY_RECRUITER_NAME);
-    activateView("tracking");
-  }
-});
+// 2026-11-30: aqui vivia el listener de #modalEditInTrackingBtn (llevaba al dueño a su workspace/
+// Tracking para editar). Eliminado junto con Tracking: la req se edita en este mismo modal.
 
 async function deleteActivePosition(){
   const p = POSITIONS.find(x=>x.id===activeDetailId);
@@ -12515,7 +12315,8 @@ document.getElementById("modalDeleteBtn").addEventListener("click", deleteActive
    ============================================================ */
 const FILTER_FIELD_IDS = {
   positions: ["positionsSearch","positionsStatus","positionsRecruiter","positionsHM","positionsLocation","positionsTTS","positionsTTF","positionsTTH","positionsPlacement"],
-  tracking: ["trackingSearch","trackingStatus","trackingTTS","trackingTTF","trackingTTH","trackingOnlyActive"],
+  // "tracking" eliminado 2026-11-30 junto con la vista de Tracking (sus filtros guardados viejos
+  // quedan huerfanos en localStorage, inofensivos — nadie los vuelve a leer).
 };
 function presetsKey(view){ return `ta_tracker_saved_filters_${view}`; }
 function getPresets(view){
@@ -12575,43 +12376,8 @@ function setupFilterPresets(view, renderFn){
   });
 }
 setupFilterPresets("positions", renderPositions);
-setupFilterPresets("tracking", renderTracking);
-
-/* ============================================================
-   Tracking: separador arrastrable entre la lista y el detalle
-   ============================================================ */
-(function initTrackingResize(){
-  const listCol = document.querySelector(".tracking-list-col");
-  const handle = document.getElementById("trackingResizeHandle");
-  const STORAGE_KEY = "ta_tracker_tracking_list_width";
-  const MIN = 280, MAX = 940;
-  const saved = parseInt(localStorage.getItem(STORAGE_KEY), 10);
-  if(saved && saved >= MIN && saved <= MAX) listCol.style.width = saved + "px";
-
-  let dragging = false, startX = 0, startWidth = 0;
-  handle.addEventListener("mousedown", (e)=>{
-    dragging = true;
-    startX = e.clientX;
-    startWidth = listCol.getBoundingClientRect().width;
-    handle.classList.add("dragging");
-    document.body.style.userSelect = "none";
-    document.body.style.cursor = "col-resize";
-    e.preventDefault();
-  });
-  document.addEventListener("mousemove", (e)=>{
-    if(!dragging) return;
-    const next = Math.min(MAX, Math.max(MIN, startWidth + (e.clientX - startX)));
-    listCol.style.width = next + "px";
-  });
-  document.addEventListener("mouseup", ()=>{
-    if(!dragging) return;
-    dragging = false;
-    handle.classList.remove("dragging");
-    document.body.style.userSelect = "";
-    document.body.style.cursor = "";
-    try { localStorage.setItem(STORAGE_KEY, Math.round(listCol.getBoundingClientRect().width)); } catch(e){}
-  });
-})();
+// 2026-11-30: aqui vivian setupFilterPresets("tracking", ...) e initTrackingResize() (el separador
+// arrastrable lista/detalle de Tracking). Eliminados junto con la vista de Tracking.
 
 /* ============================================================
    Navigation
@@ -12619,133 +12385,46 @@ setupFilterPresets("tracking", renderTracking);
 const TITLES = {
   dashboard: ["Dashboard", "Overview of all active positions"],
   positions: ["Positions", "Every requisition that exists, in any status"],
-  tracking: ["Tracking", "Codes, SLA, and the latest activity per position"],
   manage: ["SSOT Management", "Add new positions, recruiters, and configuration"],
   guide: ["Process & SLA Guide", "How the requisition process actually works end to end, and how every SLA is defined"],
 };
 function activateView(view){
-  // Tracking volvio a ser su propio nav-item (ver #navItemTracking) en vez de un tab mas dentro
-  // de Dashboard, asi que ya no necesita el caso especial de resaltar "Dashboard" tambien —
-  // coincide directo por su propio data-view="tracking".
   document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active", b.dataset.view===view));
   // La fila de tabs (Overview/SLA & Completion/Pipeline/Offers) vive fuera de view-dashboard
-  // para no desaparecer al cambiar de dash-tab-panel — pero ya solo aplica a Dashboard, Tracking
-  // tiene su propia seccion .view aparte y no la necesita.
+  // para no desaparecer al cambiar de dash-tab-panel — solo aplica a Dashboard.
   document.getElementById("dashTabs").style.display = (view === "dashboard") ? "" : "none";
-  // pendingAssignmentZone vive fuera de view-dashboard/view-tracking (los 2 son secciones .view
-  // separadas) y se muestra en las dos — el banner de "Accept" para asignaciones/handoffs nuevos
-  // tambien se usa desde Tracking (Nicolas señalo que aceptar una asignacion es justo algo que
-  // se hace desde ahi). dashboardAttentionZone ya NO vive aca afuera — ahora es una tarjeta mas
-  // dentro del tab SLA & Completion (ver panelDashboardAttention en el HTML), asi que su
-  // visibilidad la maneja el toggle normal de dash-tab-panel/view, sin necesitar este toggle
-  // aparte.
-  const dashboardOrTracking = (view === "dashboard" || view === "tracking") ? "" : "none";
-  document.getElementById("pendingAssignmentZone").style.display = dashboardOrTracking;
+  // pendingAssignmentZone (el banner de "Accept" para asignaciones/handoffs nuevos) vive fuera de
+  // view-dashboard; antes se mostraba en Dashboard Y en Tracking. Sin Tracking (2026-11-30), solo en
+  // Dashboard. dashboardAttentionZone ya NO vive aca afuera — es una tarjeta mas dentro del tab
+  // SLA & Completion (ver panelDashboardAttention en el HTML).
+  document.getElementById("pendingAssignmentZone").style.display = (view === "dashboard") ? "" : "none";
   document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
   document.getElementById("view-"+view).classList.add("active");
-  // El titulo grande siempre sigue el mismo patron sin importar en que vista o en que workspace
-  // estes parado: "Workspace" como eyebrow tenue (el marco/contenedor, constante) + quien es el
-  // dueño en el peso fuerte (lo que de verdad importa leer) — tu perfil personal, el de otro
-  // reclutador, o el colectivo "Talent Acquisition Team" cuando no hay nadie scopeado (antes
-  // "Team Workspace" vivia como un titulo aparte con su propio formato; ahora es el mismo
-  // componente, solo que el nombre es el del equipo en vez de una persona). Dashboard/
-  // Positions/Tracking/etc. nunca vuelven a aparecer en el titulo — son secciones DENTRO de
-  // ese workspace, asi que su nombre + descripcion viven en el subtitulo de abajo.
-  const who = activeDashboardScope || "Talent Acquisition Team";
-  // Mirando el Dashboard de OTRO reclutador (readOnly) no es tu Workspace ni el suyo — el
-  // eyebrow lo deja explicito en vez de decir "Workspace" para algo que no lo es.
-  const eyebrow = activeDashboardReadOnly ? "Dashboard" : "Workspace";
-  document.getElementById("topbarTitle").innerHTML = `<span class="topbar-eyebrow">${eyebrow}</span>${escapeHtml(who)}`;
-  // Positions es la unica vista cuya descripcion cambia de verdad segun donde estes parado, y
-  // se lee del valor real del select de Recruiter (no de activeDashboardScope) porque ese
-  // filtro se puede apuntar a cualquier reclutador sin salir del workspace en el que estas
-  // parado — las demas vistas ya eran ciertas tal cual.
+  // 2026-11-30 (Workspace switcher eliminado): antes el titulo era "Workspace · <dueño del
+  // workspace>" (tu perfil, el de otro reclutador, o el equipo). Sin workspaces el titulo es siempre
+  // el del equipo; la seccion + descripcion siguen viviendo en el subtitulo de abajo.
+  document.getElementById("topbarTitle").textContent = "Talent Acquisition Team";
+  // Positions es la unica vista cuya descripcion cambia de verdad, y se lee del valor real del
+  // select de Recruiter — las demas vistas ya eran ciertas tal cual.
   const posRecVal = view === "positions" ? document.getElementById("positionsRecruiter").value : "";
   const desc = (view === "positions" && posRecVal) ? `Pre-filtered to ${posRecVal}'s requisitions` : TITLES[view][1];
   document.getElementById("topbarSub").textContent = `${TITLES[view][0]} — ${desc}`;
-  dockDetailModal(view === "tracking");
-  // renderTracking() no se dispara solo al cambiar de vista/perfil (solo con los filtros del
-  // toolbar) — sin esto, el flag de "editable" (identidad conectada vs activeDashboardScope)
-  // queda pegado al valor que tenia la ULTIMA vez que se renderizo, no al actual.
-  if(view === "tracking") renderTracking();
-  // Mismo patron que renderTracking() arriba: si el Gantt se quedo "abierto" (ganttOpenKey)
-  // mientras el usuario estaba en otra vista, un remedido real de sus filas (ver el guard de
-  // visibleHeight>0 en renderGanttGroup()) pudo haber quedado clavado en 0 por estar escondido
-  // detras de este mismo display:none. Forzar un render aqui, justo cuando la vista SI se vuelve
-  // visible, corrige eso de inmediato en vez de esperar hasta 2 minutos al proximo auto-refresh.
+  // Si el Gantt se quedo "abierto" (ganttOpenKey) mientras el usuario estaba en otra vista, un
+  // remedido real de sus filas (ver el guard de visibleHeight>0 en renderGanttGroup()) pudo haber
+  // quedado clavado en 0 por estar escondido detras de este mismo display:none. Forzar un render
+  // aqui, justo cuando la vista SI se vuelve visible, corrige eso de inmediato en vez de esperar
+  // hasta 2 minutos al proximo auto-refresh.
   if(view === "dashboard" && ganttOpenKey) renderGanttGroup(ganttOpenKey);
 }
-// Tracking usa el mismo #detailModal que Positions/Dashboard, pero "acoplado" como panel fijo
-// a la derecha de la lista en vez de como ventana flotante — mover el nodo (no clonarlo)
-// preserva todos los listeners ya enganchados a sus ids internos.
-function dockDetailModal(shouldDock){
-  const modal = document.getElementById("detailModal");
-  const isDocked = modal.classList.contains("docked");
-  if(shouldDock && !isDocked){
-    modal.classList.add("docked");
-    document.getElementById("trackingDetailHost").appendChild(modal);
-    if(!activeDetailId) renderDetailPlaceholder();
-  } else if(!shouldDock && isDocked){
-    modal.classList.remove("docked");
-    modal.classList.remove("open");
-    document.body.appendChild(modal);
-    activeDetailId = null;
-  }
-}
-// [data-view]: excluye a #workspaceMenuToggle, que tambien es .nav-item por estilo pero no
-// navega a ninguna vista (solo abre/cierra el switcher, ver toggleWorkspaceMenu()).
+// 2026-11-30: aqui vivia dockDetailModal() (acoplaba #detailModal como panel fijo dentro de
+// Tracking). Eliminado: el modal es siempre flotante.
 document.querySelectorAll(".nav-item[data-view]").forEach(btn=>{
   btn.addEventListener("click", ()=> activateView(btn.dataset.view));
 });
-// Elegir Team/My Workspace siempre te deja viendo Dashboard (nunca salta a Tracking) — solo
-// cambia el scope de datos que el Dashboard muestra.
-function goToDashboard(name, opts){
-  setDashboardScope(name, opts);
-  activateView("dashboard");
-}
-document.getElementById("navWorkspaceTeamBtn").addEventListener("click", ()=> goToDashboard(null));
-document.getElementById("navWorkspaceMineBtn").addEventListener("click", ()=> goToDashboard(MY_RECRUITER_NAME));
-// Clic en una tarjeta de "Active Workload By Recruiter" (Team) — ver renderGanttInsights().
-// A diferencia de "My Workspace", esto SI puede apuntar al nombre de otro reclutador: es su
-// Dashboard (KPIs/metricas), no su Workspace (edicion + Tracking, protegido en
-// setDashboardScope). Si le das a tu propia tarjeta, esto termina siendo identico a "My
-// Workspace".
-function viewRecruiterDashboard(name){
-  goToDashboard(name, {readOnly:true});
-}
-// "Workspace" es su propio acordeon: un boolean simple, independiente de en que vista estes
-// parado (antes su visibilidad dependia de que Dashboard fuera la vista activa, lo cual no se
-// sentia como un desplegable real — se colapsaba solo al navegar a otro lado).
-let workspaceMenuExpanded = true;
-// Nicolas, 2026-09-26, round 5: revertido el flyout del round anterior — "yo no te pedi un
-// flyout... eso esta todo bugeado". Colapsado, el boton de Workspace simplemente no hace nada
-// (solo se ve su icono en el rail, igual que cualquier otro item sin submenu propio) — cambiar
-// de workspace requiere expandir el panel primero. Expandido, sigue siendo el mismo acordeon
-// inline de siempre (el boolean workspaceMenuExpanded).
-function toggleWorkspaceMenu(){
-  if(document.querySelector(".shell").classList.contains("sidebar-collapsed")) return;
-  workspaceMenuExpanded = !workspaceMenuExpanded;
-  const switchEl = document.getElementById("navWorkspaceSwitch");
-  switchEl.style.display = workspaceMenuExpanded ? "" : "none";
-  document.getElementById("workspaceMenuCaret").classList.toggle("collapsed", !workspaceMenuExpanded);
-}
-document.getElementById("workspaceMenuToggle").addEventListener("click", toggleWorkspaceMenu);
-// "My Workspace" solo tiene sentido si tu correo conectado resolvio a un reclutador concreto
-// (MY_RECRUITER_NAME) — sin eso (nadie logueado, o tu correo no coincide con ningun reclutador)
-// no hay a que workspace entrar, asi que el boton ni aparece. Se etiqueta con tu cargo real
-// (RECRUITER_TITLES) en vez de un generico "My Workspace" — "Team" arriba ya deja claro que la
-// otra opcion es la vista agregada, asi que esta puede ser tu titulo puntual.
-function updateWorkspaceSwitchVisibility(){
-  const btn = document.getElementById("navWorkspaceMineBtn");
-  btn.style.display = MY_RECRUITER_NAME ? "" : "none";
-  if(MY_RECRUITER_NAME){
-    const label = RECRUITER_TITLES[MY_RECRUITER_NAME] || "My Workspace";
-    document.getElementById("navWorkspaceMineLabel").textContent = label;
-    // El icono queda visible EN el rail colapsado (ver CSS) sin su texto al lado — el title
-    // (tooltip nativo al pasar el mouse) es lo unico que sigue diciendo cual es cual ahi.
-    btn.title = label;
-  }
-}
+// 2026-11-30 (Nicolas: quitar el Workspace switcher por completo): aqui vivian goToDashboard(),
+// viewRecruiterDashboard(), toggleWorkspaceMenu() y updateWorkspaceSwitchVisibility() — todo el
+// acordeon "Workspace" (Talent Acquisition Team / My Workspace) del nav. Lo personal ahora lo cubre
+// el filtro Recruiter del Progress Chart, que arranca en tu nombre (viewerDefaultGanttRecruiter()).
 // Tabs del Dashboard: Overview/SLA & Completion/Pipeline/Offers & Placements solo alternan cual
 // .dash-tab-panel se ve (ningun render*() depende de cual esta activo, todos siguen llenando
 // los mismos ids de siempre) y te garantizan quedarte en Dashboard. Tracking ya no es uno de
@@ -12770,17 +12449,6 @@ document.getElementById("positionsTTH").addEventListener("change", renderPositio
 document.getElementById("positionsPlacement").addEventListener("change", renderPositions);
 document.getElementById("positionsMoreFiltersBtn").addEventListener("click", ()=>{
   const panel = document.getElementById("positionsMorePanel");
-  panel.style.display = panel.style.display === "none" ? "" : "none";
-});
-
-document.getElementById("trackingSearch").addEventListener("input", renderTracking);
-document.getElementById("trackingStatus").addEventListener("change", renderTracking);
-document.getElementById("trackingTTS").addEventListener("change", renderTracking);
-document.getElementById("trackingTTF").addEventListener("change", renderTracking);
-document.getElementById("trackingTTH").addEventListener("change", renderTracking);
-document.getElementById("trackingOnlyActive").addEventListener("change", renderTracking);
-document.getElementById("trackingMoreFiltersBtn").addEventListener("click", ()=>{
-  const panel = document.getElementById("trackingMorePanel");
   panel.style.display = panel.style.display === "none" ? "" : "none";
 });
 
@@ -12911,10 +12579,11 @@ function updateDangerZoneVisibility(){
 // a ese mismo estado "sin conexion" ahora que el sign-in gate es el unico camino de entrada —
 // nunca podria usar nada de esto de todas formas (cada accion destructiva ya exige isConnected()
 // antes de ejecutar, ver resetAllBtn), pero no deberia ni verla en el nav. Llamada tanto desde
-// renderAll() (cubre visitante publico y el login de admin, que nunca llaman setDashboardScope())
-// como desde setDashboardScope() (reacciona al instante si cambias de/hacia un workspace).
+// renderAll(). 2026-11-30: el "&& !activeDashboardScope" de antes (ocultarlo dentro de un workspace
+// individual) se quito junto con el concepto de workspace — Nicolas siempre esta en la vista de
+// equipo ahora, asi que SSOT Management se ve siempre que sea el admin con sesion real.
 function updateManageNavVisibility(){
-  const show = isConnected() && isAdmin() && !activeDashboardScope;
+  const show = isConnected() && isAdmin();
   document.querySelector('.nav-item[data-view="manage"]').style.display = show ? "" : "none";
 }
 // Misma razon que renderNewPosRecruiterSelect() de arriba: la lista de organicos cambia justo
@@ -12936,10 +12605,8 @@ function renderAll(){
   renderEditRecruiterSelect();
   updateDangerZoneVisibility();
   updateManageNavVisibility();
-  updateWorkspaceSwitchVisibility();
   renderDashboardPanels();
   renderPositions();
-  renderTracking();
 }
 renderAll();
 
@@ -13148,13 +12815,14 @@ async function switchToPublicAccess(){
     localStorage.removeItem("pinModeSession");
     pinModeActive = false; MY_RECRUITER_NAME = null; pinModeCode = null;
     publicAccessMode = true;
-    setDashboardScope(null);
     activateView("dashboard");
     setConnectionUi(false);
-    // renderAll() (no solo setDashboardScope/activateView) porque "My Workspace" en el nav
-    // (updateWorkspaceSwitchVisibility()) y el gate de Danger Zone (updateDangerZoneVisibility())
-    // tambien dependen de MY_RECRUITER_NAME/isAdmin() y quedaban obsoletos sin esto.
+    // renderAll() (no solo activateView) porque el perfil del nav, el banner de Accept y el gate de
+    // Danger Zone (updateDangerZoneVisibility()) dependen de MY_RECRUITER_NAME/isAdmin() y quedaban
+    // obsoletos sin esto. applyViewerGanttDefault(): sin identidad, el filtro Recruiter del Progress
+    // Chart vuelve a "All" (ya no hay un "tu nombre" en el que arrancar).
     renderAll();
+    applyViewerGanttDefault();
     return;
   }
   if(graphAccount){
@@ -13526,8 +13194,11 @@ async function loadDemoModeAndRender(){
   setConnectionUi(false);
   document.getElementById("demoBanner").innerHTML =
     "🧪 DEMO MODE — fake requisitions, nothing here saves anywhere. Reload the page to reset back to these 4 examples.";
-  setDashboardScope(DEMO_RECRUITER_NAME);
-  activateView("tracking");
+  // 2026-11-30: antes entraba al workspace del reclutador demo, en Tracking (ambos eliminados).
+  // Ahora aterriza en Dashboard con el filtro Recruiter del Progress Chart en su nombre, igual que
+  // cualquier reclutador real.
+  activateView("dashboard");
+  applyViewerGanttDefault();
 }
 
 async function trysilentConnect(){
@@ -13547,11 +13218,10 @@ async function trysilentConnect(){
       await pinLoadMyCandidatesAndMerge();
       renderAll();
       setConnectionUi(true, `Connected as ${saved.name} (PIN)`);
-      if(!didAutoEnterWorkspace){
-        didAutoEnterWorkspace = true;
-        setDashboardScope(saved.name);
-        activateView("tracking");
-      }
+      // 2026-11-30: antes entraba a tu workspace, en Tracking (ambos eliminados). Ahora te quedas en
+      // Dashboard y el filtro Recruiter del Progress Chart arranca en tu nombre — una sola vez por
+      // identidad (ver applyViewerGanttDefault()), mismo proposito que el viejo didAutoEnterWorkspace.
+      applyViewerGanttDefault();
       return;
     } catch(err){
       console.error("Could not restore the saved PIN session:", err);
@@ -13736,6 +13406,10 @@ function parsePositionsTable(posHeaders, posRows){
       // publica como codigos de job separados (uno por headcount). No cambia el modelo de datos
       // (sigue siendo 1 fila = 1 req), solo agrupa visualmente.
       headcountGroup: r[idx("Headcount Group")] || null,
+      // Columna NUEVA 2026-11-30 (paso manual de setup pendiente, ver INVITED_RECRUITERS_HEADER):
+      // reclutadores invitados a ayudar en esta req, separados por coma. Mismo patron idx()/-1 de
+      // siempre: si el Excel real todavia no la tiene, nadie aparece invitado y nada truena.
+      invitedRecruiters: r[idx(INVITED_RECRUITERS_HEADER)] || null,
       // Intake Waived: cuando hubo Kickoff pero nunca hubo (ni habra) una intake meeting propia
       // para esta req especifica, con una razon valida (ej. headcount adicional del mismo rol,
       // ya cubierto por el intake original). Presencia de texto = waived; ver computeCompletion().
@@ -14002,17 +13676,12 @@ async function loadFromGraph(){
   await checkArrivedStartDates();
   await reconcileHeadcountGroups();
   renderAll();
-  // Aterrizas directo en TU workspace, en Tracking, en vez de Team Dashboard — Team Workspace
-  // sigue a un clic bajo Dashboard en el nav, para el que lo necesite, pero ya no es lo primero
-  // que ves si tu correo es de un reclutador conocido. Excepcion: Nicolas (el admin) SI aterriza
-  // en Team Dashboard al conectarse por Microsoft 365 — pedido explicito 2026-09-16, ya que el
-  // gate de "Administrator" es su entrada normal ahora, no la de un reclutador viendo sus propias
-  // reqs. Sigue pudiendo entrar a su propio workspace a mano (My Workspace en el nav).
-  if(myRecruiterName && !didAutoEnterWorkspace && !isAdmin()){
-    didAutoEnterWorkspace = true;
-    setDashboardScope(myRecruiterName);
-    activateView("tracking");
-  }
+  // 2026-11-30 (Workspace switcher y Tracking eliminados): antes aqui aterrizabas directo en TU
+  // workspace, en Tracking (salvo Nicolas, que aterrizaba en Team Dashboard). Ahora todos aterrizan
+  // en Dashboard y el filtro Recruiter del Progress Chart arranca en tu propio nombre — una sola
+  // vez por identidad (applyViewerGanttDefault() se protege solo), asi que el auto-refresh de 2
+  // minutos (que tambien pasa por aqui) nunca te pisa un filtro que ya elegiste a mano.
+  applyViewerGanttDefault();
 }
 // Proxy publico de solo lectura (Cloudflare Worker), para gente que solo necesita VER el
 // tracker sin loguearse (Nicole, Immy, Sara, Chris Watkins...): el Worker guarda su propia
@@ -14734,8 +14403,10 @@ document.getElementById("signinConfirmYesBtn").addEventListener("click", ()=>{
     await pinLoadMyCandidatesAndMerge();
     renderAll();
     setConnectionUi(true, `Connected as ${recruiterName} (PIN)`);
-    setDashboardScope(recruiterName);
-    activateView("tracking");
+    // 2026-11-30: antes entraba a tu workspace, en Tracking (ambos eliminados) — ahora Dashboard,
+    // con el filtro Recruiter del Progress Chart en tu nombre (ver applyViewerGanttDefault()).
+    activateView("dashboard");
+    applyViewerGanttDefault();
   });
 });
 
@@ -15052,6 +14723,11 @@ function buildNewPositionRow(fields, code, headcountGroup, workableUrl){
     // createPositionBtn/fields.hmRelationship), porque se decide en el momento mismo de crear el
     // req.
     null, fields.hmRelationship,
+    // Invited Recruiters (columna 74, NUEVA 2026-11-30, ver INVITED_RECRUITERS_HEADER) — ninguna
+    // req nace compartida, siempre null. Reservada aqui ANTES de que exista en el Excel real, mismo
+    // patron seguro de siempre: graphAppendPosition() recorta este array al ancho real de la tabla,
+    // asi que sobrar no rompe nada; faltar (el bug real de 2026-09-14) si.
+    null,
   ];
 }
 document.getElementById("createPositionBtn").addEventListener("click", async () => {
