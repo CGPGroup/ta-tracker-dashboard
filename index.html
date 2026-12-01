@@ -4557,8 +4557,9 @@ const STATUS_META = {
 // Health, las tarjetas de SLA/Requisition Completion del detalle) — mismo texto exacto que vivia
 // en Process & SLA Guide (eliminada 2026-12-01), asi que cada chip se sigue explicando solo
 // pasando el mouse encima, sin depender de ninguna guia aparte.
-// 2026-12-01: "Internal Goal" ya no lo usa ninguna tarjeta (TTF/TTH pasaron a "Official SLA", ver
-// slaCards en renderDetailModal()); se deja la entrada por si algun chip futuro la necesita.
+// 2026-12-01: TTS es "Official SLA" (lo unico que depende solo del reclutador); TTF/TTH son
+// "Internal Goal" (dependen del hiring manager, no es justo exigirlos como compromiso contractual
+// del reclutador) — ver slaCards en renderDetailModal() para el razonamiento completo.
 const TAG_EXPLANATIONS = {
   "Official SLA": "A real, contractual KPI agreed with Irth.",
   "Internal Goal": "An internal health metric Cornerstone tracks, not a contractual KPI with the client.",
@@ -6521,15 +6522,15 @@ function ganttRowHtml(p, cal){
     const projLeftPct = cal.pctOf(end);
     const projWidthPct = Math.max(0, cal.pctOf(clipEnd) - projLeftPct);
     let innerMilestones = "";
-    // 2026-12-01 (Nicolas): los tooltips de los diamantes proyectados de TTF/TTH decian "Internal
-    // goal"; ahora dicen "Official SLA" (TTF/TTH dependen del hiring manager, no solo del reclutador,
-    // ver slaCards en renderDetailModal()). Se aprovecho para quitar la raya larga del de TTF.
+    // CORREGIDO 2026-12-01 (Nicolas: "el unico official SLA es el TTS"): estos tooltips de TTF/TTH
+    // habian quedado diciendo "Official SLA" por el mismo error invertido que slaCards en
+    // renderDetailModal() — ver el comentario grande ahi. TTF/TTH vuelven a "Internal Goal".
     if(drawTTF){
       const clipTTF = targetDateTTF > cal.rangeEnd ? cal.rangeEnd : targetDateTTF;
       const ttfLeftPct = projWidthPct>0 ? Math.min(100, (cal.pctOf(clipTTF)-projLeftPct)/projWidthPct*100) : 100;
       innerMilestones += `<div class="gantt-milestone target-ttf" style="left:${ttfLeftPct.toFixed(3)}%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2,1.6"/></svg>
-        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Fill target</b><br><span class="muted">Official SLA, ${ttfInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTF)} if pace holds${clipTTF<targetDateTTF ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
+        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Fill target</b><br><span class="muted">Internal Goal, ${ttfInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTF)} if pace holds${clipTTF<targetDateTTF ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
       </div>`;
     }
     // Caso de borde (2026-11-30): Start Date ya conocido pero el contrato todavia sin loguear (dato
@@ -6541,7 +6542,7 @@ function ganttRowHtml(p, cal){
       const tthLeftPct = projWidthPct>0 ? Math.max(0, Math.min(100, (cal.pctOf(clipTTH)-projLeftPct)/projWidthPct*100)) : 100;
       innerMilestones += `<div class="gantt-milestone target-tth" style="left:${tthLeftPct.toFixed(3)}%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2,1.6"/></svg>
-        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Hire target</b><br><span class="muted">Official SLA (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTH)} if pace holds${clipTTH<targetDateTTH ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
+        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Hire target</b><br><span class="muted">Internal Goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTH)} if pace holds${clipTTH<targetDateTTH ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
       </div>`;
     }
     if(tthMarkerDate){
@@ -6550,7 +6551,7 @@ function ganttRowHtml(p, cal){
       // solo de status, asi que la diferencia punteado vs solido se dice aqui, en el propio diamante.
       const tthTooltip = tthIsConfirmed
         ? `<b>Start Date Confirmed</b><br><span class="muted">${ganttFmtDate(tthMarkerDate)}${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. The candidate's real first day, from Irth, not a projection (solid outlined diamond). This requisition moves to Placed when it arrives.</span>`
-        : `<b>Projected Time To Hire target</b><br><span class="muted">Official SLA (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(tthMarkerDate)} if pace holds${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span>`;
+        : `<b>Projected Time To Hire target</b><br><span class="muted">Internal Goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(tthMarkerDate)} if pace holds${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span>`;
       innerMilestones += `<div class="gantt-milestone target-tth${tthIsConfirmed ? " confirmed" : ""}" style="left:100%;">
         <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" ${tthIsConfirmed ? "" : `stroke-dasharray="2.2,1.6"`}/></svg>
         <div class="gantt-tooltip wide" style="bottom:16px;">${tthTooltip}</div>
@@ -9566,17 +9567,18 @@ function renderDetailModal(){
   const s = computeSla(p);
   // 2026-12-01: aqui se llenaba #pivotSlaBadge ("Pivot SLA active (+12d)"). Eliminado con el
   // Pivot SLA.
-  // 2026-12-01 (Nicolas): TTF y TTH pasan de "Internal Goal" a "Official SLA". Su razon: el TTS es
-  // la unica metrica que depende solo del reclutador; TTF y TTH dependen mucho del hiring manager
-  // (vacaciones, que no este disponible, que se demore en decidir), asi que no son una "meta interna"
-  // del reclutador sino el SLA oficial del rol. BUG REAL (encontrado en la revision de esta misma
-  // tarea): TTS ya decia "Official SLA" desde antes de este cambio, lo que borra justo la
-  // distincion que Nicolas pidio (si los 3 dicen lo mismo, no se ve cual es la diferencia) -- TTS
-  // vuelve a "Internal Goal", el unico que se queda asi.
+  // CORREGIDO 2026-12-01 (Nicolas: "la cagaste... el unico official SLA es el TTS, los otros dos
+  // son internal goals, lo hiciste al reves"): el primer intento de este cambio invirtio el
+  // sentido real de "Official SLA" (un compromiso real, contractual, que solo tiene sentido exigir
+  // sobre algo 100% controlable) vs. "Internal Goal" (una meta blanda, no exigible, para algo que
+  // depende de terceros). El TTS es lo UNICO que depende solo del reclutador -- por eso es el
+  // Official SLA real. El TTF y el TTH dependen mucho del hiring manager (vacaciones, demoras,
+  // disponibilidad), asi que exigirlos como SLA contractual del reclutador no seria justo -- se
+  // quedan como Internal Goal, una meta de salud que Cornerstone sigue mas no un compromiso duro.
   const slaCards = [
-    {key:"TTS", label:"Time To Submit (TTS)", tag:"Internal Goal"},
-    {key:"TTF", label:"Time To Fill (TTF)", tag:"Official SLA"},
-    {key:"TTH", label:"Time To Hire (TTH)", tag:"Official SLA"},
+    {key:"TTS", label:"Time To Submit (TTS)", tag:"Official SLA"},
+    {key:"TTF", label:"Time To Fill (TTF)", tag:"Internal Goal"},
+    {key:"TTH", label:"Time To Hire (TTH)", tag:"Internal Goal"},
   ];
   document.getElementById("modalSlaGrid").innerHTML = slaCards.map(c=>`
     <div class="sla-card">
