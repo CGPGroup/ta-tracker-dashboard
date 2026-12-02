@@ -7674,7 +7674,8 @@ function renderGanttGroup(key){
   // (allData). Antes el filtro de reclutador usaba todas las reqs activas del equipo, sin importar
   // la tarjeta, asi que Placement mostraba los mismos numeros que Active Positions. Ahora solo
   // aparece quien tenga al menos una req dentro de ESTA tarjeta y ESTE rango de fecha.
-  const recruiterSet = new Set(allData.flatMap(p=>[p.recruiter, ...positionInvitees(p)]).filter(Boolean));
+  // 2026-12-02 (Nicolas): solo el equipo de RecruitersTable aparece como reclutador en estos filtros.
+  const recruiterSet = new Set(allData.flatMap(p=>[p.recruiter, ...positionInvitees(p)]).filter(Boolean).filter(r=> typeof RECRUITERS === "undefined" || RECRUITERS.includes(r)));
   const recruiterCardCount = (r)=> allData.filter(p=>positionInvolvesRecruiter(p, r)).length;
   const recruiters = [...recruiterSet].filter(r=>recruiterCardCount(r)>0).sort();
   // Si el reclutador elegido no tiene nada en esta tarjeta, el filtro se limpia en vez de dejar una
@@ -8467,7 +8468,9 @@ function renderPositions(){
   // ese filtro sin poder seleccionarlos aunque SI aparezcan como Recruiter real en POSITIONS.
   // Mismo patron que hmSel justo abajo: construir las opciones de lo que de verdad existe en los
   // datos, no de la lista fija del equipo.
-  fillSelectOnce(recSel, [...new Set(POSITIONS.map(p=>p.recruiter).filter(Boolean))].sort());
+  // 2026-12-02 (Nicolas): el filtro de reclutador solo lista personas de RecruitersTable (el equipo RPO).
+  // Quien figura como reclutador en la hoja pero no esta en esa lista (cliente) no aparece en ningun filtro.
+  fillSelectOnce(recSel, [...new Set(POSITIONS.map(p=>p.recruiter).filter(Boolean))].filter(r=> typeof RECRUITERS === "undefined" || RECRUITERS.includes(r)).sort());
   fillSelectOnce(hmSel, [...new Set(POSITIONS.map(p=>p.hiringManager))].sort());
   fillSelectOnce(locSel, LOCATIONS);
   fillSlaSelectOnce(ttsSel);
@@ -17061,7 +17064,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.21";
+const APP_VERSION = "2026-12-02.22";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
