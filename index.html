@@ -3798,7 +3798,7 @@ function positionLiveCandidateHelpers(p){
 }
 function positionInvolvesRecruiter(p, name){
   if(!p || !name) return false;
-  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name) || positionLiveCandidateHelpers(p).has(name);
+  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name);
 }
 // 2026-12-02 (Nicolas): la regla de credito solo aplica cuando hay HANDOVER. Sin handover, el dueño del rol
 // es el dueño de todo, y no hace falta ningun dato extra. Con handover: si el reclutador original (Handoff
@@ -17061,7 +17061,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.20";
+const APP_VERSION = "2026-12-02.21";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
