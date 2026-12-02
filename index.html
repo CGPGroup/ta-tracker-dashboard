@@ -5479,8 +5479,13 @@ function interviewRoundFor(p, type, idx){
 // Todo lo demas guardado en c.status es una ronda (uno de los 4 tipos).
 const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Offer Declined","Keep Warm / Hold"];
 function isInterviewCandidateStatus(status){
-  return !!status && !NON_INTERVIEW_CANDIDATE_STATUSES.includes(status);
+  return !!status && !NON_INTERVIEW_CANDIDATE_STATUSES.includes(status) && !isPendingFeedbackStatus(status);
 }
+// 2026-12-02 (skill, 06-tracker.md): tras una entrevista cuya fecha ya paso, el candidato pasa solo a
+// "Pending [tipo] Feedback" (el unico cambio automatico de estado de candidato, aparte de Placed).
+const PENDING_FEEDBACK_INTERVIEW_TYPES = ["Technical Interview","Hiring Manager Interview","Executive Review","HR Review"];
+function pendingFeedbackStatusFor(status){ return PENDING_FEEDBACK_INTERVIEW_TYPES.includes(status) ? `Pending ${status} Feedback` : null; }
+function isPendingFeedbackStatus(status){ return typeof status === "string" && /^Pending (.+) Feedback$/.test(status); }
 // Opciones del cambio masivo de status (#candBulkStatusSelect): las de siempre, con una opcion por ronda
 // elegida de ESTE req ("Round 2 · Hiring Manager Interview · Kyle Murphy"), cuyo valor lleva el numero de
 // ronda ("__round__:<idx>") para que el remark use su entrevistador (ver el apply de .applyBulkBtn).
@@ -5493,12 +5498,13 @@ function batchCandidateStatusOptions(p){
 }
 // Tono del punto de color de un status de candidato: cualquier ronda es "within", igual que antes.
 function candidateStatusTone(status){
+  if(isPendingFeedbackStatus(status)) return "risk";
   return BATCH_CANDIDATE_STATUS_TONE[status] || (isInterviewCandidateStatus(status) ? "within" : "none");
 }
 // A que status del REQ empuja un status de candidato (reemplaza las lecturas directas de
 // CANDIDATE_STATUS_TO_POSITION_STATUS): cualquier ronda de entrevista -> Client Interview (Client Review).
 function candidateStatusToPositionStatus(status){
-  return CANDIDATE_STATUS_TO_POSITION_STATUS[status] || (isInterviewCandidateStatus(status) ? "Client Review" : null);
+  return CANDIDATE_STATUS_TO_POSITION_STATUS[status] || ((isInterviewCandidateStatus(status) || isPendingFeedbackStatus(status)) ? "Client Review" : null);
 }
 // El remark de Activity de un cambio de status de candidato es "<nombre>'s status changed from X to Y."
 // y, si Y es una ronda, una segunda frase "<nombre> goes to Y[ with Z]." (ver updateCandidateStatus()).
@@ -5891,6 +5897,10 @@ const CANDIDATE_TREE_HINTS = {
   // 2026-12-02 (Nicolas): Withdrawn es el candidato que se retira del proceso, y su significado depende de la
   // etapa en la que estaba (candidateHint() lo agrega). Declinar una oferta NO es Withdrawn: es Offer Declined.
   "Withdrawn": "The candidate pulled out of the selection process during the stage they were in.",
+  "Pending Technical Interview Feedback": "The Technical Interview date has passed. The interviewer's feedback is due in Workable's Evaluation tab within 3 business days.",
+  "Pending Hiring Manager Interview Feedback": "The Hiring Manager Interview date has passed. The hiring manager's feedback is due in Workable's Evaluation tab within 3 business days.",
+  "Pending Executive Review Feedback": "The Executive Review date has passed. The executive's feedback is due in Workable's Evaluation tab within 3 business days.",
+  "Pending HR Review Feedback": "The HR Review date has passed. The HR feedback is due in Workable's Evaluation tab within 3 business days.",
   "Offer Declined": "The candidate declined the offer. Only possible from the offer stage (Filled). The headcount leaves Filled if no other candidate is still in the offer.",
   "Keep Warm / Hold": "Paused: not moving forward right now, but not closed either.",
 };
@@ -8247,7 +8257,9 @@ function renderKpis(){
   // propio log de Activity: el ultimo "<nombre>'s status changed from X to Withdrawn." (X = etapa previa).
   // Sin ese registro (datos viejos) solo cuenta si el candidato tiene Fill Date u offer sub-status.
   const OFFER_STAGE_FOR_WITHDRAWAL = ["Filled", "Offer Request"];
+  // Declinar la oferta (Offer Declined) solo existe en la etapa de oferta, asi que siempre entra al card.
   const postOfferWithdrawnOf = (p)=> (p.batchCandidates||[]).filter(c=>{
+    if(c.status === "Offer Declined") return true;
     if(c.status !== "Withdrawn") return false;
     const stage = withdrawalStageOf(p, c);
     return stage ? OFFER_STAGE_FOR_WITHDRAWAL.includes(stage) : !!(c.fillDate || c.offerSubStatus);
@@ -8267,7 +8279,7 @@ function renderKpis(){
   });
   const postOfferWithdrawals = [...new Set(withdrawnRows.map(r=>r.p))];
   const withdrawalsStat = {key:"withdrawals", label:"Withdrawals", value:withdrawnRows.length, positions:postOfferWithdrawals, candidates:withdrawnRows,
-    color:"var(--critical)", desc: "Candidates who withdrew after the offer stage was reached, with the requisition each one belonged to and the reason logged."};
+    color:"var(--critical)", desc: "Candidates who left during the offer stage (declined the offer, or withdrew while in it), with the requisition each one belonged to and the reason logged."};
   const outcomeStats = [
     otherStat,
     withdrawalsStat,
@@ -13140,7 +13152,36 @@ async function saveCandidateStartDate(p, candidateId){
 // salta solo a Placed: le falta el contrato firmado (ver saveCandidateHireDate(), que llama esto
 // de nuevo apenas se loguea, para que ese caso se resuelva en el mismo clic).
 let justPlacedNotifications = [];
+// 2026-12-02 (skill, 06-tracker.md): el unico cambio de estado de candidato que hace el tracker solo. Cuando la
+// fecha de una entrevista ya paso, el candidato pasa de "<tipo>" a "Pending <tipo> Feedback". Se escribe en la
+// hoja (mismo camino que cualquier cambio de status) y queda una entrada en Activity con autor "Tracker (automatic)".
+const pendingTransitionDone = new Set();
+async function applyPendingFeedbackTransitions(){
+  if(publicAccessMode || !isConnected()) return;
+  const today = localTodayStr();
+  for(const p of POSITIONS){
+    for(const c of (p.batchCandidates||[])){
+      const pending = pendingFeedbackStatusFor(c.status);
+      if(!pending || !c.interviewDate || c.interviewDate >= today || pendingTransitionDone.has(c.id)) continue;
+      pendingTransitionDone.add(c.id);
+      const prev = c.status;
+      c.status = pending;
+      try {
+        await graphUpdateBatchCandidateField(c.id, "Status", pending);
+      } catch(err){
+        c.status = prev;
+        pendingTransitionDone.delete(c.id);
+        console.error("Could not move the candidate to pending feedback (will retry on next load):", err);
+        continue;
+      }
+      try { await graphAppendHistorial(p.id, p.title, `${c.name}'s status changed from ${prev} to ${pending}.`, "Tracker (automatic)", "action"); }
+      catch(err){ console.error("Pending feedback status saved, but its Activity entry failed (non-fatal):", err); }
+    }
+  }
+  if(typeof renderPositions === "function") renderPositions();
+}
 async function checkArrivedStartDates(){
+  await applyPendingFeedbackTransitions();
   const today = localTodayStr();
   for(const p of POSITIONS){
     if(p.status !== "Hired" || AUTO_STATUS_LOCKED.includes(p.status)) continue;
@@ -15937,6 +15978,10 @@ function mergeBatchCandidates(positions, bcHeaders, bcRows){
       cvLink: row[bIdx("CV Link")] || null,
       addedBy: row[bIdx("Added By")] || null,
       addedDate: excelValToDateStr(row[bIdx("Added Date")]),
+      // Entrevista agendada (columnas Interview Type / Interview Date de BatchCandidatesTable). Cuando la
+      // fecha ya paso, applyPendingFeedbackTransitions() pasa el candidato a "Pending [tipo] Feedback".
+      interviewType: row[bIdx("Interview Type")] || null,
+      interviewDate: excelValToDateStr(row[bIdx("Interview Date")]) || null,
       // Columna nueva/opcional (ver applyPlacedCandidate()) - que headcount REAL cerro este
       // candidato, cuando difiere del req donde se logueo el batch (Headcount Group). idx() da
       // -1 si el Excel real todavia no tiene la columna, degrada a null.
@@ -17016,7 +17061,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.19";
+const APP_VERSION = "2026-12-02.20";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
