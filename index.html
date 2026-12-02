@@ -210,9 +210,29 @@
     background: var(--sidebar-bg);
     color: var(--text-primary);
     display: flex; flex-direction: column;
-    padding: 20px 14px;
+    padding: 20px 14px 14px;
     position: fixed; top: 0; left: 0; bottom: 0; overflow-y: auto;
     transition: width 0.28s cubic-bezier(0.4,0,0.2,1), padding 0.28s cubic-bezier(0.4,0,0.2,1);
+  }
+  /* 2026-12-02 (Nicolas: Active Workload By Recruiter + Needs Attention al panel lateral, debajo del
+     nav): con esas 2 secciones el contenido del sidebar ya no cabe en una ventana normal. Antes el
+     footer (.sidebar-foot) iba position:absolute pegado al fondo, y .nav reservaba 160px de
+     padding-bottom para que no le tapara nada — eso solo funciona si el contenido NO scrollea (con
+     scroll, un hijo absolute se mueve con el contenido y termina encima de las filas). Ahora:
+       - .sidebar sigue siendo una columna flex con alto REAL (position:fixed top:0/bottom:0, el fix
+         del bug de 100vh de mas arriba se queda tal cual).
+       - .sidebar-scroll (nav + Recently Assigned + Active Workload + Needs Attention) es la UNICA
+         region con scroll propio: flex 1 1 auto + min-height:0, asi que llena todo el alto sobrante
+         y scrollea por dentro en vez de empujar al footer fuera de la pantalla.
+       - .sidebar-foot vuelve al flujo normal (flex:none, ver su regla) y queda siempre al fondo
+         porque .sidebar-scroll ocupa todo el espacio de arriba — no depende de margin-top:auto ni de
+         ningun calculo de espacio sobrante (lo que fallaba en la maquina de Nicolas, ver el
+         comentario de .sidebar-foot).
+     El piso de 120px es solo para ventanas absurdamente bajas: ahi el nav sigue alcanzable y el
+     overflow-y:auto de .sidebar (arriba) toma el relevo. */
+  .sidebar-scroll {
+    flex: 1 1 auto; min-height: 120px; overflow-y: auto; overflow-x: hidden;
+    margin: 0 -6px; padding: 0 6px 12px; scrollbar-width: thin;
   }
   /* Nicolas, 2026-09-26, round 3, comparado en vivo con gokeystone.ai/dashboard (capturas
      reales): "el boton de collapse... el lineado se ve mas bonito porque no es tan grueso, es
@@ -248,6 +268,15 @@
      comodamente cualquier cantidad realista vista hasta ahora sin recortar contenido real; si
      algun dia la lista fuera mas alta que eso, se veria recortada — mas seguro que adivinar bajo. */
   #sidebarRecentReqsZone { max-height: 800px; }
+  /* 2026-12-02: Active Workload + Needs Attention en el sidebar (ver .sidebar-scroll) siguen el MISMO
+     patron de colapso que #sidebarRecentReqsZone (opacity + max-height, misma curva que el ancho del
+     panel). En el rail de iconos de 68px no caben, asi que desaparecen igual que las etiquetas.
+     max-height alto a proposito (mismo razonamiento que los 800px de arriba): Needs Attention puede
+     ser larga, y aqui no se recorta nada — el scroll lo pone .sidebar-scroll, no esta seccion. */
+  .sidebar-section {
+    opacity: 1; overflow: hidden; max-height: 6000px;
+    transition: opacity 0.22s cubic-bezier(0.4,0,0.2,1), max-height 0.28s cubic-bezier(0.4,0,0.2,1), margin 0.28s cubic-bezier(0.4,0,0.2,1);
+  }
   .sidebar-foot-note { max-height: 60px; }
   .shell.sidebar-collapsed .brand-text,
   .shell.sidebar-collapsed .nav-label,
@@ -255,6 +284,7 @@
   .shell.sidebar-collapsed .team-title,
   .shell.sidebar-collapsed .rail-section-title,
   .shell.sidebar-collapsed #sidebarRecentReqsZone,
+  .shell.sidebar-collapsed .sidebar-section,
   .shell.sidebar-collapsed .sidebar-cgp-label,
   .shell.sidebar-collapsed .sidebar-tagline,
   .shell.sidebar-collapsed .sidebar-foot-note {
@@ -262,7 +292,10 @@
   }
   .shell.sidebar-collapsed .nav-item { justify-content: center; padding-left: 0; padding-right: 0; }
   .shell.sidebar-collapsed .sidebar-profile { justify-content: center; padding-left: 0; padding-right: 0; }
-  .shell.sidebar-collapsed .sidebar-foot { left: 10px; right: 10px; }
+  /* 2026-12-02: aqui iba `.sidebar-foot { left:10px; right:10px }` (el footer era absolute y tenia
+     que seguir al padding de 10px del rail). Con el footer en el flujo normal ya sigue solo al
+     padding de .sidebar; dejar esos left/right lo habria CORRIDO 10px (en position:relative son un
+     desplazamiento, no un borde). */
   .shell.sidebar-collapsed .sidebar-cgp-credit { align-items: center; margin-bottom: 0; }
   /* 2026-11-30 (Nicolas: quitar el Workspace switcher por completo): aqui vivian las reglas del
      rail colapsado para el acordeon "Workspace" (Team / My Workspace) — eliminado junto con el
@@ -388,7 +421,10 @@
     .signin-card-logos { display: none; }
   }
 
-  .nav { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-bottom: 160px; }
+  /* 2026-12-02: padding-bottom 160px -> 0. Esos 160px eran el hueco reservado para que el footer
+     absolute no tapara el ultimo item del nav; el footer ya va en el flujo normal (ver .sidebar-scroll
+     y .sidebar-foot), asi que el hueco solo empujaba Active Workload/Needs Attention hacia abajo. */
+  .nav { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-bottom: 0; }
   .nav-item {
     display: flex; align-items: center; gap: 10px;
     padding: 10px 12px; border-radius: 8px;
@@ -421,8 +457,15 @@
      arriba ni como el navegador calcule espacio sobrante. .nav (ver su regla, mas arriba) tiene
      su propio padding-bottom reservado para que el footer nunca tape el ultimo item del nav si
      esa lista alguna vez creciera mucho. */
+  /* 2026-12-02: de vuelta al flujo normal (flex:none, sin position:absolute). Con Active Workload +
+     Needs Attention el sidebar ahora SI scrollea, y un footer absolute dentro de un contenedor con
+     scroll se mueve con el contenido y queda encima de las filas. El problema original de arriba
+     (margin-top:auto/sticky calculando mal el espacio sobrante en la maquina de Nicolas) no vuelve:
+     aqui no se usa ninguno de los dos — .sidebar-scroll (flex 1 1 auto) llena todo el alto de
+     arriba, y el footer queda debajo por puro orden del flex column, a 14px del borde real (el
+     padding-bottom de .sidebar, mismo valor que el viejo bottom:14px). */
   .sidebar-foot {
-    position: absolute; left: 14px; right: 14px; bottom: 14px;
+    position: relative; flex: none;
     padding: 14px 0 0;
     font-size: 11px; color: var(--text-muted); line-height: 1.5;
     border-top: 1px solid var(--border);
@@ -972,10 +1015,45 @@
      lista larga de banderas empujaria el Progress Chart muy abajo; con el limite + su propio
      scroll, el banner se queda compacto (~4 filas visibles) sin importar cuantas banderas haya.
      Bajado de 260px a 190px por lo mismo: ahora vive ENCIMA de todo lo demas. */
-  #dashboardAttentionZone { max-height: 190px; overflow-y: auto; }
-  #panelDashboardAttention { padding: 12px 18px; }
-  #panelDashboardAttention h3 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-  #panelDashboardAttention .attention-scope { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+  /* 2026-12-02 (Nicolas): Needs Attention y Active Workload By Recruiter se mudan al panel lateral
+     (ver #sidebarWorkload/#sidebarAttention en el HTML). Aqui vivian las reglas del banner
+     (#panelDashboardAttention, max-height 190px con scroll propio): en el sidebar la lista ya no
+     lleva scroll propio (un scroll dentro de otro scroll se siente roto), corre dentro de
+     .sidebar-scroll como todo lo demas. Las filas (.pending-offer-row) se apilan en vez de ir lado a
+     lado: en ~200px de ancho el chip de SLA a la derecha aplastaba el nombre del req a 1-2
+     palabras por linea, asi que el chip baja debajo del texto. Mismo contenido, mismo orden. */
+  .sidebar-section { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--border); }
+  .shell.sidebar-collapsed .sidebar-section { padding-top: 0; border-top-color: transparent; }
+  .sidebar-section .rail-section-title { margin: 12px 4px 4px; }
+  .sidebar-section-sub { font-size: 10px; line-height: 1.4; color: var(--text-muted); margin: 0 4px 8px; }
+  .sidebar-attention-title { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; }
+  .sidebar-attention-title .panel-details-count { font-size: 10.5px; }
+  #sidebarAttention .attention-scope { font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: none; letter-spacing: 0; }
+  #dashboardAttentionZone { margin: 0 4px; }
+  #dashboardAttentionZone .pending-offer-row {
+    flex-direction: column; align-items: flex-start; gap: 6px;
+    padding: 8px 6px; margin: 0 -6px; border-radius: 8px; font-size: 11.5px;
+  }
+  #dashboardAttentionZone .pending-offer-row:hover { background: var(--hover-wash); }
+  #dashboardAttentionZone .pending-offer-row > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  #dashboardAttentionZone .sla-chip { max-width: 100%; white-space: normal; }
+  /* Active Workload By Recruiter en el sidebar: MAXIMO 3 tarjetas por fila (pedido de Nicolas), menos
+     si no caben legibles. Cada columna mide lo que sea mas grande entre 1/3 del ancho (para que nunca
+     entren 4) y 88px, el piso legible de la tarjeta .compact (los 90px de su regla original, el ancho
+     minimo donde "Contreras"/"Patarroyo" no se parten a la mitad, ver .workload-card.compact). Con el
+     sidebar normal (232px, ~204px utiles) eso da 2 por fila; si algun dia el sidebar se ensancha,
+     sube solo a 3, nunca a 4. Las tarjetas estiran al ancho de su columna (width:auto) en vez de
+     quedarse en 90px fijos con hueco al lado. Selector doble (.workload-grid.sidebar-workload-grid)
+     a proposito: .workload-grid (display:flex) vive mas abajo en el archivo y con la misma
+     especificidad le ganaria al display:grid de aqui. */
+  .workload-grid.sidebar-workload-grid {
+    /* grid-auto-rows:1fr: todas las filas al alto de la tarjeta mas alta, para que una tarjeta sola
+       en la 2da fila no quede mas bajita que las de arriba ("todas las cards deben quedar del mismo
+       tamano", Nicolas 2026-09-26, ver .workload-name). */
+    display: grid; gap: 6px; justify-content: stretch; grid-auto-rows: 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(max(88px, calc((100% - 12px) / 3)), 1fr));
+  }
+  .sidebar-workload-grid .workload-card.compact { width: auto; min-width: 0; }
 
   /* .sidebar es position:fixed (ver su comentario), asi que sale del flujo flex de .shell por
      completo — .main ya no puede confiar en que el flex le deje el espacio automaticamente,
@@ -1845,17 +1923,45 @@
      de entrevista del req, editable en linea dentro de su propio recuadro. Una fila por ronda: numero,
      tipo (uno de los 4 fijos), entrevistador (opcional), subir/bajar/quitar. Diseño funcional minimo a
      proposito (Figma despues), con los mismos inputs/botones del resto del modal. */
-  .ir-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-  .ir-row { display: grid; grid-template-columns: 22px minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
-  .ir-num { font-size: 11px; font-weight: 800; color: var(--text-muted); text-align: right; }
-  .ir-row input, .ir-row select { font-family: inherit; font-size: 12.5px; padding: 6px 8px; width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text-primary); }
-  .ir-row input:focus, .ir-row select:focus { outline: none; border-color: var(--brand); }
-  .ir-actions { display: flex; gap: 2px; }
+  /* 2026-12-02 (Nicolas: "me gustaria que lo de los interview rounds sea de manera vertical... que sea
+     practicamente como un Excel"): de una lista de filas sueltas (grid de controles con bordes
+     propios, que se leia como una tira horizontal de inputs) a una TABLA real: encabezado (Round /
+     Type / Interviewer), una fila por ronda de arriba hacia abajo, y lineas de celda en toda la
+     cuadricula. Los controles van SIN borde propio, llenando su celda (como escribir en una celda de
+     Excel); el foco pinta el borde de la celda en --brand. Solo cambia el layout: mismas clases
+     .ir-type/.ir-who/.ir-up/.ir-down/.ir-remove y mismos data-idx, asi que wireInterviewRoundsEditor()
+     no se toca. La vista de solo lectura usa la misma tabla, sin controles ni columna de acciones. */
+  .ir-table-wrap { overflow-x: auto; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 8px; }
+  /* min-width: en un recuadro muy angosto (ventana chica) la tabla scrollea de lado dentro de
+     .ir-table-wrap en vez de aplastar Type/Interviewer a 2-3 letras, igual que una hoja de Excel. */
+  .ir-table { width: 100%; min-width: 420px; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
+  .ir-table th {
+    background: var(--surface-2); color: var(--text-secondary); font-size: 10.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .04em; text-align: left; padding: 6px 8px;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  .ir-table td { border-top: 1px solid var(--grid); padding: 0; height: 32px; vertical-align: middle; }
+  .ir-table th + th, .ir-table td + td { border-left: 1px solid var(--grid); }
+  .ir-table tbody tr:first-child td { border-top: none; }
+  .ir-table tbody tr:hover td { background: var(--hover-wash); }
+  .ir-table col.ir-col-num { width: 74px; }
+  .ir-table col.ir-col-actions { width: 84px; }
+  .ir-table td.ir-num { font-size: 11.5px; font-weight: 700; color: var(--text-muted); padding: 0 8px; white-space: nowrap; background: var(--surface-2); }
+  .ir-table td.ir-cell-text { padding: 0 8px; font-weight: 600; overflow-wrap: anywhere; }
+  .ir-table td.ir-cell-text .ir-view-who { font-weight: 400; color: var(--text-secondary); }
+  .ir-table input, .ir-table select {
+    font-family: inherit; font-size: 12.5px; width: 100%; height: 32px; box-sizing: border-box;
+    padding: 0 8px; border: 1px solid transparent; border-radius: 0; background: transparent;
+    color: var(--text-primary); display: block;
+  }
+  .ir-table select { cursor: pointer; }
+  .ir-table select option { background: var(--surface-1); color: var(--text-primary); }
+  .ir-table input:focus, .ir-table select:focus { outline: none; border-color: var(--brand); background: var(--surface-1); }
+  .ir-table td.ir-actions-cell { text-align: center; white-space: nowrap; }
+  .ir-actions { display: inline-flex; gap: 2px; }
   .ir-actions button { background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; color: var(--text-muted); font-size: 12px; line-height: 1; padding: 4px 6px; }
   .ir-actions button:hover:not(:disabled) { color: var(--text-primary); border-color: var(--border); }
   .ir-actions button:disabled { opacity: .35; cursor: default; }
-  .ir-view-list { margin: 0 0 4px; padding-left: 20px; font-size: 13px; font-weight: 600; }
-  .ir-view-list li { margin-bottom: 3px; }
   .ir-view-who { font-weight: 400; color: var(--text-secondary); }
   .ir-msg { display: block; font-size: 11px; margin-top: 4px; }
   /* EDICION EN LINEA DE PEOPLE / COMPENSATION & LOCATION (2026-12-01, Nicolas: "no se abra ningun modal,
@@ -2193,6 +2299,12 @@
          quien esta viendo vive DIRECTO en el nav principal. Visible siempre que haya una identidad
          real de reclutador (MY_RECRUITER_NAME), ver renderSidebarProfile(). -->
     <div class="sidebar-profile" id="sidebarProfile" style="display:none;"></div>
+    <!-- 2026-12-02 (Nicolas): Active Workload By Recruiter y Needs Attention se mudan al panel
+         lateral, debajo del nav. Con eso el sidebar tiene mas contenido del que cabe en una ventana
+         normal, asi que el nav + esas 2 secciones viven dentro de .sidebar-scroll (la UNICA region
+         con scroll propio del sidebar); brand/perfil arriba y .sidebar-foot abajo se quedan fijos.
+         Ver el comentario de .sidebar-scroll en el CSS. -->
+    <div class="sidebar-scroll">
     <nav class="nav">
       <!-- 2026-11-30 (Nicolas): aqui vivia el acordeon "Workspace" (Talent Acquisition Team / My
            Workspace). Eliminado como concepto, no solo escondido: el Dashboard siempre muestra a
@@ -2211,6 +2323,27 @@
            proceso ya reemplazado por el skill irth-solutions-recruiting-workflows v3.0. -->
       <div id="sidebarRecentReqsZone"></div>
     </nav>
+    <!-- 2026-12-02 (Nicolas): Active Workload By Recruiter, antes un mini-chart al fondo del Progress
+         Chart (solo en las tarjetas Positions/Active Positions, ver renderGanttInsights()). Ahora vive
+         aqui, siempre a la vista en cualquier vista, con una tarjeta por reclutador (maximo 3 por fila,
+         ver .sidebar-workload-grid). Ver renderSidebarWorkload(). -->
+    <section class="sidebar-section" id="sidebarWorkload">
+      <div class="rail-section-title">Active Workload By Recruiter</div>
+      <div class="sidebar-section-sub" id="sidebarWorkloadSub"></div>
+      <div class="workload-grid compact sidebar-workload-grid" id="sidebarWorkloadZone"></div>
+    </section>
+    <!-- 2026-12-02 (Nicolas): Needs Attention, antes el banner de arriba del Dashboard
+         (#panelDashboardAttention, 2026-12-01). Se muda aqui debajo de Active Workload, SIN cambiar su
+         logica: mismos ids internos (dashboardAttentionZone/Count/Scope), asi que
+         renderDashboardAttentionBanner() la sigue dibujando tal cual — sigue al filtro Recruiter del
+         Progress Chart, arranca en las reqs de quien esta viendo, y el orden es el de siempre (peor
+         primero, ver buildAttentionRows()/attentionRowsHtml()). -->
+    <section class="sidebar-section" id="sidebarAttention">
+      <div class="rail-section-title sidebar-attention-title">Needs Attention <span class="panel-details-count" id="dashboardAttentionCount"></span><span class="attention-scope" id="dashboardAttentionScope"></span></div>
+      <div class="sidebar-section-sub">Out of SLA or at risk, plus any stuck on Kickoff/Intake follow-up, most urgent first. Click a row to open it.</div>
+      <div id="dashboardAttentionZone"></div>
+    </section>
+    </div>
     <div class="sidebar-foot">
       <div class="sidebar-cgp-credit">
         <div class="sidebar-cgp-label">Managed By</div>
@@ -2289,18 +2422,10 @@
       <section class="view active" id="view-dashboard">
         <div class="dashboard-main" id="dashboardMain">
             <div class="dash-grid">
-              <!-- Needs Attention, ahora banner ARRIBA DE TODO el Dashboard (2026-12-01, Nicolas:
-                   antes vivia como tarjeta dentro de la pestaña SLA & Completion, y nadie entraba a
-                   esa pestaña a buscarlo). Cada reclutador lo ve de entrada con SUS reqs: sigue al
-                   filtro Recruiter del Progress Chart, que arranca en el nombre de quien esta viendo
-                   (ver renderDashboardAttentionBanner()/viewerDefaultGanttRecruiter()); "All" en ese
-                   filtro muestra al equipo completo. El orden (peor primero, no el mas nuevo) es el
-                   de siempre, ver buildAttentionRows()/attentionRowsHtml(). -->
-              <div class="panel" id="panelDashboardAttention" style="grid-column: span 6;">
-                <h3>Needs Attention <span class="panel-details-count" id="dashboardAttentionCount"></span><span class="attention-scope" id="dashboardAttentionScope"></span></h3>
-                <div class="panel-sub">Out of SLA or at risk, plus any stuck on Kickoff/Intake follow-up, most urgent first. Click a row to open it.</div>
-                <div id="dashboardAttentionZone"></div>
-              </div>
+              <!-- 2026-12-02 (Nicolas): aqui vivia el banner Needs Attention (#panelDashboardAttention,
+                   arriba de todo el Dashboard desde 2026-12-01). Se mudo al panel lateral, debajo de
+                   Active Workload By Recruiter (ver #sidebarAttention): misma logica, mismos ids
+                   internos, solo cambio donde se dibuja. No queda copia aqui. -->
               <!-- Fila 1, a todo lo ancho: reemplaza el anillo de "Active Positions" de antes.
                    Nicolas pidio los 4 conceptos que ya vive el conteo del toolbar de Positions
                    (ver renderPositions()) juntos en una sola tarjeta, como una linea que ocupe
@@ -2332,9 +2457,10 @@
                    panel de chips "Timelines by Recruiter & Role") y, 2026-09-25, tambien la tarjeta
                    "Insights" aparte que la reemplazo — "para que los insights no sean como una
                    tarjeta aparte sino que hagan parte de los Gantts... cada reclutador o all, pero
-                   en el Gantt, y debe en lo mas bajo" (2026-09-26). Los mini-charts (hoy solo Active
-                   Workload By Recruiter, o SLA Breakdown segun la tarjeta; Submitted Vs Expected y
-                   Position By Location/Work Arrangement se eliminaron 2026-12-01) viven al fondo de
+                   en el Gantt, y debe en lo mas bajo" (2026-09-26). Los mini-charts (hoy solo SLA
+                   Breakdown, en las tarjetas que no son Positions/Active Positions; Submitted Vs
+                   Expected y Position By Location/Work Arrangement se eliminaron 2026-12-01, y Active
+                   Workload By Recruiter se mudo al panel lateral 2026-12-02) viven al fondo de
                    CUALQUIER Gantt abierto — ver
                    renderGanttInsights() — recalculados sobre lo que ese Gantt ya esta mostrando
                    (respeta el filtro de Recruiter). Nada vive aca afuera del Gantt ya.
@@ -2416,8 +2542,9 @@
            Chart". Aqui vivia la seccion completa de Tracking (Needs Attention + lista + detalle
            acoplado + Activity de la req seleccionada + barra de Reassign en lote). Su edicion se
            movio al modal de detalle (#detailModal, ver canEditPosition()/renderDetailModal());
-           Needs Attention ya existe igual como banner arriba del Dashboard (renderDashboardAttentionBanner(),
-           antes en la pestaña SLA & Completion, eliminada 2026-12-01), y
+           Needs Attention ya existe igual en el panel lateral (renderDashboardAttentionBanner(); antes
+           en la pestaña SLA & Completion, eliminada 2026-12-01, y luego banner arriba del Dashboard,
+           movido al panel lateral 2026-12-02), y
            Reassign / Handoff vive ahora como boton dentro del modal (ver modalAccessZone). -->
 
       <!-- ======================= SSOT MANAGEMENT ======================= -->
@@ -3798,6 +3925,8 @@ function renderDashboardPanels(){
   // cambio de identidad (PIN login, Switch To Public Access) o del auto-refresh de 2 minutos.
   renderSidebarProfile();
   renderRecentReqs();
+  // 2026-12-02: Active Workload By Recruiter (ahora en el panel lateral) se refresca dentro de
+  // renderKpis(), justo arriba, ver renderSidebarWorkload().
 }
 // Antes: el perfil del dueño del WORKSPACE en el que estabas parado. Ahora: el de quien esta
 // viendo (MY_RECRUITER_NAME), siempre que exista — sin identidad real (Public Access, admin sin
@@ -4066,6 +4195,11 @@ async function rejectAssignment(positionId, reason){
 // del equipo — filtrarlo a lo propio por defecto es lo que evita repetir eso. El orden (peor
 // primero, la excepcion confirmada a "req mas nueva arriba") NO cambia: viene de
 // buildAttentionRows()/attentionRowsHtml() tal cual.
+// 2026-12-02 (Nicolas): ya no es un banner del Dashboard, vive en el panel lateral debajo de Active
+// Workload By Recruiter (ver #sidebarAttention). El nombre de la funcion y los ids internos se quedan
+// igual a proposito (mudanza de lugar, no de logica); lo unico que cambia aqui es el tooltip del
+// alcance, que decia "the Progress Chart below" y desde el sidebar el Progress Chart ya no esta
+// "abajo" sino a la derecha, en el Dashboard.
 function attentionScopeRecruiter(){
   return ganttOpenKey ? ganttRecruiterFilter : viewerDefaultGanttRecruiter();
 }
@@ -4081,7 +4215,7 @@ function renderDashboardAttentionBanner(){
   if(scopeEl){
     scopeEl.textContent = !who ? "· All recruiters"
       : (who === MY_RECRUITER_NAME ? "· Your requisitions" : `· ${who}'s requisitions`);
-    scopeEl.title = "Follows the Recruiter filter of the Progress Chart below. Pick \"All\" there to see the whole team.";
+    scopeEl.title = "Follows the Recruiter filter of the Progress Chart on the Dashboard. Pick \"All\" there to see the whole team.";
   }
   zone.innerHTML = total ? attentionRowsHtml(slaRows, completionRows)
     : `<div class="panel-sub" style="margin:0;">Nothing urgent right now. Every active position here is within SLA, on track with Requisition Completion, or hasn't started its clock yet.</div>`;
@@ -4130,6 +4264,71 @@ function renderRecentReqs(){
       openDetailModal(row.dataset.id, detailModeFor(row.dataset.id), false, true, true);
     });
   });
+}
+// ACTIVE WORKLOAD BY RECRUITER EN EL PANEL LATERAL (2026-12-02, Nicolas: moverlo al panel de la
+// izquierda, debajo de Dashboard/Positions/SSOT Management). Antes era un mini-chart al fondo del
+// Progress Chart (solo en las tarjetas Positions/Active Positions, ver renderGanttInsights()). Las
+// tarjetas y su calculo se movieron TAL CUAL desde ahi (mismo HTML .workload-card.compact, mismo
+// conteo dueño-o-invitado, mismo "% on SLA", mismo On Hold exacto), con UNA diferencia obligada por
+// el lugar: en el Gantt `positions` era lo que ese Gantt estaba mostrando (tarjeta + filtros); el
+// sidebar no pertenece a ningun Gantt y se ve en todas las vistas, asi que aqui el universo es el
+// equipo completo (dashboardPositions()), una tarjeta por reclutador. Por eso NO sigue el filtro
+// Recruiter del Progress Chart: filtrado a una sola persona quedaria una sola tarjeta, y el punto de
+// la seccion es ver la carga de todos lado a lado (Needs Attention, justo debajo, si lo sigue).
+// Se dibuja en cada renderDashboardPanels() y despues de cada cambio de status/SLA hecho desde el
+// modal (los mismos lugares que ya refrescaban Needs Attention).
+function renderSidebarWorkload(){
+  const zone = document.getElementById("sidebarWorkloadZone");
+  if(!zone) return;
+  const positions = dashboardPositions();
+  const active = positions.filter(isActivelyWorkedByUs);
+  // Nicolas, 2026-09-26: "yo deberia aparecer de primero de izquierda a derecha, porque estoy
+  // en el tracker antes que David... si entra alguien mas pues de cuarto" — orden fijo por
+  // antiguedad real en el equipo (el orden en que cada quien se agrego a RECRUITERS, la lista
+  // maestra que ya viene en ese orden desde RecruitersTable), no por peso de trabajo actual —
+  // un recruiter con menos carga esa semana no deberia "saltar" adelante en la fila.
+  // RECRUITERS filtrado a solo quienes tienen alguna req, pero SIN reordenar.
+  // 2026-11-30 (invitaciones, Nicolas: el que ayuda en una req ajena tambien debe verla en su
+  // carga): positionInvolvesRecruiter() cuenta dueño O invitado. Una misma req cuenta UNA vez por
+  // persona (filter, nunca un push por cada rol), asi que al dueño no le cambia nada y al
+  // ayudante no se le duplica; `helping` solo existe para decirlo explicito en su tarjeta.
+  const recruiterNames = RECRUITERS.filter(r=>positions.some(p=>positionInvolvesRecruiter(p, r)));
+  const workloadRows = recruiterNames.map(r=>{
+    const assigned = active.filter(p=>positionInvolvesRecruiter(p, r));
+    const helping = assigned.filter(p=>p.recruiter!==r).length;
+    // Nicolas, 2026-11-11: "on hold" aqui es SOLO el status "On Hold" exacto, nunca "On Hold —
+    // Internal Candidates" (razon de negocio distinta) -- contado contra `positions` (todas las
+    // reqs de este reclutador), no contra `active` (On Hold ya esta excluido ahi a proposito, ver
+    // NOT_ACTIVELY_WORKED/isActivelyWorkedByUs).
+    const onHold = positions.filter(p=>p.recruiter===r && p.status==="On Hold").length;
+    return {label:r, count: assigned.length, slaRate: recruiterSlaRate(assigned), onHold, helping};
+  });
+  const workloadCardsHtml = workloadRows.map(r=>{
+    const photo = RECRUITER_PHOTOS[r.label];
+    const avatarStyle = photo ? `background-image:url('${escapeHtml(photo)}');` : `background:${colorForName(r.label)};`;
+    const pct = Math.min(100, (r.count / WORKLOAD_MAX) * 100);
+    const slaHtml = r.slaRate === null
+      ? `<div class="workload-sla"><span class="dot" style="background:var(--grid);"></span>${r.count ? "No SLA clock running yet" : "No active reqs"}</div>`
+      : `<div class="workload-sla" style="color:${slaRateColor(r.slaRate)};"><span class="dot" style="background:${slaRateColor(r.slaRate)};"></span>${r.slaRate}% on SLA</div>`;
+    // 2026-12-01: el nombre del otro estado via statusLabel() (skill: "On Hold Internal Candidates").
+    const onHoldHtml = r.onHold ? `<div class="workload-onhold" title="Requisitions currently paused on 'On Hold' status (not '${statusLabel("On Hold — Internal Candidates")}', that's tracked separately).">⏸ ${r.onHold} on hold</div>` : "";
+    const title = RECRUITER_TITLES[r.label] || "";
+    return `<div class="workload-card compact" data-label="${escapeHtml(r.label)}">
+      <div class="workload-avatar" style="${avatarStyle}">${photo ? "" : escapeHtml(initialsFor(r.label))}${recruiterDotHtml(r.label)}</div>
+      <div class="workload-name" title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</div>
+      <div class="workload-title">${escapeHtml(title)}</div>
+      <div class="workload-track"><div class="workload-fill" style="width:${pct.toFixed(1)}%; background:${gradientFill(workloadColor(r.count))};"></div></div>
+      <div class="workload-count">${r.count} / ${WORKLOAD_MAX} req${r.count===1?"":"s"}</div>
+      ${r.helping ? `<div class="workload-onhold" title="Active requisitions assigned to another recruiter where ${escapeHtml(r.label)} was invited to help. They're already included in the count above.">🤝 Includes ${r.helping} req${r.helping===1?"":"s"} helping a teammate</div>` : ""}
+      ${slaHtml}
+      ${onHoldHtml}
+    </div>`;
+  }).join("");
+  // Mismo texto que tenia el mini-chart del Gantt, mas "whole team" porque aqui ya no hay un filtro
+  // de Progress Chart encima que lo recorte (self-contained: se entiende sin saber de donde vino).
+  const sub = document.getElementById("sidebarWorkloadSub");
+  if(sub) sub.textContent = `Whole team, right now. ${WORKLOAD_SWEET_SPOT} active reqs is the target, ${WORKLOAD_MAX} the real max, no matter what stage they're in. "% on SLA" is each person's share of active reqs with a running clock that aren't past any SLA target (Time To Submit, Fill or Hire).`;
+  zone.innerHTML = workloadCardsHtml || `<span class="sidebar-section-sub" style="margin:0; grid-column:1 / -1;">No recruiters with requisitions yet.</span>`;
 }
 // 2026-11-30 (split Filled -> Hired -> Placed, ver STATUS_ORDER): el terminal de exito ahora es
 // "Placed" (valor real). "Hired" dejo de ser terminal, contrato firmado, todavia falta que llegue
@@ -7153,69 +7352,16 @@ function ganttRowHtml(p, cal){
 function renderGanttInsights(containerId, positions, key){
   const container = document.getElementById(containerId);
   if(!container) return;
-  const active = positions.filter(isActivelyWorkedByUs);
   const showLegacyCharts = key === "positions" || key === "active";
 
   let firstTwoChartsHtml, wireFirstTwoCharts;
   if(showLegacyCharts){
-    // Nicolas, 2026-09-26: "yo deberia aparecer de primero de izquierda a derecha, porque estoy
-    // en el tracker antes que David... si entra alguien mas pues de cuarto" — orden fijo por
-    // antiguedad real en el equipo (el orden en que cada quien se agrego a RECRUITERS, la lista
-    // maestra que ya viene en ese orden desde RecruitersTable), no por peso de trabajo actual —
-    // un recruiter con menos carga esa semana no deberia "saltar" adelante en la fila.
-    // RECRUITERS filtrado a solo quienes tienen reqs en esta vista en particular (respeta el
-    // filtro de recruiter/rol del Gantt), pero SIN reordenar.
-    // 2026-11-30 (invitaciones, Nicolas: el que ayuda en una req ajena tambien debe verla en su
-    // carga): positionInvolvesRecruiter() cuenta dueño O invitado. Una misma req cuenta UNA vez por
-    // persona (filter, nunca un push por cada rol), asi que al dueño no le cambia nada y al
-    // ayudante no se le duplica; `helping` solo existe para decirlo explicito en su tarjeta.
-    const recruiterNames = RECRUITERS.filter(r=>positions.some(p=>positionInvolvesRecruiter(p, r)));
-    const workloadRows = recruiterNames.map(r=>{
-      const assigned = active.filter(p=>positionInvolvesRecruiter(p, r));
-      const helping = assigned.filter(p=>p.recruiter!==r).length;
-      // Nicolas, 2026-11-11: "on hold" aqui es SOLO el status "On Hold" exacto, nunca "On Hold —
-      // Internal Candidates" (razon de negocio distinta) -- contado contra `positions` (todas las
-      // reqs de este reclutador en esta vista), no contra `active` (On Hold ya esta excluido ahi a
-      // proposito, ver NOT_ACTIVELY_WORKED/isActivelyWorkedByUs).
-      const onHold = positions.filter(p=>p.recruiter===r && p.status==="On Hold").length;
-      return {label:r, count: assigned.length, slaRate: recruiterSlaRate(assigned), onHold, helping};
-    });
-    const workloadCardsHtml = workloadRows.map(r=>{
-      const photo = RECRUITER_PHOTOS[r.label];
-      const avatarStyle = photo ? `background-image:url('${escapeHtml(photo)}');` : `background:${colorForName(r.label)};`;
-      const pct = Math.min(100, (r.count / WORKLOAD_MAX) * 100);
-      const slaHtml = r.slaRate === null
-        ? `<div class="workload-sla"><span class="dot" style="background:var(--grid);"></span>${r.count ? "No SLA clock running yet" : "No active reqs"}</div>`
-        : `<div class="workload-sla" style="color:${slaRateColor(r.slaRate)};"><span class="dot" style="background:${slaRateColor(r.slaRate)};"></span>${r.slaRate}% on SLA</div>`;
-      // 2026-12-01: el nombre del otro estado via statusLabel() (skill: "On Hold Internal Candidates").
-      const onHoldHtml = r.onHold ? `<div class="workload-onhold" title="Requisitions currently paused on 'On Hold' status (not '${statusLabel("On Hold — Internal Candidates")}', that's tracked separately).">⏸ ${r.onHold} on hold</div>` : "";
-      const title = RECRUITER_TITLES[r.label] || "";
-      return `<div class="workload-card compact" data-label="${escapeHtml(r.label)}">
-        <div class="workload-avatar" style="${avatarStyle}">${photo ? "" : escapeHtml(initialsFor(r.label))}${recruiterDotHtml(r.label)}</div>
-        <div class="workload-name" title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</div>
-        <div class="workload-title">${escapeHtml(title)}</div>
-        <div class="workload-track"><div class="workload-fill" style="width:${pct.toFixed(1)}%; background:${gradientFill(workloadColor(r.count))};"></div></div>
-        <div class="workload-count">${r.count} / ${WORKLOAD_MAX} req${r.count===1?"":"s"}</div>
-        ${r.helping ? `<div class="workload-onhold" title="Active requisitions assigned to another recruiter where ${escapeHtml(r.label)} was invited to help. They're already included in the count above.">🤝 Includes ${r.helping} req${r.helping===1?"":"s"} helping a teammate</div>` : ""}
-        ${slaHtml}
-        ${onHoldHtml}
-      </div>`;
-    }).join("");
-
-    // 2026-12-01 (Nicolas): aqui vivia tambien "Submitted Vs Expected" (submitted vs el minimo
-    // esperado a la fecha, junto a Active Workload en la misma fila). Eliminado a pedido suyo — con
-    // eso Active Workload queda solo en la fila y .gantt-mini-chart (flex:1 1 260px) lo estira a
-    // todo el ancho, sin dejar media fila vacia.
-    // Texto: se quito "The weighted number in parentheses is effort intensity only..." (el numero
-    // ponderado ya se habia quitado de las tarjetas en 448a328, el texto seguia explicandolo) y la
-    // referencia a "SLA Compliance on the SLA & Completion tab" (esa pestaña ya no existe).
-    firstTwoChartsHtml = `
-      <div class="gantt-mini-chart">
-        <div class="gantt-mini-title">Active Workload By Recruiter</div>
-        <div class="gantt-mini-sub">${WORKLOAD_SWEET_SPOT} active reqs is the target, ${WORKLOAD_MAX} the real max, no matter what stage they're in. "% on SLA" is each person's share of active reqs with a running clock that aren't past any SLA target (Time To Submit, Fill or Hire).</div>
-        <div class="workload-grid compact">${workloadCardsHtml || `<span class="panel-sub" style="margin:0;">No recruiters in this view.</span>`}</div>
-      </div>`;
-    wireFirstTwoCharts = ()=>{};
+    // 2026-12-02 (Nicolas): aqui vivia "Active Workload By Recruiter" (el unico mini-chart de las
+    // tarjetas Positions/Active Positions). Se mudo al panel lateral, debajo del nav, ver
+    // renderSidebarWorkload() — mismas tarjetas, mismo calculo. Sin copia aqui: estas 2 tarjetas
+    // se quedan sin fila de mini-charts al fondo del Progress Chart (nada vacio que dibujar).
+    container.innerHTML = "";
+    return;
   } else {
     // SLA Breakdown — Nicolas, 2026-10-02: "no puede contar unicamente las que estan basadas en
     // el concepto de active, sino en general, no?" (ej. un req en Offer Request o pausado On
@@ -7882,6 +8028,12 @@ function summaryScopeWindow(){
 // preguntan "de las asignadas en este periodo, cuales siguen asi HOY" (ver positionsForPeriod en
 // renderKpis()) — nunca se sale de ese cohorte, asi que nunca puede pasar de Positions.
 function renderKpis(){
+  // 2026-12-02: Active Workload By Recruiter se mudo del Progress Chart al panel lateral (ver
+  // renderSidebarWorkload()). Antes se refrescaba porque renderKpis() re-dibujaba el Gantt abierto;
+  // se llama aqui, al principio (antes de cualquier return), para que siga refrescandose despues de
+  // exactamente las mismas acciones que ya llaman renderKpis() (cambios de status, fechas, On Hold,
+  // reasignaciones, auto-refresh de 2 minutos), y ahora tambien con el Progress Chart cerrado.
+  renderSidebarWorkload();
   const scopeWin = summaryScopeWindow();
   const basePositions = dashboardPositions();
   // Regenerado por completo en cada render (nunca HTML estatico) a proposito, mismo patron que
@@ -11221,6 +11373,8 @@ function openIntakeExtensionModal(p){
       renderDetailModal();
       renderPositions();
       renderDashboardAttentionBanner();
+      // 2026-12-02: el "% on SLA" de Active Workload (ahora en el sidebar) depende de esta ventana.
+      renderSidebarWorkload();
     },
   });
 }
@@ -11897,6 +12051,9 @@ async function saveReqInfoInline(p, slot){
 //   - Headcount Group: la misma lista se guarda en todas las hermanas (un solo rol, un solo proceso de
 //     entrevistas con el mismo hiring manager), igual que el Spott Job o el Intake Meeting Date.
 // En vista (solo lectura), la misma lista numerada, sin controles.
+// 2026-12-02 (Nicolas: "de manera vertical... practicamente como un Excel"): todo lo de arriba se
+// dibuja ahora como una tabla real (.ir-table: Round / Type / Interviewer / acciones, una fila por
+// ronda), tambien en vista. Cambio de layout solamente, ver el CSS de .ir-table.
 // ============================================================
 let interviewRoundsNote = null; // {id, text, color}: resultado del ultimo guardado, se muestra en el recuadro
 function interviewRoundsBoxHtml(p, isView){
@@ -11905,24 +12062,42 @@ function interviewRoundsBoxHtml(p, isView){
   const intro = `<p class="panel-sub" style="margin:0 0 8px; font-size:11.5px;">This role's interview process, in order. Each round is one of 4 types (${INTERVIEW_ROUND_TYPES.join(", ")}), and a type can repeat. Every round with a type is an option in each candidate's status menu below, and moving a candidate to it logs it in Activity with its interviewer.${isDefault ? " These are the 3 default rounds (the third one is not set yet)." : ""}</p>`;
   const note = (interviewRoundsNote && interviewRoundsNote.id === p.id)
     ? `<span class="ir-msg" id="irMsg" style="color:${interviewRoundsNote.color};">${escapeHtml(interviewRoundsNote.text)}</span>` : `<span class="ir-msg" id="irMsg"></span>`;
+  // 2026-12-02 (Nicolas: "que sea practicamente como un Excel"): TABLA vertical, una fila por ronda
+  // (Round 1, Round 2... de arriba hacia abajo) con columnas Round / Type / Interviewer (+ subir/bajar/
+  // quitar en edicion). Solo layout: mismos controles con las mismas clases y data-idx, id="irList" pasa
+  // a la <table>, asi que wireInterviewRoundsEditor() y saveInterviewRounds() quedan identicos.
   if(isView){
-    return intro + `<ol class="ir-view-list">${rounds.map(r=>`<li>${r.type ? escapeHtml(r.type) : `<span class="ir-view-who">Not set yet</span>`}${r.type ? (r.interviewer ? ` <span class="ir-view-who">with ${escapeHtml(r.interviewer)}</span>` : ` <span class="ir-view-who">(interviewer not set yet)</span>`) : ""}</li>`).join("")}</ol>`;
+    return intro + `<div class="ir-table-wrap"><table class="ir-table">
+      <colgroup><col class="ir-col-num"><col><col></colgroup>
+      <thead><tr><th>Round</th><th>Type</th><th>Interviewer</th></tr></thead>
+      <tbody>${rounds.map((r,i)=>`
+        <tr>
+          <td class="ir-num">Round ${i+1}</td>
+          <td class="ir-cell-text">${r.type ? escapeHtml(r.type) : `<span class="ir-view-who">Not set yet</span>`}</td>
+          <td class="ir-cell-text">${r.interviewer ? escapeHtml(r.interviewer) : `<span class="ir-view-who">${r.type ? "Not set yet" : "—"}</span>`}</td>
+        </tr>`).join("")}
+      </tbody>
+    </table></div>`;
   }
-  return intro + `<div class="ir-list" id="irList">${rounds.map((r,i)=>`
-      <div class="ir-row" data-idx="${i}">
-        <span class="ir-num">${i+1}.</span>
-        <select class="ir-type" data-idx="${i}" aria-label="Type of interview round ${i+1}">
+  return intro + `<div class="ir-table-wrap"><table class="ir-table" id="irList">
+      <colgroup><col class="ir-col-num"><col><col><col class="ir-col-actions"></colgroup>
+      <thead><tr><th>Round</th><th>Type</th><th>Interviewer</th><th aria-label="Reorder or remove"></th></tr></thead>
+      <tbody>${rounds.map((r,i)=>`
+      <tr class="ir-row" data-idx="${i}">
+        <td class="ir-num">Round ${i+1}</td>
+        <td><select class="ir-type" data-idx="${i}" aria-label="Type of interview round ${i+1}">
           <option value=""${r.type ? "" : " selected"}>Not set yet…</option>
           ${INTERVIEW_ROUND_TYPES.map(t=>`<option value="${escapeHtml(t)}"${r.type===t ? " selected" : ""}>${escapeHtml(t)}</option>`).join("")}
-        </select>
-        <input type="text" class="ir-who" data-idx="${i}" value="${escapeHtml(r.interviewer)}" placeholder="Interviewer (optional)" aria-label="Interviewer for round ${i+1} (optional)">
-        <span class="ir-actions">
+        </select></td>
+        <td><input type="text" class="ir-who" data-idx="${i}" value="${escapeHtml(r.interviewer)}" placeholder="Interviewer (optional)" aria-label="Interviewer for round ${i+1} (optional)"></td>
+        <td class="ir-actions-cell"><span class="ir-actions">
           <button type="button" class="ir-up" data-idx="${i}" title="Move this round earlier"${i===0?" disabled":""}>&#9650;</button>
           <button type="button" class="ir-down" data-idx="${i}" title="Move this round later"${i===rounds.length-1?" disabled":""}>&#9660;</button>
           <button type="button" class="ir-remove" data-idx="${i}" title="Remove this round"${rounds.length<=1?" disabled":""}>&times;</button>
-        </span>
-      </div>`).join("")}
-    </div>
+        </span></td>
+      </tr>`).join("")}
+      </tbody>
+    </table></div>
     <button type="button" class="fact-edit-link" id="irAddBtn" style="margin-left:0;">+ Add Round</button>
     ${note}`;
 }
@@ -14431,8 +14606,8 @@ function activateView(view){
   // Dashboard es una sola vista sin pestañas.
   // pendingAssignmentZone (el banner de "Accept" para asignaciones/handoffs nuevos) vive fuera de
   // view-dashboard; antes se mostraba en Dashboard Y en Tracking. Sin Tracking (2026-11-30), solo en
-  // Dashboard. Needs Attention (#panelDashboardAttention) vive DENTRO de view-dashboard, arriba del
-  // todo, asi que se esconde solo con la vista.
+  // Dashboard. Needs Attention ya no vive en view-dashboard (2026-12-02: se mudo al panel lateral con
+  // Active Workload By Recruiter, ver #sidebarAttention), asi que se ve en todas las vistas.
   document.getElementById("pendingAssignmentZone").style.display = (view === "dashboard") ? "" : "none";
   document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
   document.getElementById("view-"+view).classList.add("active");
