@@ -5192,7 +5192,7 @@ function positionDataIssues(p){
   const inInterview = cands.filter(c => isInterviewCandidateStatus(c.status));
   if(p.status === "Client Review" && inInterview.length === 0) issues.push("Status is Client Review, but no candidate is in an interview round.");
   if(p.status === "Submitted" && inInterview.length > 0) issues.push("A candidate is in an interview round, but the requisition is still Submitted.");
-  if((p.status === "Filled" || p.status === "Placed") && !p.fillDate) issues.push("No Fill Date is recorded for a requisition that is Filled or Placed.");
+  if((p.status === "Filled" || p.status === "Placed") && !p.fill) issues.push("No Fill Date is recorded for a requisition that is Filled or Placed.");
   if(p.handoffFrom && !p.handoffDate) issues.push("Handover has no date.");
   if(p.handoffFrom && !p.handoffAcceptedDate) issues.push("Handover is not confirmed yet.");
   if(p.status === "Assigned" && !p.assignedAt) issues.push("Assigned status without an assignment date.");
@@ -16917,7 +16917,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.12";
+const APP_VERSION = "2026-12-02.13";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
