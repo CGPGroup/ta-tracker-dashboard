@@ -3208,6 +3208,13 @@ function positionStartDateStr(p){
 // para datos que ya quedaron desincronizados ANTES de ese fix (caso real: Garima Neema/RD-071,
 // SE-002 — ver [[project_intake_waived_visibility_bug]]/[[project_activity_chronological_order_fix]]).
 // Devuelve null si el status actual ya va acorde a los datos, o {nextStatus, reason} si no.
+// 2026-12-02: dia en que el req debe pasar a Job Creation (YYYY-MM-DD): el dia habil siguiente al
+// Intake Meeting, o al waiver si el intake se reemplazo por cuestionario escrito. null si todavia no hay fecha.
+function jobCreationDueDate(p){
+  const base = p.intake || p.intakeWaivedDate;
+  if(!base) return null;
+  return localDateStr(nextBizDay(parseD(base)));
+}
 function staleStatusHint(p){
   if(p.handoffFrom) return null;
   // 2026-12-01 (Assigned, ver STATUS_ORDER): un req ya aceptado no puede seguir en Assigned
@@ -3229,8 +3236,11 @@ function staleStatusHint(p){
   // "Job Creation" existiera como status (ej. SE-014/017/018/019) se quedaban atascados en Intake
   // Pending/Waived para siempre — confirmIntakeSummarySent() es la UNICA que dispara el avance
   // automatico, y ya corrio para estos antes de este fix. Mismo patron que los 3 casos de arriba.
-  if((p.status==="Intake Pending" || p.status==="Intake Meeting Waived") && p.intakeSummarySentDate){
-    return {nextStatus:"Job Creation", reason:"the Post Intake Meeting Notes were already confirmed sent"};
+  // 2026-12-02 (Nicolas): Job Creation es sub-estado de Sourcing (06-tracker.md) y su trigger es el
+  // dia habil siguiente al Intake Meeting (o al waiver), no las Post Intake Notes (best practice).
+  const jcDue = jobCreationDueDate(p);
+  if((p.status==="Intake Pending" || p.status==="Intake Meeting Waived") && jcDue && localTodayStr() >= jcDue){
+    return {nextStatus:"Job Creation", reason:`the next business day after the ${p.intake ? "Intake Meeting" : "waiver"} (${jcDue}) has arrived`};
   }
   // 2026-12-01 (envios individuales, ver hasAnySubmission()): antes "a submission batch is already
   // logged" (p.batches); ahora cuenta cualquier candidato enviado, o un batch viejo de solo conteo.
@@ -3284,6 +3294,12 @@ const STATUS_SUBTITLE_IS_ALIAS = new Set(["Kickoff", "Intake Meeting Requested"]
 // "Hired": "Placed" se quito: "Hired" se muestra como "Hired", "Placed" como "Placed", ambos son
 // valores reales. statusLabel() sigue siendo la regla para cualquier lugar nuevo.
 const STATUS_DISPLAY = {
+  // 2026-12-02 (Nicolas): el req dice "Submission" (el candidato sigue en "Submitted"). Display-only:
+  // el valor guardado en el Excel sigue siendo "Submitted".
+  "Submitted": "Submission",
+  // 2026-12-02 (Nicolas, confirmado con 06-tracker.md): Job Creation es sub-estado de Sourcing.
+  // Display-only, el valor guardado sigue siendo "Job Creation".
+  "Job Creation": "Sourcing · Job Creation",
   // "Intake Pending" sonaba como si la reunion todavia no hubiera pasado ("pending" = pendiente
   // de ocurrir) — pero STATUS_DATE_FIELD exige la fecha REAL de una reunion ya sostenida para
   // poder entrar a este status (nunca una fecha futura, ver capToday en saveModalDates()), asi
@@ -10604,33 +10620,11 @@ async function confirmIntakeSummarySent(p){
   // es. Si la confirmacion del intake se propaga al grupo entero (ya lo hacia), el avance de
   // status que ESA confirmacion dispara tiene que propagarse igual, o se generan exactamente estos
   // huerfanos. Ahora cada hermana que corresponda avanza tambien, con su propio timestamp/log real.
+  // 2026-12-02 (Nicolas): las Post Intake Meeting Notes son best practice, no requisito. Confirmarlas
+  // solo registra la fecha; el paso a Job Creation lo marca el dia habil siguiente al intake
+  // (ver jobCreationDueDate() y staleStatusHint()), no esta confirmacion.
   let jobCreationChange = null;
   const siblingJobCreationChanges = [];
-  if(!AUTO_STATUS_LOCKED.includes(p.status) && STATUS_ORDER.indexOf("Job Creation") > STATUS_ORDER.indexOf(p.status)){
-    const fromStatus = p.status;
-    p.status = "Job Creation";
-    p.jobCreationEnteredAt = `${today}T${nowTimeStr()}`;
-    jobCreationChange = {from: fromStatus, to: "Job Creation"};
-    const jcRemarkText = `Status changed from ${statusLabel(fromStatus)} to Job Creation (automatic — intake notes confirmed sent).`;
-    p.extra.push({date: today, time: nowTimeStr(), type:"status", author: currentAuthorName(), text: jcRemarkText});
-    jobCreationChange.remarkText = jcRemarkText;
-  }
-  // OJO: usa TODAS las hermanas del grupo (no la lista `siblings` de arriba, que a proposito
-  // EXCLUYE a las que ya tenian intakeSummarySentDate puesto de antes) — esas son justo las que
-  // se quedaron huerfanas por este bug, y necesitan el avance de status igual que cualquier otra.
-  const allGroupSiblings = p.headcountGroup
-    ? POSITIONS.filter(x=>x.id!==p.id && x.headcountGroup===p.headcountGroup && !x.handoffFrom)
-    : [];
-  allGroupSiblings.forEach(s=>{
-    if(!s.intakeSummarySentDate || AUTO_STATUS_LOCKED.includes(s.status) || STATUS_ORDER.indexOf("Job Creation") <= STATUS_ORDER.indexOf(s.status)) return;
-    const sFrom = s.status;
-    s.status = "Job Creation";
-    s.jobCreationEnteredAt = `${today}T${nowTimeStr()}`;
-    const sRemarkText = `Status changed from ${statusLabel(sFrom)} to Job Creation (automatic — intake notes confirmed sent, same ${isHeld ? "meeting" : "context"} as ${p.id}).`;
-    s.extra = s.extra || [];
-    s.extra.push({date: today, time: nowTimeStr(), type:"status", author: currentAuthorName(), text: sRemarkText});
-    siblingJobCreationChanges.push({sibling: s, remarkText: sRemarkText});
-  });
   renderDetailModal();
   renderPositions();
   const msg = document.getElementById("intakeNotesSentMsg");
