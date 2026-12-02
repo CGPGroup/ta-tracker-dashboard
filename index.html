@@ -3880,6 +3880,12 @@ function renderDashboardAttentionBanner(){
   const zone = document.getElementById("dashboardAttentionZone");
   if(!zone) return;
   const who = attentionScopeRecruiter();
+  // 2026-12-02 (Nicolas): Needs Attention solo se muestra en "All" o en tu propio filtro. Al filtrar a
+  // otro reclutador no aparece: para verlo todo esta "All".
+  const panelEl = document.getElementById("panelDashboardAttention");
+  const otherRecruiter = !!who && who !== MY_RECRUITER_NAME;
+  if(panelEl) panelEl.style.display = otherRecruiter ? "none" : "";
+  if(otherRecruiter) return;
   const scoped = who ? dashboardPositions().filter(p=>positionInvolvesRecruiter(p, who)) : dashboardPositions();
   const {slaRows, completionRows} = buildAttentionRows(scoped);
   const total = slaRows.length + completionRows.length;
@@ -10002,6 +10008,12 @@ function renderDetailModal(){
     const staleHint = staleStatusHint(p);
     if(staleHint) alerts.push({tier:"tier-orange", text:`Status still shows "${statusLabel(p.status)}", but ${staleHint.reason} — this looks behind.`, actionStatus: staleHint.nextStatus});
     const compWarning = missingCompensationWarning(p);
+    // 2026-12-02 (Nicolas): si el hold fue por falta de compensacion y ya hay compensacion, el tracker
+    // avisa y ofrece levantarlo (vuelve al estatus de origen). Nunca lo levanta solo.
+    const holdNow = onHoldInfo(p);
+    if(holdNow && holdNow.from && hasSalaryConfirmed(p) && /compensation/i.test(holdNow.reason || "")){
+      alerts.push({tier:"tier-good", text:"Compensation is now confirmed. You can lift the On Hold.", actionStatus: holdNow.from});
+    }
     if(compWarning) alerts.push({tier:"tier-orange", text: compWarning});
     document.getElementById("modalCompletionAlert").innerHTML = alerts.map(a=>`<div class="alert-banner ${a.tier} compact">
       <span>${a.text}</span>
@@ -13165,7 +13177,11 @@ function onHoldInfo(p){
   const m = last.text.match(/Reason: (.+?)\.?$/);
   let reason = m ? m[1] : null;
   if(!reason && last.text.includes(AUTO_HOLD_NO_COMP_MARKER)) reason = "Compensation still missing (automatic hold)";
-  return {since: last.date || null, reason};
+  // Estado de origen (valor guardado, no el texto en pantalla), para poder levantar el hold.
+  const fm = last.text.match(/Status changed from (.+?) to On Hold/);
+  const fromLabel = fm ? fm[1] : null;
+  const from = fromLabel ? (STATUS_ORDER.find(st => statusLabel(st) === fromLabel) || fromLabel) : null;
+  return {since: last.date || null, reason, from};
 }
 async function commitStatusChange(p, newStatus, dateField, dateVal){
   const oldStatus = p.status;
