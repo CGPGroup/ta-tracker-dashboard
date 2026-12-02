@@ -14140,20 +14140,25 @@ async function deleteBatchCandidate(p, candidateId){
   // 2026-12-01: textos sin "batch" (skill v3.0, cada candidato se envia y se registra solo).
   const sure = confirm(`Remove ${c.name} from this requisition's submitted candidates? This can't be undone from here.`);
   if(!sure) return;
-  const row = document.querySelector(`.candidateDeleteBtn[data-candidate-id="${cssEscape(candidateId)}"]`);
-  if(row) row.disabled = true;
+  // 2026-12-02 (performance): antes esperaba el borrado en Graph, luego el Activity y luego redibujaba,
+  // asi que la fila tardaba varios segundos en desaparecer. Ahora la fila sale de inmediato (estado
+  // local) y las escrituras corren despues. Si el borrado en Graph falla, la fila vuelve y se avisa.
+  const idx = p.batchCandidates.indexOf(c);
+  p.batchCandidates = p.batchCandidates.filter(x=>x.id!==candidateId);
+  renderDetailModal();
   try {
     if(isConnected()) await graphDeleteBatchCandidate(candidateId);
-    p.batchCandidates = p.batchCandidates.filter(x=>x.id!==candidateId);
-    // Nicolas (2026-09-21): borrar un candidato es una accion destructiva, con mas razon debe
-    // quedar registrada que un simple edit de campo.
-    await logFieldEdit(p, `${c.name} removed from submitted candidates (had been submitted on ${candidateSubmittedDate(c) || "an unknown date"}).`);
-    renderDetailModal();
   } catch(err){
     console.error(err);
+    p.batchCandidates.splice(idx, 0, c);
+    renderDetailModal();
     alert("Could not remove this candidate.\n\n"+err.message);
-    if(row) row.disabled = false;
+    return;
   }
+  // Nicolas (2026-09-21): borrar un candidato es una accion destructiva, con mas razon debe
+  // quedar registrada que un simple edit de campo. No bloquea la pantalla: si falla, solo se avisa.
+  logFieldEdit(p, `${c.name} removed from submitted candidates (had been submitted on ${candidateSubmittedDate(c) || "an unknown date"}).`)
+    .catch(err=> console.error("Could not log the removal (non-fatal):", err));
 }
 // 2026-12-01: aqui vivia deleteBatch() (Nicolas: "tanto eliminar candidatos, como eliminar el
 // batch"): borraba un batch entero de BatchesTable y en cascada sus candidatos. Sin batches (skill
@@ -17185,7 +17190,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-11-18.1";
+const APP_VERSION = "2026-12-02.1";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
