@@ -3976,26 +3976,25 @@ function detailModeFor(positionId){
 function dashboardPositions(){
   return POSITIONS;
 }
-// Nicolas, 2026-12-02: tarjeta "Candidates Who Fell Through". Lista candidatos individuales (no
-// requisitions) que quedaron fuera (Rejected o Withdrawn), con su requisition y el ultimo motivo
-// registrado en sus remarks. Es solo informativa: no mueve, cancela, pone en hold ni cambia el
-// estatus de ninguna requisition, ni la fecha ni el conteo de nada.
-function renderFallenCandidates(){
+// Nicolas, 2026-12-02: caja "Withdrawals". Solo candidatos que hicieron withdraw (status Withdrawn),
+// no los rechazados. Cada fila es una requisition normal (abre el mismo modal que la barra de
+// progreso), con el candidato que se retiro y el ultimo motivo registrado en sus remarks. Es solo
+// informativa: no cambia el estatus, el hold, la cancelacion ni las fechas de ninguna requisition.
+function renderWithdrawals(){
   const grid = document.querySelector("#view-dashboard .dash-grid");
   if(!grid) return;
-  let panel = document.getElementById("panelFallenCandidates");
+  let panel = document.getElementById("panelWithdrawals");
   if(!panel){
     panel = document.createElement("div");
     panel.className = "panel";
-    panel.id = "panelFallenCandidates";
+    panel.id = "panelWithdrawals";
     panel.style.gridColumn = "span 6";
     grid.appendChild(panel);
   }
-  const FALLEN = ["Rejected", "Withdrawn"];
   const rows = [];
   POSITIONS.forEach(p=>{
     (p.batchCandidates||[]).forEach(c=>{
-      if(!FALLEN.includes(c.status)) return;
+      if(c.status !== "Withdrawn") return;
       const notes = candidateNoteEntries(p, c.name);
       const last = notes.length ? notes[notes.length-1] : null;
       const reason = last
@@ -4006,13 +4005,13 @@ function renderFallenCandidates(){
   });
   rows.sort((a,b)=> (b.date||"").localeCompare(a.date||""));
   panel.innerHTML = `
-    <h3 style="margin:0;">Candidates Who Fell Through <span class="panel-details-count">${rows.length}</span></h3>
-    <div class="panel-sub">Candidates no longer in process (Rejected or Withdrawn), with the requisition they belonged to and the last reason logged. Informational only: nothing here changes a requisition's status.</div>
+    <h3 style="margin:0;">Withdrawals <span class="panel-details-count">${rows.length}</span></h3>
+    <div class="panel-sub">Candidates who withdrew from the process. Each row is its requisition, with the candidate and the reason logged. Informational only: nothing here changes a requisition's status.</div>
     ${rows.length ? `<div class="fallen-candidates-list">${rows.map(r=>`
       <div class="fallen-candidate-row clickable-stat" data-id="${escapeHtml(r.p.id)}">
         <div><b>${escapeHtml(r.c.name)}</b> <span class="muted">· ${escapeHtml(r.p.id)} (${escapeHtml(r.p.title||"")})</span></div>
-        <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(r.c.status)}${r.reason ? ` · ${escapeHtml(r.reason)}` : " · No reason logged"}</div>
-      </div>`).join("")}</div>` : `<div class="panel-sub" style="margin:0;">No candidates have fallen through yet.</div>`}`;
+        <div style="font-size:12px; color:var(--text-muted);">${r.reason ? escapeHtml(r.reason) : "No reason logged"}</div>
+      </div>`).join("")}</div>` : `<div class="panel-sub" style="margin:0;">No candidates have withdrawn yet.</div>`}`;
   panel.querySelectorAll(".fallen-candidate-row").forEach(row=>{
     row.addEventListener("click", ()=> openRequisitionModal(row.dataset.id, false));
   });
@@ -4021,7 +4020,7 @@ function renderFallenCandidates(){
 function renderDashboardPanels(){
   renderPendingAssignments();
   renderKpis();
-  renderFallenCandidates();
+  renderWithdrawals();
   // 2026-12-01: aqui se llamaban renderSlaChart()/renderSlaMeter()/renderCompletionChart() (las 3
   // tarjetas de la pestaña SLA & Completion, eliminada) y renderAvgTtsChart() (Average Time To
   // Submit, eliminado a pedido de Nicolas). Ninguna de las 4 existe ya.
