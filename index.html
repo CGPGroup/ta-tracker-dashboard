@@ -8220,8 +8220,27 @@ function renderKpis(){
   // esas requisitions, como cualquier otra tarjeta.
   // Un candidato "llego a la oferta" si tiene Fill Date / offerSubStatus, o si en su historial aparece
   // pasando por Offer Request o Filled (muchos registros viejos no tienen Fill Date, solo el historial).
-  const reachedOffer = (p, c)=> !!(c.fillDate || c.offerSubStatus) || [...(p.remarksHistory||[]), ...(p.extra||[])].some(e=> typeof e.text === "string" && e.text.includes(c.name) && /offer|to filled/i.test(e.text));
-  const postOfferWithdrawnOf = (p)=> (p.batchCandidates||[]).filter(c=> c.status === "Withdrawn" && reachedOffer(p, c));
+  // 2026-12-02 (Nicolas): Withdrawn es UN solo status y su significado depende de la etapa en la que
+  // ocurrio. El card cuenta solo los que se retiraron estando en la etapa de oferta (declinaron la
+  // oferta). Un retiro en Technical Interview u otra etapa de seleccion NO entra aqui. La etapa sale del
+  // propio log de Activity: el ultimo "<nombre>'s status changed from X to Withdrawn." (X = etapa previa).
+  // Sin ese registro (datos viejos) solo cuenta si el candidato tiene Fill Date u offer sub-status.
+  const withdrawalStageOf = (p, c)=>{
+    const marker = `${c.name}'s status changed from `;
+    const hits = positionActivityEntries(p)
+      .filter(e => e.type==="action" && typeof e.text === "string" && e.text.startsWith(marker) && candidateStatusChangeCore(e.text, c.name).endsWith(" to Withdrawn."))
+      .sort((a,b)=> a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    if(!hits.length) return null;
+    const core = candidateStatusChangeCore(hits[hits.length-1].text, c.name);
+    const m = core.slice(marker.length).match(/^(.+) to Withdrawn\.$/);
+    return m ? m[1] : null;
+  };
+  const OFFER_STAGE_FOR_WITHDRAWAL = ["Filled", "Offer Request"];
+  const postOfferWithdrawnOf = (p)=> (p.batchCandidates||[]).filter(c=>{
+    if(c.status !== "Withdrawn") return false;
+    const stage = withdrawalStageOf(p, c);
+    return stage ? OFFER_STAGE_FOR_WITHDRAWAL.includes(stage) : !!(c.fillDate || c.offerSubStatus);
+  });
   const withdrawnRows = [];
   const withdrawnSeen = new Set();
   basePositions.forEach(p=>{
@@ -10278,8 +10297,12 @@ function renderDetailModal(){
   // otro workspace que el que esta viendo ahora mismo.
   // 2026-11-30 ("req mas nueva arriba, sin excepciones"): las hermanas se listan por
   // sortByKickoffDesc() en vez del orden crudo de PositionsTable. La tarjeta "You're viewing this
-  // one" sigue fija de primera: es el ancla de contexto del modal, no un elemento de la lista.
-  const groupSiblings = p.headcountGroup ? sortByKickoffDesc(POSITIONS.filter(x=>x.headcountGroup===p.headcountGroup && x.id!==p.id)) : [];
+  // one" ya no va fija arriba: la lista completa del grupo sigue el mismo orden sin importar cual se abre.
+  // 2026-12-02 (Nicolas): la lista del grupo es FIJA: todas las requisiciones del grupo (incluida esta) en
+  // orden natural por codigo (SE-002, SE-014, SE-019... y SD05 antes que SD014). Abrir una hermana no la
+  // sube a primera posicion; la que estas viendo solo se marca en su lugar.
+  const groupAll = p.headcountGroup ? POSITIONS.filter(x=>x.headcountGroup===p.headcountGroup).sort((a,b)=> String(a.id).localeCompare(String(b.id), undefined, {numeric:true, sensitivity:"base"})) : [];
+  const groupSiblings = groupAll.filter(x=>x.id!==p.id);
   // RECUADRO PROPIO 2026-12-01 (Nicolas: Headcount Group sube a la derecha de Status & Outcome). Antes
   // era una seccion suelta mas abajo ("Headcount Group - <nombre>" + un .sla-grid de 3 columnas) y el
   // nombre/Edit vivian aparte como celda de Status & Outcome. Ahora todo junto en una caja de media
@@ -10293,10 +10316,10 @@ function renderDetailModal(){
     <div class="hg-name">${escapeHtml(p.headcountGroup)}${hgEditBtnHtml}</div>
     <p class="panel-sub hg-note">${groupSiblings.length+1} requisitions share this group: a candidate submitted on any one of them is shared with all of them (one role, one working job).</p>
     <div class="hg-sibling-list">
-      <div class="sla-card hg-self-card">
-        <div class="sla-name"><span>${escapeHtml(p.id)} (${escapeHtml(p.title)})</span><span class="hg-self-k">You're viewing this one</span></div>
-      </div>
-      ${groupSiblings.map(s=>`
+      ${groupAll.map(s=> s.id===p.id ? `
+        <div class="sla-card hg-self-card">
+          <div class="sla-name"><span>${escapeHtml(s.id)} (${escapeHtml(s.title)})</span><span class="hg-self-k">You're viewing this one</span></div>
+        </div>` : `
         <div class="sla-card hg-sibling-card" data-goto-id="${escapeHtml(s.id)}" style="cursor:pointer;" title="Open ${escapeHtml(s.id)} (${escapeHtml(s.title)})">
           <div class="sla-name"><span>${escapeHtml(s.id)} (${escapeHtml(s.title)})</span>${statusChip(s.status)}</div>
         </div>`).join("")}
@@ -16982,7 +17005,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.17";
+const APP_VERSION = "2026-12-02.18";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
