@@ -1039,7 +1039,8 @@
      panel no cambia (el recuadro es solo presentacion). */
   #sidebarWorkload, #sidebarAttention { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface-1); margin-top: 10px; }
   .shell.sidebar-collapsed #sidebarWorkload, .shell.sidebar-collapsed #sidebarAttention { border-color: transparent; background: transparent; padding: 0; }
-  .workload-breakdown { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 10.5px; color: var(--text-muted); margin-top: 4px; }
+  .workload-breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 11px; color: var(--text-muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .workload-breakdown-item { white-space: nowrap; }
   .workload-breakdown-item.zero { opacity: 0.45; }
   .workload-breakdown-item b { color: var(--text-primary); font-weight: 700; }
   .shell.sidebar-collapsed .sidebar-section { padding-top: 0; border-top-color: transparent; }
@@ -1054,9 +1055,10 @@
      vez de "normal" (la linea entre filas ya la pone .pending-offer-row). Mismo tamaño de letra, mismo
      contenido. */
   #dashboardAttentionZone .pending-offer-row {
-    flex-direction: column; align-items: flex-start; gap: 8px;
-    padding: 11px 10px; margin: 0 -6px; border-radius: 8px; font-size: 11.5px; line-height: 1.45;
+    flex-direction: column; align-items: flex-start; gap: 10px;
+    padding: 14px 12px; margin: 0 -6px; border-radius: 8px; font-size: 11.5px; line-height: 1.55;
   }
+  #dashboardAttentionZone { display: flex; flex-direction: column; gap: 10px; }
   #dashboardAttentionZone .pending-offer-row:hover { background: var(--hover-wash); }
   #dashboardAttentionZone .pending-offer-row > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   #dashboardAttentionZone .sla-chip { max-width: 100%; white-space: normal; }
@@ -12783,9 +12785,40 @@ function cssEscape(s){
 // skipRerender: usado por el bulk apply de arriba, que llama esto varias veces seguidas antes de
 // re-renderizar una sola vez al final — re-renderizar en cada iteracion destruiria los elementos
 // del DOM (checkboxes, boton) a mitad del bucle.
+// Nicolas, 2026-12-02: el motivo de un withdraw es OBLIGATORIO. Se pide con el mismo modal de un
+// campo que usan las fechas, y se guarda como una remark del candidato (la misma que dejaria el
+// boton Remarks), para que quede en Activity y en la caja Withdrawals. Si la persona cierra el
+// modal sin escribir nada, el status no cambia.
+function promptWithdrawReason(p, c){
+  return new Promise(resolve=>{
+    openEditFieldModal({
+      title: `Withdrawn: ${c.name}`,
+      label: "Reason for withdrawal (required)",
+      noteHtml: `Logging this moves ${escapeHtml(c.name)} to <b>Withdrawn</b>. The reason is saved as a remark on this candidate, so it shows in Activity and in the Withdrawals box.`,
+      placeholder: "e.g. Accepted another offer, salary below expectations",
+      onSave: async (val)=>{
+        const reason = (val || "").trim();
+        if(!reason) throw new Error("Write the reason first.");
+        resolve(reason);
+      },
+    });
+  });
+}
 async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
   const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
   if(!c) return {ok:false};
+  if(newStatus === "Withdrawn" && !opts.withdrawReason){
+    const reason = await promptWithdrawReason(p, c);
+    if(!reason) return {ok:false};
+    opts = {...opts, withdrawReason: reason};
+    const author = currentAuthorName();
+    p.extra = p.extra || [];
+    p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"candidateNote", author, text: `${CANDIDATE_NOTE_PREFIX(c.name)}${reason}`});
+    if(isConnected()){
+      try { await graphAppendHistorial(p.id, p.title, `${CANDIDATE_NOTE_PREFIX(c.name)}${reason}`, author, "candidateNote"); }
+      catch(err){ console.error("Could not save the withdrawal reason (non-fatal, kept in this tab):", err); }
+    }
+  }
   // Nicolas (2026-09-21): "nunca se debe mover un candidato a Placed si antes no estuvo en offer
   // request" — Placed solo es alcanzable justo despues de Offer Request, nunca saltando directo
   // desde una etapa anterior. No hay historial de cada cambio de status por candidato guardado
