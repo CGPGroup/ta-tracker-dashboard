@@ -3965,9 +3965,52 @@ function detailModeFor(positionId){
 function dashboardPositions(){
   return POSITIONS;
 }
+// Nicolas, 2026-12-02: tarjeta "Candidates Who Fell Through". Lista candidatos individuales (no
+// requisitions) que quedaron fuera (Rejected o Withdrawn), con su requisition y el ultimo motivo
+// registrado en sus remarks. Es solo informativa: no mueve, cancela, pone en hold ni cambia el
+// estatus de ninguna requisition, ni la fecha ni el conteo de nada.
+function renderFallenCandidates(){
+  const grid = document.querySelector("#view-dashboard .dash-grid");
+  if(!grid) return;
+  let panel = document.getElementById("panelFallenCandidates");
+  if(!panel){
+    panel = document.createElement("div");
+    panel.className = "panel";
+    panel.id = "panelFallenCandidates";
+    panel.style.gridColumn = "span 6";
+    grid.appendChild(panel);
+  }
+  const FALLEN = ["Rejected", "Withdrawn"];
+  const rows = [];
+  POSITIONS.forEach(p=>{
+    (p.batchCandidates||[]).forEach(c=>{
+      if(!FALLEN.includes(c.status)) return;
+      const notes = candidateNoteEntries(p, c.name);
+      const last = notes.length ? notes[notes.length-1] : null;
+      const reason = last
+        ? last.text.replace(CANDIDATE_NOTE_PREFIX(c.name), "").replace(CANDIDATE_NOTE_PREFIX_LEGACY(c.name), "")
+        : null;
+      rows.push({p, c, reason, date: c.addedDate || ""});
+    });
+  });
+  rows.sort((a,b)=> (b.date||"").localeCompare(a.date||""));
+  panel.innerHTML = `
+    <h3 style="margin:0;">Candidates Who Fell Through <span class="panel-details-count">${rows.length}</span></h3>
+    <div class="panel-sub">Candidates no longer in process (Rejected or Withdrawn), with the requisition they belonged to and the last reason logged. Informational only: nothing here changes a requisition's status.</div>
+    ${rows.length ? `<div class="fallen-candidates-list">${rows.map(r=>`
+      <div class="fallen-candidate-row clickable-stat" data-id="${escapeHtml(r.p.id)}">
+        <div><b>${escapeHtml(r.c.name)}</b> <span class="muted">· ${escapeHtml(r.p.id)} (${escapeHtml(r.p.title||"")})</span></div>
+        <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(r.c.status)}${r.reason ? ` · ${escapeHtml(r.reason)}` : " · No reason logged"}</div>
+      </div>`).join("")}</div>` : `<div class="panel-sub" style="margin:0;">No candidates have fallen through yet.</div>`}`;
+  panel.querySelectorAll(".fallen-candidate-row").forEach(row=>{
+    row.addEventListener("click", ()=> openDetailModal(row.dataset.id, detailModeFor(row.dataset.id), false, true));
+  });
+}
+
 function renderDashboardPanels(){
   renderPendingAssignments();
   renderKpis();
+  renderFallenCandidates();
   // 2026-12-01: aqui se llamaban renderSlaChart()/renderSlaMeter()/renderCompletionChart() (las 3
   // tarjetas de la pestaña SLA & Completion, eliminada) y renderAvgTtsChart() (Average Time To
   // Submit, eliminado a pedido de Nicolas). Ninguna de las 4 existe ya.
@@ -6868,7 +6911,7 @@ let ganttClientFilter = null;
 // constante es el bloque de max-height en renderGanttGroup(), que la lee directo (nunca un 4 fijo),
 // asi que queda consistente solo.
 // Nicolas, 2026-12-01: 8 -> 7 (cambio de opinion sobre el 8 de arriba).
-const GANTT_VISIBLE_ROWS = 7;
+const GANTT_VISIBLE_ROWS = 9;
 
 function ganttFmtDate(dt){ return dt.toLocaleDateString("en-US", {month:"short", day:"numeric"}); }
 function ganttAddDays(dt,n){ return new Date(dt.getTime()+n*86400000); }
@@ -7914,9 +7957,16 @@ function renderGanttGroup(key){
   // el nombre de quien esta viendo (viewerDefaultGanttRecruiter()) — si esa persona no tiene
   // ninguna req en esta tarjeta, su boton se agrega igual para que el filtro activo SIEMPRE se vea
   // (nunca una lista vacia sin ningun boton resaltado que explique por que); "All" queda a un clic.
+  // Nicolas, 2026-12-02: cada tarjeta y cada rango de fecha tiene su propio conjunto de reqs
+  // (allData). Antes el filtro de reclutador usaba todas las reqs activas del equipo, sin importar
+  // la tarjeta, asi que Placement mostraba los mismos numeros que Active Positions. Ahora solo
+  // aparece quien tenga al menos una req dentro de ESTA tarjeta y ESTE rango de fecha.
   const recruiterSet = new Set(allData.flatMap(p=>[p.recruiter, ...positionInvitees(p)]).filter(Boolean));
-  if(ganttRecruiterFilter) recruiterSet.add(ganttRecruiterFilter);
-  const recruiters = [...recruiterSet].sort();
+  const recruiterCardCount = (r)=> allData.filter(p=>positionInvolvesRecruiter(p, r)).length;
+  const recruiters = [...recruiterSet].filter(r=>recruiterCardCount(r)>0).sort();
+  // Si el reclutador elegido no tiene nada en esta tarjeta, el filtro se limpia en vez de dejar una
+  // lista vacia sin explicacion (mismo criterio que ganttRoleFilter justo abajo).
+  if(ganttRecruiterFilter && !recruiters.includes(ganttRecruiterFilter)) ganttRecruiterFilter = null;
   const roleSourceData = ganttRecruiterFilter ? allData.filter(p=>positionInvolvesRecruiter(p, ganttRecruiterFilter)) : allData;
   const roles = [...new Set(roleSourceData.map(p=>p.title).filter(Boolean))].sort();
   // Si el rol elegido ya no existe dentro del reclutador recien elegido, se limpia en vez de
@@ -7948,8 +7998,8 @@ function renderGanttGroup(key){
   // mismo criterio de "suya" que el propio filtro y Active Workload (positionInvolvesRecruiter():
   // dueño o invitado a ayudar). Sobre POSITIONS completo, no sobre la tarjeta abierta: es "cuanta
   // carga tiene", no "cuantas hay en esta vista" (eso ya lo dice el titulo del Progress Chart).
-  const recruiterActiveCount = (r)=> POSITIONS.filter(p=>isActivelyWorkedByUs(p) && positionInvolvesRecruiter(p, r)).length;
-  const allActiveCount = POSITIONS.filter(isActivelyWorkedByUs).length;
+  const recruiterActiveCount = recruiterCardCount;
+  const allActiveCount = allData.length;
   // Nicolas, 2026-11-11: antes `data` nunca se ordenaba aqui, se mostraba en el orden crudo en que
   // las filas viven en PositionsTable. Caso real que lo expuso: varias reqs de Maria
   // (RD-014/RD-015/RD-037/SE-008/SE-00?) comparten el mismo Kickoff Date exacto pero se crearon en
@@ -7979,8 +8029,8 @@ function renderGanttGroup(key){
       <div class="gantt-filter-group">
         <span class="gantt-filter-label">Recruiter</span>
         <div class="gantt-scope-toggle" id="ganttRecruiterToggle">
-          <button type="button" class="gantt-scope-btn${ganttRecruiterFilter ? "" : " active"}" data-recruiter="" title="${allActiveCount} active requisition${allActiveCount===1?"":"s"} across the whole team right now (On Hold, Filled, Hired and closed ones don't count as active).">All<span class="rec-active-count">${allActiveCount}</span></button>
-          ${recruiters.map(r=>{ const n = recruiterActiveCount(r); return `<button type="button" class="gantt-scope-btn${ganttRecruiterFilter===r ? " active" : ""}" data-recruiter="${escapeHtml(r)}" title="${escapeHtml(r)} has ${n} active requisition${n===1?"":"s"} right now, including any they're helping a teammate on (On Hold, Filled, Hired and closed ones don't count as active).">${recruiterDotHtml(r)}${escapeHtml(r)}<span class="rec-active-count">${n}</span></button>`; }).join("")}
+          <button type="button" class="gantt-scope-btn${ganttRecruiterFilter ? "" : " active"}" data-recruiter="" title="${allActiveCount} requisition${allActiveCount===1?"":"s"} in this card and time range, across the whole team.">All<span class="rec-active-count">${allActiveCount}</span></button>
+          ${recruiters.map(r=>{ const n = recruiterActiveCount(r); return `<button type="button" class="gantt-scope-btn${ganttRecruiterFilter===r ? " active" : ""}" data-recruiter="${escapeHtml(r)}" title="${escapeHtml(r)} has ${n} requisition${n===1?"":"s"} in this card and time range, including any they're helping a teammate on.">${recruiterDotHtml(r)}${escapeHtml(r)}<span class="rec-active-count">${n}</span></button>`; }).join("")}
         </div>
       </div>
       <div class="gantt-filter-group">
