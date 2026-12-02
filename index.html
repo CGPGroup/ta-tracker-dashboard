@@ -8064,14 +8064,14 @@ function renderKpis(){
   const funnelStats = [
     {key:"positions", label:"Positions", value:positionsForPeriod.length, positions:positionsForPeriod,
       desc: scopeWin
-        ? `Every requisition assigned (Kickoff) during ${scopeWin.label}, in any status.`
-        : "Every requisition ever assigned to this book, in any status."},
+        ? "Every requisition assigned during this period, whatever its status today."
+        : "Every requisition ever assigned, whatever its status today."},
     {key:"active", label:"Active Positions", value:activePositions.length, positions:activePositions,
       desc: scopeWin
         ? (isPastPeriod
-            ? `Active always means right now, never "back then" — ${scopeWin.label} already ended, so this is always 0 here. Check the current quarter or All time for the real active count.`
-            : `Currently being worked, right now — same as All time (a req doesn't stop being active just because you're looking at ${scopeWin.label}). Excludes Filled, Hired, both On Hold statuses, and closed outcomes.`)
-        : "Currently being worked — excludes Filled (the hiring manager already requested the offer), Hired, both On Hold statuses, and closed outcomes."},
+            ? "Active always shows what is being worked right now, so past periods show 0 here. Use the current quarter or All time."
+            : "Requisitions being worked right now, the same as All time.")
+        : "Requisitions being worked right now. Not counted: Filled (the offer is already requested), Hired (contract signed), On Hold, and closed outcomes."},
   ];
   // 5a tarjeta agregada 2026-09-25 (Nicolas, con los numeros reales delante: "tenemos 30
   // posiciones, pero solo 16 activas, 3 en potential placements y otras 7 en actual placements.
@@ -8098,18 +8098,8 @@ function renderKpis(){
   // exactos: On Hold, On Hold — Internal Candidates, Cancelled y Filled (Internal Hire) — o sea,
   // "pausada" o "cerrada sin un placement de Cornerstone". El nombre ahora nombra esos statuses
   // (los 2 On Hold juntos, igual que en la leyenda del Progress Chart), y la descripcion arranca
-  // con el desglose real por status de lo que esta contando ahora mismo, para que se lea de un
-  // vistazo sin abrir nada.
-  const otherBreakdown = [
-    ["On Hold", onHoldNow.filter(p=>p.status==="On Hold").length],
-    ["On Hold — Internal Candidates", onHoldNow.filter(p=>p.status==="On Hold — Internal Candidates").length],
-    ["Cancelled", closedElsewhere.filter(p=>p.status==="Cancelled").length],
-    [statusLabel("Filled (Internal Hire)"), closedElsewhere.filter(p=>p.status==="Filled (Internal Hire)").length],
-  ].filter(([,n])=>n>0).map(([l,n])=>`${n} ${l}`).join(" · ");
   const otherStat = {key:"other", label:"On Hold, Cancelled & Filled Internally", value:otherPositions.length, positions:otherPositions,
-    color:"var(--neutral)", desc: (otherBreakdown ? `${otherBreakdown}. ` : "") + (scopeWin
-      ? `Paused (On Hold) right now (0 if ${scopeWin.label} is a past period — see Active's note), plus any that actually closed without a Cornerstone placement during this period (lost/Cancelled, or filled by the client another way/Filled Internal Hire, wherever they were assigned). Not active.`
-      : "Paused (On Hold), or closed out without a Cornerstone placement — either lost (Cancelled) or filled by the client another way (Filled Internal Hire). Not active.")};
+    color:"var(--neutral)", desc: "Requisitions paused (On Hold) right now, or closed without a Cornerstone placement: cancelled, or filled by the client through another route (Filled Internally). Not counted as active."};
   // Nicolas, 2026-09-27, round 6: "eso es lo que nos toca explicar, a traves de añadir una
   // tarjeta nueva" — de las que cuentan arriba como Active/Potential/Filled/On Hold (siempre
   // "ahora mismo"), cuantas en realidad NO se asignaron durante este periodo especifico, sino
@@ -8136,36 +8126,26 @@ function renderKpis(){
   const reachedOffer = (p, c)=> !!(c.fillDate || c.offerSubStatus) || [...(p.remarksHistory||[]), ...(p.extra||[])].some(e=> typeof e.text === "string" && e.text.includes(c.name) && /offer|to filled/i.test(e.text));
   const postOfferWithdrawnOf = (p)=> (p.batchCandidates||[]).filter(c=> c.status === "Withdrawn" && reachedOffer(p, c));
   const postOfferWithdrawals = basePositions.filter(p=> postOfferWithdrawnOf(p).length > 0 && (!scopeWin || positionAssignedInWindow(p, scopeWin.start, scopeWin.end)));
-  const withdrawalsDesc = postOfferWithdrawals.flatMap(p=> postOfferWithdrawnOf(p).map(c=>{
-    const notes = candidateNoteEntries(p, c.name);
-    const last = notes.length ? notes[notes.length-1] : null;
-    const reason = last ? last.text.replace(CANDIDATE_NOTE_PREFIX(c.name), "").replace(CANDIDATE_NOTE_PREFIX_LEGACY(c.name), "") : "no reason logged";
-    return `${escapeHtml(c.name)} (${escapeHtml(p.id)}): ${escapeHtml(reason)}`;
-  })).join(" · ");
   const withdrawalsStat = {key:"withdrawals", label:"Withdrawals", value:postOfferWithdrawals.length, positions:postOfferWithdrawals,
-    color:"var(--critical)", desc: withdrawalsDesc
-      ? `Candidates who withdrew after the offer stage was reached. ${withdrawalsDesc}.`
-      : "Candidates who withdrew after the offer stage was reached. None so far."};
+    color:"var(--critical)", desc: "Requisitions where a candidate withdrew after the offer stage was reached."};
   const outcomeStats = [
     otherStat,
     withdrawalsStat,
     // 2026-12-02: statusLabel("Filled") = "Filled (Offers)" (Nicolas), la tarjeta se llama igual que el estado.
     {key:"potential", label:statusLabel("Filled"), value:potentialPlacements.length, positions:potentialPlacements,
-      color:"var(--stage-blue)", desc: scopeWin
-        ? `In the offer stage right now: the hiring manager requested the offer (Fill Date), and the contract isn't signed yet. Always 0 if ${scopeWin.label} is a past period, an offer in progress only means something right now. Offer letter, acceptance and pre-employment checks are steps inside this stage.`
-        : "In the offer stage: the hiring manager requested the offer (Fill Date), and the contract isn't signed yet. Offer letter, acceptance and pre-employment checks are steps inside this stage."},
+      color:"var(--stage-blue)", desc: scopeWin && isPastPeriod
+        ? "An offer in progress only means something right now, so past periods show 0 here."
+        : "The hiring manager has requested the offer, but the contract isn't signed yet. Offer letter, acceptance and pre-employment checks are steps inside this stage."},
     {key:"filled", label:"Hired", value:filledNow.length, positions:filledNow,
-      color:"var(--stage-teal)", desc: scopeWin
-        ? `Contract signed right now, waiting on the candidate's real Start Date to arrive. Always 0 if ${scopeWin.label} is a past period, same rule as Active/Filled/On Hold. Not yet a confirmed placement, even if a Start Date is already scheduled.`
-        : "Contract signed, waiting on the candidate's real Start Date to arrive. Not yet a confirmed placement, even if a Start Date is already scheduled."},
+      color:"var(--stage-teal)", desc: scopeWin && isPastPeriod
+        ? "Contracts signed right now, so past periods show 0 here."
+        : "Contract signed, waiting for the candidate's real start date to arrive. Not a confirmed placement yet, even if a start date is already scheduled."},
     {key:"actual", label:"Placements", value:actualPlacements.length, positions:actualPlacements,
-      color:"var(--good)", desc: scopeWin
-        ? `Confirmed placements whose candidate's Start Date has actually arrived, falling within ${scopeWin.label}. A future Start Date never counts here, and neither does a signed contract (Hired) on its own.`
-        : "Confirmed placements to date, by real Start Date already arrived — a running total, not a next step from the numbers on the left."},
+      color:"var(--good)", desc: "Confirmed placements: the candidate's real start date has arrived. A future start date doesn't count, and neither does a signed contract on its own."},
   ];
   if(isCurrentPeriod){
     outcomeStats.push({key:"carriedover", label:"Carried Over From Earlier Periods", value:carriedOverPositions.length, positions:carriedOverPositions,
-      color:"var(--brand)", desc:`Of every number above (Active, Filled, Hired, On Hold, Cancelled & Filled Internally, Placements), ${carriedOverPositions.length} were actually assigned before ${scopeWin.label} started, no matter how they turned out — this just says where they came from.`});
+      color:"var(--brand)", desc:"Requisitions from the cards above that were assigned before this period started, whatever their outcome."});
   }
   const maxVal = funnelStats[0].value || 1;
   const allStats = [...funnelStats, ...outcomeStats];
@@ -16701,7 +16681,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.3";
+const APP_VERSION = "2026-12-02.4";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
