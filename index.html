@@ -1039,8 +1039,7 @@
      panel no cambia (el recuadro es solo presentacion). */
   #sidebarWorkload, #sidebarAttention { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface-1); margin-top: 10px; }
   .shell.sidebar-collapsed #sidebarWorkload, .shell.sidebar-collapsed #sidebarAttention { border-color: transparent; background: transparent; padding: 0; }
-  .workload-breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 11px; color: var(--text-muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-  .workload-breakdown-item { white-space: nowrap; }
+  .workload-breakdown { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 10.5px; color: var(--text-muted); margin-top: 4px; }
   .workload-breakdown-item.zero { opacity: 0.45; }
   .workload-breakdown-item b { color: var(--text-primary); font-weight: 700; }
   .shell.sidebar-collapsed .sidebar-section { padding-top: 0; border-top-color: transparent; }
