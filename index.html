@@ -211,7 +211,7 @@
      de 88px + 2 huecos de 6px necesitan 276px. 316px es el ancho minimo que da 3 por fila sin tocar
      las tarjetas. Una sola variable para el ancho del panel y el margin-left de .main (antes 232px repetido
      en las 2 reglas, que tenian que moverse juntas a mano). */
-  :root { --sidebar-w: 316px; }
+  :root { --sidebar-w: 360px; }
   .sidebar {
     width: var(--sidebar-w); flex: none;
     background: var(--sidebar-bg);
@@ -7609,42 +7609,11 @@ function renderGanttInsights(containerId, positions, key){
     container.innerHTML = "";
     return;
   } else {
-    // SLA Breakdown — Nicolas, 2026-10-02: "no puede contar unicamente las que estan basadas en
-    // el concepto de active, sino en general, no?" (ej. un req en Offer Request o pausado On
-    // Hold que ya esta fuera de SLA no deberia desaparecer del numero solo porque ya no es
-    // "trabajo activo"). A diferencia de las 3 barras de SLA Health (siempre "activas" globales,
-    // ver renderSlaChart()), este mini-chart usa `positions` TAL CUAL — exactamente lo que esta
-    // sesion del Gantt ya esta mostrando, sin ningun filtro adicional de "active" encima.
-    // attentionInfo() ya calcula el peor status entre TTS/TTF/TTH (y cual metrica es la
-    // responsable) — reusado aca tal cual, nunca reinventado.
-    const slaBuckets = {within:[], risk:[], out:[], none:[]};
-    positions.forEach(p=>{ slaBuckets[attentionInfo(p).worst].push(p); });
-    const slaTotal = positions.length || 1;
-    const slaSeg = (k)=> `<div class="clickable-stat" data-sla="${k}" style="width:${(slaBuckets[k].length/slaTotal*100).toFixed(2)}%; background:${gradientFill(STATUS_META[k].color)};"></div>`;
-    const slaPart = (k)=> slaBuckets[k].length ? `<span class="clickable-stat" data-sla="${k}">${slaBuckets[k].length} ${STATUS_WORD[k].toLowerCase()}</span>` : "";
-    const slaPartsHtml = ["within","risk","out","none"].map(slaPart).filter(Boolean).join(" · ") || "Nothing shown";
-
-    firstTwoChartsHtml = `
-      <div class="gantt-mini-chart">
-        <div class="gantt-mini-title">SLA Breakdown — This View</div>
-        <div class="gantt-mini-sub">Every position shown in this Progress Chart session right now, by overall SLA status (the worst of Time To Submit/Fill/Hire) — no active-only filter, so a paused, Filled (offer stage) or Hired-but-not-started position that's already behind still counts.</div>
-        <div class="stackbar" id="ganttSlaBar">${["within","risk","out","none"].map(slaSeg).join("")}</div>
-        <div class="stackbar-counts" id="ganttSlaCounts">${slaPartsHtml} out of ${positions.length} shown</div>
-      </div>`;
-    wireFirstTwoCharts = ()=>{
-      container.querySelectorAll("#ganttSlaBar .clickable-stat, #ganttSlaCounts .clickable-stat").forEach(el=>{
-        el.addEventListener("click", ()=>{
-          const bucket = el.dataset.sla;
-          const matches = slaBuckets[bucket];
-          openQuickList(`${STATUS_WORD[bucket]} — This View`, `${matches.length} position${matches.length===1?"":"s"}`, matches, null, (p)=>{
-            const info = attentionInfo(p);
-            return slaChip(info.worstKey ? info.s[info.worstKey] : {status:"none"}, info.worstKey);
-          });
-        });
-      });
-    };
+    // 2026-12-02 (Nicolas): el mini-chart "SLA Breakdown" se quita de todas las tarjetas que no son
+    // Positions/Active. Ya no se dibuja nada debajo del Progress Chart.
+    container.innerHTML = "";
+    return;
   }
-
   // 2026-12-01 (Nicolas): aqui vivia tambien el mini-chart "Position By Location/Work Arrangement"
   // (barras por pais y por modalidad, con su propio arreglo del 2026-10-02 para las tarjetas que no
   // son Positions/Active). Eliminado a pedido suyo. Queda un solo mini-chart por tarjeta (Active
