@@ -4314,7 +4314,7 @@ const NOT_ACTIVELY_WORKED = ["Filled","Hired","On Hold","On Hold - Internal Cand
 // TERMINAL/NOT_ACTIVELY_WORKED arriba.
 function isActivelyWorkedByUs(p){
   return !TERMINAL.includes(p.status) && !NOT_ACTIVELY_WORKED.includes(p.status)
-    && (!p.recruiter || typeof RECRUITERS === "undefined" || RECRUITERS.includes(p.recruiter));
+    && (!p.recruiter || typeof RECRUITERS === "undefined" || RECRUITERS.includes(p.recruiter) || positionCreditHolders(p).size > 0);
 }
 // Nicolas, 2026-11-11, corregido el mismo dia: "es en orden descendente... primero las mas
 // recientes se ven arriba y las mas antiguas abajo" (su pedido original decia ascendente, pero esa
@@ -16917,7 +16917,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.11";
+const APP_VERSION = "2026-12-02.12";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
