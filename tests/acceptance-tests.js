@@ -1,7 +1,8 @@
 // Pruebas de aceptacion del tracker. Cada prueba verifica una regla del skill (Irth Recruiting Workflows)
 // o un comportamiento que Nicolas pidio. Se corren en la consola de la pagina ya cargada (demo o en vivo):
-//   1. Pega este archivo completo en la consola y presiona Enter.
-//   2. Luego escribe: runAcceptanceTests()
+//   1. Abre la pagina del tracker y la consola del navegador (F12).
+//   2. Pega este archivo completo y presiona Enter.
+//   3. Escribe: runAcceptanceTests()
 // Devuelve una lista PASS/FAIL. Si alguna falla, la regla no se esta cumpliendo y hay que revisarla.
 function runAcceptanceTests(){
   const results = [];
@@ -24,53 +25,57 @@ function runAcceptanceTests(){
       {date: daysFromToday(10), time: "09:00", type: "action", author: "Test", text: "Ana's status changed from Hiring Manager Review to Technical Interview."},
       {date: daysFromToday(0), time: "09:00", type: "candidateNote", author: "Test", text: "Remark logged for Ana: follow-up sent."}
     ], extra: []};
-    const c = {id: "c1", name: "Ana", status: "Technical Interview"};
-    return candidateFeedbackCadence(p, c).overdue === true;
+    return candidateFeedbackCadence(p, {id: "c1", name: "Ana", status: "Technical Interview"}).overdue === true;
   });
 
-  // 4. Handover: el credito es de quien movio al candidato a la primera entrevista, no del dueño actual.
-  check("placement credit goes to who moved the candidate to the first interview", () => {
-    const p = {id: "TEST-2", recruiter: "David", batchCandidates: [], remarksHistory: [
-      {date: daysFromToday(5), time: "09:00", type: "action", author: "Nicolas", text: "Ana's status changed from Submitted to Hiring Manager Review."},
-      {date: daysFromToday(3), time: "09:00", type: "action", author: "Nicolas", text: "Ana's status changed from Hiring Manager Review to Technical Interview."}
+  // 4. Sin handover no hay credito extra: el rol solo aparece a su dueño.
+  check("no handover: only the owner sees the requisition", () => {
+    const p = {id: "TEST-2", recruiter: "David", batchCandidates: [{id: "c2", name: "Ana", status: "Technical Interview"}], remarksHistory: [
+      {date: daysFromToday(4), time: "09:00", type: "action", author: "Nicolas", text: "Ana's status changed from Hiring Manager Review to Technical Interview."}
     ], extra: []};
-    const c = {id: "c2", name: "Ana", status: "Technical Interview", addedBy: "Nicolas"};
-    return candidateCreditOwner(p, c) === "Nicolas";
+    return positionInvolvesRecruiter(p, "David") === true && positionInvolvesRecruiter(p, "Nicolas") === false;
   });
 
-  // 5. Handover: el reclutador de credito ve el rol en su filtro aunque el dueño actual sea otra persona.
-  check("credit holder sees a handed-over requisition", () => {
-    const p = {id: "TEST-3", recruiter: "David", batchCandidates: [{id: "c3", name: "Ana", status: "Technical Interview", addedBy: "Nicolas"}], remarksHistory: [
-      {date: daysFromToday(2), time: "09:00", type: "action", author: "Nicolas", text: "Ana's status changed from Submitted to Technical Interview."}
+  // 5. Handover con primera entrevista ANTES del traspaso: el original conserva el candidato y el rol.
+  check("handover after first interview: original keeps the requisition", () => {
+    const p = {id: "TEST-3", recruiter: "Pratik", handoffFrom: "David", handoffDate: daysFromToday(2), batchCandidates: [{id: "c3", name: "Ana", status: "Technical Interview"}], remarksHistory: [
+      {date: daysFromToday(6), time: "09:00", type: "action", author: "David", text: "Ana's status changed from Hiring Manager Review to Technical Interview."}
     ], extra: []};
-    return positionInvolvesRecruiter(p, "Nicolas") === true && positionInvolvesRecruiter(p, "David") === true;
+    return positionInvolvesRecruiter(p, "David") === true && positionInvolvesRecruiter(p, "Pratik") === true;
   });
 
-  // 6. Handover: la etiqueta dice "Handover to" con el reclutador actual.
+  // 6. Handover con primera entrevista DESPUES del traspaso: el original ya no ve el rol.
+  check("handover before first interview: original does not keep it", () => {
+    const p = {id: "TEST-4", recruiter: "Pratik", handoffFrom: "David", handoffDate: daysFromToday(6), batchCandidates: [{id: "c4", name: "Ana", status: "Technical Interview"}], remarksHistory: [
+      {date: daysFromToday(2), time: "09:00", type: "action", author: "Pratik", text: "Ana's status changed from Hiring Manager Review to Technical Interview."}
+    ], extra: []};
+    return positionInvolvesRecruiter(p, "David") === false && positionInvolvesRecruiter(p, "Pratik") === true;
+  });
+
+  // 7. Handover: la etiqueta dice "Handover to" con el reclutador actual.
   check("handover label reads 'Handover to <current recruiter>'", () => {
-    const p = {id: "TEST-4", title: "Role", recruiter: "Pratik Kurhekar", handoffFrom: "Nicolas", handoffAcceptedDate: daysFromToday(1), batchCandidates: [], remarksHistory: [], extra: []};
+    const p = {id: "TEST-5", title: "Role", recruiter: "Pratik Kurhekar", handoffFrom: "Nicolas", handoffAcceptedDate: daysFromToday(1), batchCandidates: [], remarksHistory: [], extra: []};
     return posLabel(p).includes("Handover to Pratik Kurhekar");
   });
 
-  // 7. Cuarentena: una fila con Position ID invalido se aparta y no entra al tracker.
+  // 8. Cuarentena: una fila con Position ID invalido se aparta y no entra al tracker.
   check("malformed Position ID is quarantined, valid row kept", () => {
     const headers = ["Position ID", "Position Title", "Client", "Hiring Manager", "Recruiter", "Status"];
-    const rows = [["SE-001","A","C","H","R","Submitted"], ["??", "B", "C", "H", "R", "Submitted"]];
-    const kept = quarantinePositionRows(headers, rows);
+    const kept = quarantinePositionRows(headers, [["SE-001","A","C","H","R","Submitted"], ["??", "B", "C", "H", "R", "Submitted"]]);
     return kept.length === 1 && SCHEMA_QUARANTINE.rows.length === 1 && SCHEMA_QUARANTINE.rows[0].sheetRow === 3;
   });
 
-  // 8. Cuarentena: si falta una columna requerida, queda registrada para revision.
+  // 9. Cuarentena: si falta una columna requerida, queda registrada para revision.
   check("missing required column is recorded for review", () => {
     quarantinePositionRows(["Position ID", "Position Title"], [["SE-001", "A"]]);
     return SCHEMA_QUARANTINE.missing.includes("Recruiter") && SCHEMA_QUARANTINE.missing.includes("Status");
   });
 
-  // 9. Filtro de codigo en el tracker: un codigo que no existe no muestra filas.
-  check("job code filter returns nothing for an unknown code", () => {
-    const ids = POSITIONS.map(p => normalizeJobCode(p.id));
-    return !ids.includes(normalizeJobCode("ZZ-999"));
-  });
+  // 10. Filtro de codigo: un codigo que no existe no coincide con ninguna req.
+  check("job code filter matches nothing for an unknown code", () => !POSITIONS.map(p => normalizeJobCode(p.id)).includes(normalizeJobCode("ZZ-999")));
+
+  // 11. Nombre de estado: la posicion usa "Client Review" (el mismo nombre del skill).
+  check("position status name is 'Client Review' (matches the skill)", () => STATUS_ORDER.includes("Client Review") && !STATUS_ORDER.includes("Client Interview"));
 
   const passed = results.filter(r => r.ok).length;
   console.table(results);

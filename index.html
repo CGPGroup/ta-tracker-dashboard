@@ -3165,7 +3165,7 @@
 // STAGE_COLORS/STAGE_WEIGHT (mismo valor que Intake Pending, representan el mismo punto real del
 // proceso por dos caminos distintos) y el auto-avance en el onSave de "Waive Intake Meeting".
 // CORREGIDO 2026-09-21 (Nicolas): Technical/Hiring Manager/Executive Review NO son 3 statuses
-// separados a nivel de REQ (no hay un orden fijo real entre ellos) - colapsan en un solo "Client Interview". El detalle de en cual ronda
+// separados a nivel de REQ (no hay un orden fijo real entre ellos) - colapsan en un solo "Client Review". El detalle de en cual ronda
 // especifica esta cada candidato vive a nivel de CANDIDATO (ver BATCH_CANDIDATE_STATUSES), el req
 // solo refleja "hay al menos un candidato entrevistandose con el cliente" - ver
 // CANDIDATE_STATUS_TO_POSITION_STATUS/updateCandidateStatus() para como se deriva automaticamente.
@@ -3252,13 +3252,13 @@
 //     sub-estado de Sourcing, y Active sourcing el segundo (en cuanto el Spott Job queda logueado, el
 //     mismo gate de siempre, REQUIRES_SPOTT_JOB_LOGGED). Ver sourcingSubStatus().
 //   - Submitted (se muestra "Submission", Nicolas 2026-12-01: "Submitted" es del candidato, no del rol;
-//     ver STATUS_DISPLAY) | ninguno. Client Review (guardado "Client Interview") | ninguno. Filled | los
+//     ver STATUS_DISPLAY) | ninguno. Client Review (guardado "Client Review") | ninguno. Filled | los
 //     5 sub-estados de la oferta (sin cambios). Hired | ninguno. Placed | ninguno.
 // Fuera del flujo, sin cambios: On Hold, On Hold Internal Candidates, Filled (Internal Hire), Cancelled.
 // Las filas viejas del Excel con los 4 valores retirados se LEEN con su equivalente nuevo (ver
 // normalizeLegacyIntakeStage(), solo en memoria) y se pueden persistir a mano con
 // migrateLegacyIntakeStatuses_20261201().
-const STATUS_ORDER = ["Assigned","Kickoff","Intake Meeting","Sourcing","Submitted","Client Interview","Filled","Hired","Placed","Filled (Internal Hire)","On Hold","On Hold - Internal Candidates","Cancelled"];
+const STATUS_ORDER = ["Assigned","Kickoff","Intake Meeting","Sourcing","Submitted","Client Review","Filled","Hired","Placed","Filled (Internal Hire)","On Hold","On Hold - Internal Candidates","Cancelled"];
 // 2026-12-01 (v3.12): los 4 valores de status que el skill retiro, con el valor del modelo nuevo con el
 // que se leen. Una sola tabla para normalizeLegacyIntakeStage() y la migracion manual.
 //   - Intake Meeting Requested / Intake Pending -> Intake Meeting (antes y despues de la reunion; los dos
@@ -3496,9 +3496,9 @@ const STATUS_DISPLAY = {
   // 2026-12-01, misma auditoria: el skill dice literal "Client Review (hoy el tracker lo llama
   // 'Client Interview')... significa que el rol ya tiene al menos un candidato aprobado para ser
   // entrevistado por cualquier stakeholder" (06-tracker.md). Display-only, el valor guardado sigue
-  // siendo "Client Interview" (renombrarlo exigiria migrar cada fila del Excel y CANDIDATE_STATUS_
+  // siendo "Client Review" (renombrarlo exigiria migrar cada fila del Excel y CANDIDATE_STATUS_
   // TO_POSITION_STATUS, mismo criterio que "Intake Pending"/"Intake Held" arriba).
-  "Client Interview": "Client Review",
+  "Client Review": "Client Review",
   // 2026-12-01, misma auditoria: el skill lo nombra "On Hold Internal Candidates" (06-tracker.md,
   // 18-slas.md punto 10); el valor guardado lleva una raya larga ("On Hold - Internal
   // Candidates"), que ademas va contra la regla de estilo de Nicolas y del skill (SKILL.md regla 8:
@@ -3658,7 +3658,7 @@ const STAGE_COLORS = {
   // libre - Submitted (que antes necesitaba un color-mix porque --seq-500 ya estaba tomado por
   // Screening) ahora lo usa directo, sin necesidad de mezclar dos rampas.
   "Submitted": "var(--seq-500)",
-  "Client Interview": "var(--seq-600)",
+  "Client Review": "var(--seq-600)",
   // 2026-12-01: aqui vivia "Offer Request": "var(--warning)". Ya no es un estado (se fundio en Filled,
   // ver STATUS_ORDER).
   // Nicolas: "no entiendo por que si el card es Filled, las barras no muestran el periodo de
@@ -3786,31 +3786,32 @@ function positionInvitees(p){
 // ayudante tambien (pedido explicito de Nicolas), sin dejar de contar para su dueño.
 function positionInvolvesRecruiter(p, name){
   if(!p || !name) return false;
-  return p.recruiter === name || positionInvitees(p).includes(name);
+  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name);
 }
-// 2026-12-02 (Nicolas, handover): quien se queda con el credito de un candidato NO es el dueño actual del
-// rol, sino quien movio al candidato a la PRIMERA etapa de entrevista (Technical/Hiring Manager/etc.). Si
-// Nicolas lo submitio y David agendo la primera entrevista, el placement es de David. Si Nicolas llevo al
-// candidato hasta la primera entrevista y David lo siguio hasta el offer, el placement sigue siendo de
-// Nicolas. Sin ninguna entrevista registrada, el credito es Added By (quien lo subio).
-function candidateCreditOwner(p, c){
+// 2026-12-02 (Nicolas): la regla de credito solo aplica cuando hay HANDOVER. Sin handover, el dueño del rol
+// es el dueño de todo, y no hace falta ningun dato extra. Con handover: si el reclutador original (Handoff
+// From) llevo al candidato a la primera etapa de entrevista ANTES de la fecha del traspaso, ese candidato
+// sigue siendo suyo y el rol le aparece en Active mientras el candidato siga vivo. Si la primera entrevista
+// fue despues del traspaso, es del nuevo reclutador y no hay nada que mostrar al original.
+function firstInterviewEntry(p, c){
   const marker = `${c.name}'s status changed from `;
   const firsts = positionActivityEntries(p)
     .filter(e => e.type === "action" && typeof e.text === "string" && e.text.startsWith(marker) && e.author)
     .map(e => ({e, to: (candidateStatusChangeCore(e.text, c.name).match(/ to ([^.]+)\.$/) || [])[1]}))
     .filter(x => x.to && isInterviewCandidateStatus(x.to))
     .sort((a,b) => a.e.date < b.e.date ? -1 : a.e.date > b.e.date ? 1 : 0);
-  if(firsts.length) return firsts[0].e.author;
-  return c.addedBy || null;
+  return firsts.length ? {date: firsts[0].e.date, author: firsts[0].e.author} : null;
 }
-// Recruiters con credito vivo en esta req: los que tienen un candidato en entrevista o ya colocado. Asi
-// una req con handover sigue apareciendo en las Active de quien todavia tiene un candidato vivo ahi.
+// Originales que conservan un candidato vivo en esta req por haberla llevado antes del traspaso.
 function positionCreditHolders(p){
   const holders = new Set();
+  if(!p.handoffFrom) return holders;
+  const cutoff = p.handoffDate || p.handoffAcceptedDate;
+  if(!cutoff) return holders;
   (p.batchCandidates || []).forEach(c => {
     if(!(isInterviewCandidateStatus(c.status) || c.status === "Filled" || c.status === "Hired")) return;
-    const owner = candidateCreditOwner(p, c);
-    if(owner) holders.add(owner);
+    const first = firstInterviewEntry(p, c);
+    if(first && first.author === p.handoffFrom && first.date < cutoff) holders.add(p.handoffFrom);
   });
   return holders;
 }
@@ -5447,7 +5448,7 @@ function candidateStatusTone(status){
 // A que status del REQ empuja un status de candidato (reemplaza las lecturas directas de
 // CANDIDATE_STATUS_TO_POSITION_STATUS): cualquier ronda de entrevista -> Client Interview (Client Review).
 function candidateStatusToPositionStatus(status){
-  return CANDIDATE_STATUS_TO_POSITION_STATUS[status] || (isInterviewCandidateStatus(status) ? "Client Interview" : null);
+  return CANDIDATE_STATUS_TO_POSITION_STATUS[status] || (isInterviewCandidateStatus(status) ? "Client Review" : null);
 }
 // El remark de Activity de un cambio de status de candidato es "<nombre>'s status changed from X to Y."
 // y, si Y es una ronda, una segunda frase "<nombre> goes to Y[ with Z]." (ver updateCandidateStatus()).
@@ -5466,7 +5467,7 @@ const BATCH_CANDIDATE_STATUS_TONE = {
   "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Keep Warm / Hold": "risk",
 };
 // Mapea el status de un candidato individual al status del REQ que deberia empujar hacia adelante
-// (ver updateCandidateStatus()) - Technical/Hiring/Executive colapsan en un solo "Client Interview"
+// (ver updateCandidateStatus()) - Technical/Hiring/Executive colapsan en un solo "Client Review"
 // a nivel de req (no hay un orden fijo real entre esas 3, ver STATUS_ORDER), Offer Request es 1:1.
 // Hiring Manager Review/Rejected/Withdrawn/Keep Warm no empujan nada (no representan progreso
 // hacia una etapa nueva del req).
@@ -5475,10 +5476,10 @@ const BATCH_CANDIDATE_STATUS_TONE = {
 // justifica (18-slas.md: Filled empieza en el Offer Request), nunca por este mapa, que solo avanza el
 // status sin ninguna fecha detras.
 const CANDIDATE_STATUS_TO_POSITION_STATUS = {
-  "Technical Interview": "Client Interview",
-  "Hiring Manager Interview": "Client Interview",
-  "Executive Review": "Client Interview",
-  "HR Review": "Client Interview",
+  "Technical Interview": "Client Review",
+  "Hiring Manager Interview": "Client Review",
+  "Executive Review": "Client Review",
+  "HR Review": "Client Review",
 };
 // Seguimiento del feedback por candidato. REESCRITO 2026-12-02 contra el skill (antes citaba el texto
 // del master prompt, "Feedback SLA: 1-3 dias habiles, pestaña Review de Workable"). 18-slas.md punto 7:
@@ -6546,7 +6547,7 @@ function jobCreationEnteredDateStr(p){
   return String(v).slice(0,10);
 }
 // Estados en los que un req ya paso por Sourcing (06-tracker.md: Sourcing y todo lo que le sigue).
-const SOURCING_OR_LATER_STATUSES = ["Sourcing","Submitted","Client Interview","Filled","Hired","Placed"];
+const SOURCING_OR_LATER_STATUSES = ["Sourcing","Submitted","Client Review","Filled","Hired","Placed"];
 // NUEVO 2026-12-02 (BUG REAL de CE-034/035/036, ver la rama TTS de slaFor()): la fecha REAL en que el req
 // entro a Sourcing, una sola fuente de verdad para el reloj del TTS (ttsClock()), el paso Sourcing del
 // Requisition Flow, el tramo Sourcing del Progress Chart, el "N days in this stage" del status y la celda
@@ -7030,7 +7031,7 @@ function ganttSegments(p){
   const sourcingLogDate = parseD(sourcingEnteredDateStr(p));
   const sourcingDate = sourcingLogDate || introDone;
   const submitDate = parseD(p.submit);
-  const ciDateStr = findStatusTransitionDate(p, "Client Interview");
+  const ciDateStr = findStatusTransitionDate(p, "Client Review");
   const ciDateRaw = ciDateStr ? parseD(ciDateStr) : null;
   const ciDate = (ciDateRaw && submitDate && ciDateRaw > submitDate) ? ciDateRaw : null;
   const close = ganttCloseDate(p);
@@ -7050,7 +7051,7 @@ function ganttSegments(p){
     // reunion ya sostenida no esta en Sourcing (antes ese tramo lo ocupaba "Intake Held").
     ...((sourcingLogDate || !["Assigned","Kickoff","Intake Meeting"].includes(p.status)) ? [{key:"Sourcing", date:sourcingDate}] : []),
     {key:"Submitted", date:submitDate},
-    {key:"Client Interview", date:ciDate},
+    {key:"Client Review", date:ciDate},
     // 2026-11-30 (split Filled -> Hired -> Placed): Filled (p.fill) y Hired (p.hire = contrato
     // firmado) ya tienen fecha real propia, sin estos 2 checkpoints, un req Placed (terminal, que
     // NO pasa por la re-etiqueta del ultimo tramo de mas abajo) se quedaba con el ultimo tramo
@@ -7336,7 +7337,7 @@ function ganttParentStages(){
     {label: statusLabel("Intake Meeting"), color: "var(--seq-300)", statuses: ["Intake Meeting"], title: `${statusLabel("Intake Meeting")}: the Kickoff Note requested it; it moves to Sourcing on its own the business day after the Intake Meeting (put it On Hold by hand if something mandatory, like compensation, is missing)`},
     {label: statusLabel("Sourcing"), color: "var(--seq-400)", statuses: ["Sourcing"], title: `${statusLabel("Sourcing")}: ${SOURCING_SUB_STEPS.join(", then ")} (once the Spott Job is logged)`},
     {label: statusLabel("Submitted"), color: "var(--seq-500)", statuses: ["Submitted"], title: `${statusLabel("Submitted")}: at least one candidate submitted to the hiring manager, none approved for interviews yet`},
-    {label: statusLabel("Client Interview"), color: "var(--seq-600)", statuses: ["Client Interview"]},
+    {label: statusLabel("Client Review"), color: "var(--seq-600)", statuses: ["Client Review"]},
     {label: statusLabel("Filled"), color: "var(--stage-blue)", statuses: ["Filled"], title: `${statusLabel("Filled")}: the hiring manager requested the offer (Fill Date), until the contract is signed`},
     {label: statusLabel("Hired"), color: "var(--stage-teal)", statuses: ["Hired"], title: `${statusLabel("Hired")}: contract signed, waiting on the candidate's start date`},
     {label: statusLabel("Placed"), color: "var(--good)", diamond: true, statuses: ["Placed"], title: `${statusLabel("Placed")}: the candidate actually started (final outcome, marked with a diamond at the end of the bar)`},
@@ -8312,7 +8313,7 @@ const STAGE_WEIGHT = {
   "Intake Meeting": 0.5,
   "Sourcing": 1.0,
   "Submitted": 1.0,
-  "Client Interview": 1.0,
+  "Client Review": 1.0,
 };
 // BUG REAL DE DISEÑO 2026-09-26 (Nicolas: "David tiene 9 reqs, pero es como si por workload en
 // realidad tuviera 5.5... eso basicamente significa que se le podrian agregar hasta 6.5 mas como
@@ -9217,7 +9218,7 @@ function positionOfferStep(p){
 // pero que ya no esta en la lista (renombrada/quitada, o una de las 4 fijas de antes) se agrega al final,
 // para que ningun candidato desaparezca del diagrama.
 function clientReviewRounds(p){
-  if(p.status !== "Client Interview") return null;
+  if(p.status !== "Client Review") return null;
   const interviewing = (p.batchCandidates||[]).filter(c=> c && !c.closedForPositionId && isInterviewCandidateStatus(c.status));
   // Un pill por TIPO usado por este req (un tipo repetido junta sus entrevistadores), en su orden, mas los
   // tipos donde todavia hay candidatos pero que este req ya no usa.
@@ -9343,9 +9344,9 @@ function buildFlowSteps(p){
     pendingNote:"No candidate submitted yet",
   });
   steps.push({
-    // 2026-12-01: "Client Interview" se muestra "Client Review" (skill, ver STATUS_DISPLAY); la
+    // 2026-12-01: "Client Review" se muestra "Client Review" (skill, ver STATUS_DISPLAY); la
     // hora busca los 2 textos, el viejo y el nuevo.
-    key:"clientInterview", stage:"Client Interview", label:statusLabel("Client Interview"), date: findStatusTransitionDate(p,"Client Interview"), color:STAGE_COLORS["Client Interview"],
+    key:"clientInterview", stage:"Client Review", label:statusLabel("Client Review"), date: findStatusTransitionDate(p,"Client Review"), color:STAGE_COLORS["Client Review"],
     time: findActivityTime(p, t=>t.includes("to Client Interview") || t.includes("to Client Review")),
     pendingNote:"No candidate advanced yet",
   });
@@ -11092,7 +11093,7 @@ document.addEventListener("click", (e)=>{
 // 2026-12-01: "Offer Request" sale de las 3 listas (ya no es un estado, se fundio en Filled).
 // 2026-12-01 (v3.12): "Job Creation" sale de la lista (ya no es un estado, es el primer sub-estado de
 // Sourcing). El gate en si (reunion sostenida o cuestionario respondido) no cambia.
-const REQUIRES_INTAKE_HELD = ["Sourcing", "Submitted", "Client Interview", "Filled", "Hired", "Placed"];
+const REQUIRES_INTAKE_HELD = ["Sourcing", "Submitted", "Client Review", "Filled", "Hired", "Placed"];
 // Nicolas, 2026-10-01, corrigiendome: "Job Creation" es un status REAL en STATUS_ORDER (no un
 // sub-paso dentro de Intake Pending/Waived como lo habia construido antes) - el req entra ahi
 // automaticamente al confirmar el envio de las notas del intake (ver confirmIntakeSummarySent()),
@@ -11103,7 +11104,7 @@ const REQUIRES_INTAKE_HELD = ["Sourcing", "Submitted", "Client Interview", "Fill
 // salir de Sourcing mientras sigue en Job creation (sin Spott Job) hacia Submission o cualquier estado
 // posterior, a mano, exige el Spott Job. Sourcing sale de la lista (entrar a Sourcing ES entrar a Job
 // creation, que justamente es crear ese job).
-const REQUIRES_SPOTT_JOB_LOGGED = ["Submitted", "Client Interview", "Filled", "Hired", "Placed"];
+const REQUIRES_SPOTT_JOB_LOGGED = ["Submitted", "Client Review", "Filled", "Hired", "Placed"];
 // 2026-09-18, Nicolas: mismo principio que Compensation->Log Batch - no tiene sentido entrevistar,
 // hacer una oferta, o marcar un placement si nunca se sometio ningun candidato para este req. Solo
 // bloquea transiciones NUEVAS hechas desde la UI (dropdown o Next Step) - datos ya existentes en
@@ -11111,7 +11112,7 @@ const REQUIRES_SPOTT_JOB_LOGGED = ["Submitted", "Client Interview", "Filled", "H
 // REQUIRES_INTAKE_HELD nunca revisa reqs que ya estan mas adelante.
 // 2026-12-01: antes REQUIRES_BATCH_LOGGED ("al menos un batch logueado"); renombrado con el modelo
 // de envios individuales (skill v3.0: "ahora se envia de a uno"), misma lista de estados.
-const REQUIRES_SUBMITTED_CANDIDATE = ["Submitted", "Client Interview", "Filled", "Hired", "Placed"];
+const REQUIRES_SUBMITTED_CANDIDATE = ["Submitted", "Client Review", "Filled", "Hired", "Placed"];
 // CUESTIONARIO ESCRITO COMO SUB-ESTADO DE KICKOFF (2026-12-01, skill v3.12). Aqui vivia
 // openWaiveIntakeModal() ("Intake Via Written Questionnaire (Last Resort)"): UN modal que guardaba la
 // razon, la fecha, la captura de las respuestas y pasaba el req al estado "Intake Meeting Waived", todo de
@@ -12431,7 +12432,7 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
           tp.fill = null;
           tp.offerRequestDate = null;
           tp.offerSubStatus = null;
-          const declineRemark = `Status changed from ${statusLabel(tpFrom)} to ${statusLabel(fallback)} (automatic - ${c.name}, the candidate holding this requisition's offer, ${newStatus==="Rejected"?"was rejected":"withdrew, including declining the offer"}; ${fallback==="Client Interview" ? "other candidates are still in process" : "no other candidate is in process, back to sourcing"}${clearedFill ? `; the Fill Date ${clearedFill} belonged to that offer and was cleared` : ""}).`;
+          const declineRemark = `Status changed from ${statusLabel(tpFrom)} to ${statusLabel(fallback)} (automatic - ${c.name}, the candidate holding this requisition's offer, ${newStatus==="Rejected"?"was rejected":"withdrew, including declining the offer"}; ${fallback==="Client Review" ? "other candidates are still in process" : "no other candidate is in process, back to sourcing"}${clearedFill ? `; the Fill Date ${clearedFill} belonged to that offer and was cleared` : ""}).`;
           tp.extra = tp.extra || [];
           tp.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: declineRemark});
           if(isConnected()){
@@ -12548,7 +12549,7 @@ function fallbackStatusFromOwnCandidates(tp, excludeCandidateId){
   let best = null;
   for(const x of cands){
     // 2026-12-01: candidateStatusToPositionStatus() (cualquier ronda configurada cuenta, no solo las 4 fijas).
-    const mapped = candidateStatusToPositionStatus(x.status) || (x.status === "Hiring Manager Review" ? "Client Interview" : null);
+    const mapped = candidateStatusToPositionStatus(x.status) || (x.status === "Hiring Manager Review" ? "Client Review" : null);
     if(mapped && (!best || STATUS_ORDER.indexOf(mapped) > STATUS_ORDER.indexOf(best))) best = mapped;
   }
   if(best) return best;
@@ -12594,7 +12595,7 @@ async function applyPlacedCandidate(sourceP, c, targetP){
 // Nicolas (2026-09-21): "más que el req deba moverse a alguno de esos estados [a mano], debe
 // ser el candidato en realidad - si alguno de los candidatos está en esa etapa debemos ponerle
 // ese nombre al status general del req." El status del req ya no se elige a mano entre
-// Technical/Hiring/Executive (esos 3 se colapsaron en un solo "Client Interview" a nivel de req,
+// Technical/Hiring/Executive (esos 3 se colapsaron en un solo "Client Review" a nivel de req,
 // ver STATUS_ORDER) - se deriva solo de a que status avanza CUALQUIER candidato del batch, sin
 // importar si ese candidato se creo recien (openAddCandidateModal) o ya existia y cambio de
 // status (updateCandidateStatus) - ambos llaman esto mismo. Forward-only/AUTO_STATUS_LOCKED-
@@ -13586,10 +13587,10 @@ async function reconcileHeadcountGroups(){
   // Request/Filled/Hired/Filled (Internal Hire) son un resultado de ESE candidato especifico para
   // ESE headcount especifico, nunca un hecho compartido del grupo (a diferencia de Job
   // Creation/Sourcing/Submitted/Client Interview, que si reflejan una sola conversacion/batch real
-  // compartido). El techo cap el hoist en "Client Interview" - una hermana puede seguir llegando a
+  // compartido). El techo cap el hoist en "Client Review" - una hermana puede seguir llegando a
   // Offer Request/Filled/Hired por su CUENTA (via advancePositionForCandidateStatus/
   // saveCandidateFillDate/checkArrivedStartDates, con su propio candidato), nunca prestado de otra.
-  const SYNC_CEILING_IDX = STATUS_ORDER.indexOf("Client Interview");
+  const SYNC_CEILING_IDX = STATUS_ORDER.indexOf("Client Review");
   for(const members of Object.values(groups)){
     if(members.length < 2) continue;
     const eligible = members.filter(m => !AUTO_STATUS_LOCKED.includes(m.status) && STATUS_ORDER.indexOf(m.status) >= JOB_CREATION_IDX);
@@ -15363,7 +15364,7 @@ function buildDemoPositions(){
     // oferta) pide la Fill Date = el dia del Offer Request del hiring manager, y el req pasa a Filled.
     {
       id:"DEMO-005", title:"QA Engineer (Demo)", client:"Irth Solutions", hiringManager:"Alex Moreno",
-      recruiter:DEMO_RECRUITER_NAME, status:"Client Interview", country:"Canada", workArrangement:"Remote", city:null,
+      recruiter:DEMO_RECRUITER_NAME, status:"Client Review", country:"Canada", workArrangement:"Remote", city:null,
       workableUrl:null, spottJobId:"https://app.spott.io/jobs/demo-005", careersUrl:null, linkedinRecruiterUrl:null, jobCreationEnteredAt:null,
       salaryCurrency:"CAD", salaryMin:95000, salaryMax:115000, salaryPeriod:"yr",
       sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
@@ -16875,7 +16876,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.9";
+const APP_VERSION = "2026-12-02.10";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
@@ -16931,7 +16932,7 @@ setTimeout(hideAppLoadingOverlay, 12000);
 // loguea en el Timeline cuando llegue.
 // 2026-12-02 (Nicolas): un rol nuevo solo puede entrar en una etapa anterior a la oferta (todo antes de
 // Filled). Las etapas de oferta o cierre no se eligen al crear, para no saltarse las validaciones.
-const NEW_POSITION_STATUSES = ["Assigned","Kickoff","Intake Meeting","Sourcing","Submitted","Client Interview"];
+const NEW_POSITION_STATUSES = ["Assigned","Kickoff","Intake Meeting","Sourcing","Submitted","Client Review"];
 fillSelectOnce(document.getElementById("newPosStatus"), NEW_POSITION_STATUSES, statusLabel);
 document.getElementById("newPosStatus").value = "Assigned";
 updateStatusDateUI("newPos", "Assigned", null);
