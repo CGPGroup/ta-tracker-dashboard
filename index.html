@@ -5196,7 +5196,7 @@ function posLabel(p, withCode){
     ? `<span class="pos-pending-badge" title="${p.handoffFrom ? `Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the new recruiter")} - context not confirmed yet` : "Not accepted yet"} - you can open it to view, but editing is locked until then.">${p.handoffFrom ? `Handoff Pending - From ${escapeHtml(p.handoffFrom)}` : "Pending Accept"}</span>`
     : "";
   const handoffBadge = (p.handoffFrom && p.handoffAcceptedDate)
-    ? `<span class="pos-handoff-badge" title="Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the new recruiter")}${p.handoffDate ? " on "+escapeHtml(p.handoffDate) : ""}, accepted ${escapeHtml(p.handoffAcceptedDate)}. The SLA clock is unaffected - it still counts from the original intake meeting.">⇄ From ${escapeHtml(p.handoffFrom)}</span>`
+    ? `<span class="pos-handoff-badge" title="Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the new recruiter")}${p.handoffDate ? " on "+escapeHtml(p.handoffDate) : ""}, accepted ${escapeHtml(p.handoffAcceptedDate)}. The SLA clock is unaffected - it still counts from the original intake meeting.">Handover to ${escapeHtml(p.recruiter||"the new recruiter")}</span>`
     : "";
   // Recruiter de registro no esta en RECRUITERS (no es un reclutador de Cornerstone) - el dia a
   // dia de esta req quedo con el cliente directamente, no con nadie de nuestro equipo. Nicolas,
@@ -15858,6 +15858,26 @@ function parseRecruitersTable(recRows){
 // mas abajo, que siguen exactamente igual de "no fatal" que antes - no debe tumbar las demas que ya
 // resolvieron bien). PositionsTable sigue siendo la unica que de verdad detiene todo si falla
 // (nunca fue opcional).
+// 2026-12-02 (Nicolas, cuarentena): si una fila de PositionsTable no tiene un Position ID con formato
+// valido, o si falta una columna que el tracker necesita, NO se muestra como si estuviera bien. La fila
+// se aparta en SCHEMA_QUARANTINE para revision (se avisa en un banner y en la consola), y el resto del
+// tracker sigue funcionando. Las filas se miran por su numero real en la hoja (sheetRow = fila de Excel).
+const POSITION_REQUIRED_HEADERS = ["Position ID","Position Title","Client","Hiring Manager","Recruiter","Status"];
+let SCHEMA_QUARANTINE = {missing: [], rows: [], at: null};
+function quarantinePositionRows(headers, rows){
+  const missing = POSITION_REQUIRED_HEADERS.filter(h => !headers.includes(h));
+  const idCol = headers.indexOf("Position ID");
+  const kept = [], quarantined = [];
+  rows.forEach((r, i) => {
+    const id = idCol >= 0 ? String(r[idCol] || "").trim() : "";
+    if(!/^[A-Za-z]+-[A-Za-z0-9]+$/.test(id)) quarantined.push({sheetRow: i + 2, id, reason: "Position ID missing or malformed"});
+    else kept.push(r);
+  });
+  SCHEMA_QUARANTINE = {missing, rows: quarantined, at: new Date().toISOString()};
+  if(missing.length || quarantined.length) console.warn("Schema quarantine (review in the sheet):", SCHEMA_QUARANTINE);
+  return kept;
+}
+
 async function loadFromGraph(){
   const base = await workbookBase();
   // 2026-12-02 (performance): momento y generacion ANTES de leer, para sembrar el cache de filas de
@@ -15878,14 +15898,15 @@ async function loadFromGraph(){
   if(posResp.status === "rejected") throw posResp.reason;
   if(posHeaderResp.status === "rejected") throw posHeaderResp.reason;
   const posHeaders = posHeaderResp.value.values[0];
-  const posRows = posResp.value.value.map(r => r.values[0]);
+  const rawPosRows = posResp.value.value.map(r => r.values[0]);
+  const posRows = quarantinePositionRows(posHeaders, rawPosRows);
   const newPositions = parsePositionsTable(posHeaders, posRows);
   // 2026-12-02 (performance): esta carga ya trae los encabezados y el orden real de las filas; se
   // dejan en los caches de escritura (ver getTableHeaders()/resolveRowIndex()) para que los guardados
   // que siguen no tengan que volver a pedirlos a Graph.
   seedTableHeaders("PositionsTable", posHeaders);
   const posIdCol = posHeaders.indexOf("Position ID");
-  if(posIdCol >= 0) seedPositionRowCache(posRows.map(r => r[posIdCol]), rowCacheStartedAt, rowCacheGen);
+  if(posIdCol >= 0) seedPositionRowCache(rawPosRows.map(r => r[posIdCol]), rowCacheStartedAt, rowCacheGen);
   if(histHeaderResp.status === "fulfilled" && histHeaderResp.value && histHeaderResp.value.values) seedTableHeaders("HistorialTable", histHeaderResp.value.values[0]);
   if(bcHeaderResp.status === "fulfilled" && bcHeaderResp.value && bcHeaderResp.value.values) seedTableHeaders("BatchCandidatesTable", bcHeaderResp.value.values[0]);
 
@@ -16854,7 +16875,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.7";
+const APP_VERSION = "2026-12-02.8";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
