@@ -205,8 +205,15 @@
      `height:100vh` por completo. position:fixed; top:0; left:0; bottom:0 define el alto via los
      bordes REALES del viewport, sin pasar por ninguna conversion de unidad vh que se pueda
      calcular mal — inmune al bug de arriba sin importar el navegador/DPI/zoom compuesto. */
+  /* 2026-12-02 (Nicolas: Active Workload By Recruiter salio 2 por fila en vez de 3; "ensancha el sidebar,
+     no encojas las tarjetas"). Medido en el navegador: con 232px la grilla de tarjetas tenia 193px utiles
+     (232 menos el padding del sidebar, el scroll y el margen de la zona), y 3 tarjetas a su piso legible
+     de 88px + 2 huecos de 6px necesitan 276px. 316px es el ancho minimo que da 3 por fila sin tocar
+     las tarjetas. Una sola variable para el ancho del panel y el margin-left de .main (antes 232px repetido
+     en las 2 reglas, que tenian que moverse juntas a mano). */
+  :root { --sidebar-w: 316px; }
   .sidebar {
-    width: 232px; flex: none;
+    width: var(--sidebar-w); flex: none;
     background: var(--sidebar-bg);
     color: var(--text-primary);
     display: flex; flex-direction: column;
@@ -1030,9 +1037,13 @@
   .sidebar-attention-title .panel-details-count { font-size: 10.5px; }
   #sidebarAttention .attention-scope { font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: none; letter-spacing: 0; }
   #dashboardAttentionZone { margin: 0 4px; }
+  /* 2026-12-02 (Nicolas: el texto de Needs Attention "se lee muy compacto"): mas aire en cada fila
+     (padding 8/6 -> 11/10, separacion entre el texto y el chip 6 -> 8), interlineado explicito 1.45 en
+     vez de "normal" (la linea entre filas ya la pone .pending-offer-row). Mismo tamaño de letra, mismo
+     contenido. */
   #dashboardAttentionZone .pending-offer-row {
-    flex-direction: column; align-items: flex-start; gap: 6px;
-    padding: 8px 6px; margin: 0 -6px; border-radius: 8px; font-size: 11.5px;
+    flex-direction: column; align-items: flex-start; gap: 8px;
+    padding: 11px 10px; margin: 0 -6px; border-radius: 8px; font-size: 11.5px; line-height: 1.45;
   }
   #dashboardAttentionZone .pending-offer-row:hover { background: var(--hover-wash); }
   #dashboardAttentionZone .pending-offer-row > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
@@ -1042,7 +1053,7 @@
      entren 4) y 88px, el piso legible de la tarjeta .compact (los 90px de su regla original, el ancho
      minimo donde "Contreras"/"Patarroyo" no se parten a la mitad, ver .workload-card.compact). Con el
      sidebar normal (232px, ~204px utiles) eso da 2 por fila; si algun dia el sidebar se ensancha,
-     sube solo a 3, nunca a 4. Las tarjetas estiran al ancho de su columna (width:auto) en vez de
+     sube solo a 3, nunca a 4. (2026-12-02: ensanchado a 316px, --sidebar-w, ver .sidebar: ya da 3.) Las tarjetas estiran al ancho de su columna (width:auto) en vez de
      quedarse en 90px fijos con hueco al lado. Selector doble (.workload-grid.sidebar-workload-grid)
      a proposito: .workload-grid (display:flex) vive mas abajo en el archivo y con la misma
      especificidad le ganaria al display:grid de aqui. */
@@ -1059,7 +1070,7 @@
      completo — .main ya no puede confiar en que el flex le deje el espacio automaticamente,
      necesita su propio margin-left reservando ese ancho a mano, con la MISMA transition que
      .sidebar para que los dos se muevan juntos al colapsar/expandir. */
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-left: 232px; transition: margin-left 0.28s cubic-bezier(0.4,0,0.2,1); }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-left: var(--sidebar-w); transition: margin-left 0.28s cubic-bezier(0.4,0,0.2,1); }
   .shell.sidebar-collapsed .main { margin-left: var(--sidebar-collapsed-w); }
 
   .topbar {
@@ -1729,6 +1740,19 @@
     flex: 1 1 auto;
   }
   .modal-overlay.expanded .modal-col-left, .modal-overlay.expanded .modal-col-right { min-width: 0; }
+  /* SCROLL PROPIO POR COLUMNA (2026-12-02, Nicolas: la columna izquierda, Status & Outcome hasta Timeline,
+     necesita su propio scroll, y scrollearla nunca debe mover la columna derecha ni el scroll de afuera).
+     Medido en el navegador: hasta hoy NINGUNA de las 2 columnas tenia scroll propio; el que se veia pegado
+     al borde derecho era el de .modal-body-cols (arriba, overflow-y:auto), compartido, y por eso mover la
+     rueda sobre la izquierda arrastraba tambien SLA/Activity. Ahora el mismo patron de siempre de cada
+     zona con scroll interno de este modal (alto real heredado del flex + min-height:0 + overflow-y:auto,
+     igual que .modal-body-cols y .sidebar-scroll) va en cada columna, simetrico: .modal-body-cols deja de
+     scrollear (overflow:hidden, una sola fila que ocupa todo su alto real) y cada columna scrollea sola.
+     overscroll-behavior:contain: al llegar al final de una columna, la rueda no "se pasa" al overlay. */
+  .modal-overlay.expanded .modal-body-cols { overflow: hidden; align-items: stretch; grid-template-rows: minmax(0, 1fr); padding-right: 0; }
+  .modal-overlay.expanded .modal-col-left, .modal-overlay.expanded .modal-col-right {
+    min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: thin;
+  }
   @media (prefers-reduced-motion: reduce) {
     .modal-overlay, .modal-card { transition: none; }
   }
@@ -1853,7 +1877,6 @@
   .rf-rail { display: flex; align-items: center; height: 18px; }
   .rf-ln { flex: 1; height: 3px; background: var(--border); }
   .rf-ln.on { background: var(--c); }
-  .rf-ln.nottaken { background: repeating-linear-gradient(90deg, var(--text-muted) 0 4px, transparent 4px 8px); opacity: .45; }
   .rf-track > .rf-stage:first-child .rf-step:first-child > .rf-rail .rf-ln.l,
   .rf-track > .rf-stage:last-child .rf-step:last-child > .rf-rail .rf-ln.r { visibility: hidden; }
   /* Puntos: cuadrado redondeado en el color de la etapa (mismo .gantt-legend-swatch de la leyenda),
@@ -1863,7 +1886,6 @@
   .rf-dot.ongoing { outline: 2px solid var(--c); outline-offset: 3px; animation: rf-pulse 2.6s ease-in-out infinite; }
   .rf-dot.undocumented { background: color-mix(in srgb, var(--c) 35%, transparent); box-shadow: none; border: 1.5px solid color-mix(in srgb, var(--c) 75%, transparent); }
   .rf-dot.pending, .rf-dot.option { background: transparent; box-shadow: none; border: 1.5px dashed var(--text-muted); }
-  .rf-dot.nottaken { background: transparent; box-shadow: none; border: 1.5px dashed var(--text-muted); opacity: .45; }
   @keyframes rf-pulse { 0%, 100% { outline-offset: 3px; outline-color: var(--c); } 50% { outline-offset: 4px; outline-color: color-mix(in srgb, var(--c) 45%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .rf-dot.ongoing { animation: none; } }
   /* Texto de cada paso. Sin nowrap/ellipsis a proposito (BUG REAL 2026-10-07: nombres cortados);
@@ -1875,16 +1897,16 @@
   .s-ongoing .rf-date { color: var(--text-secondary); font-weight: 600; }
   .s-pending .rf-name, .s-option .rf-name { color: var(--text-muted); font-weight: 600; }
   .s-pending .rf-date, .s-undocumented .rf-date, .s-option .rf-date { font-style: italic; }
-  .s-nottaken { opacity: .5; }
-  .s-nottaken .rf-name { color: var(--text-muted); font-weight: 600; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-muted) 60%, transparent); }
-  .s-nottaken .rf-date { font-style: italic; }
   .rf-step.warn .rf-name { color: var(--warning); }
   /* 2026-12-01 (skill v3.12): aqui vivia el CSS de la bifurcacion del Intake (.rf-fork, .rf-fork-edge,
      .rf-fork-or, .rf-lane-text, .rf-lane-k: dos carriles "Intake Held" / "Written Questionnaire"
      colgando de Intake). Se quito junto con esa bifurcacion: en v3.12 el cuestionario escrito es un
      sub-estado de Kickoff (ver kickoffSubHtml() en renderRequisitionFlow()) e Intake Meeting es un solo
-     paso, sin ramas. Un paso que el req de verdad se salto (Intake Meeting cuando fue por el
-     cuestionario) usa .s-nottaken, el mismo look de "camino no tomado" que ya usaba ese carril. */
+     paso, sin ramas.
+     2026-12-02 (cuestionario dibujado bajo Kickoff en unos reqs y bajo Intake Meeting en otros, ver
+     buildFlowSteps()): tambien se quitaron .s-nottaken, .rf-ln.nottaken y .rf-dot.nottaken (el paso de
+     Intake Meeting tachado). El cuestionario ahora ES el paso de la etapa Intake Meeting, con su propia
+     sub-caja; "no tomado" queda solo en las pills (.rf-round.nottaken, abajo). */
   /* Sub-estados de una etapa, colgados debajo de su paso, en el color de esa etapa. */
   .rf-sub { margin: 9px 6px 0; padding: 7px 8px 7px; border-radius: 8px; text-align: left; background: color-mix(in srgb, var(--c) 11%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--c) 50%, transparent); }
   .rf-sub-head { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); margin-bottom: 6px; cursor: help; }
@@ -1919,6 +1941,12 @@
      Progress Chart, con sus fechas al lado. */
   .rf-pause { display: inline-flex; align-items: center; gap: 6px; margin: 7px 10px 0; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; color: var(--text-primary); background: color-mix(in srgb, var(--neutral) 22%, var(--surface-1)); border: 1px dashed var(--neutral); cursor: help; }
   .rf-pause span { font-weight: 600; color: var(--text-muted); }
+  /* 2026-12-02 (CE-034, 2 pausas sin causa visible): la causa corta de cada pausa en su propia linea
+     dentro de la misma marca (flex-wrap + 100%), para que 2 marcas seguidas se lean como 2 holds
+     distintos y no como un numero repetido. El detalle completo sigue en el title. */
+  .rf-pause { flex-wrap: wrap; row-gap: 1px; border-radius: 9px; }
+  .rf-pause b { font-weight: 700; }
+  .rf-pause .rf-pause-why { flex-basis: 100%; font-style: normal; font-weight: 600; font-size: 9.5px; color: var(--text-secondary); line-height: 1.3; }
   /* INTERVIEW ROUNDS (2026-12-01, Nicolas: "ahi mismo, no hay que abrir un modal"): la lista de rondas
      de entrevista del req, editable en linea dentro de su propio recuadro. Una fila por ronda: numero,
      tipo (uno de los 4 fijos), entrevistador (opcional), subir/bajar/quitar. Diseño funcional minimo a
@@ -3383,6 +3411,16 @@ const LEGACY_INTAKE_STATUS_MAP = {
 // fechas guardadas". El Job Creation termina cuando el job queda creado en Spott (05-keystone: el shortlist
 // "crea el job en Spott"), que es justo lo que registra el Spott Job URL.
 const SOURCING_SUB_STEPS = ["Job creation", "Active sourcing"];
+// NUEVO 2026-12-02 (Nicolas: una descripcion corta de que significa "Job Creation", sin revivir el viejo
+// "Next Step: do X"; el nombre se queda "Job Creation", descarto "Job Creation Posting"). Una frase
+// factual por sub-estado, del mismo largo que STATUS_SUBTITLE, en un solo lugar para todo lo que la
+// muestra (la linea visible y el title del status en el modal, el Requisition Flow). Fuente:
+// 05-keystone-sourcing-y-lanzamiento.md (el wizard de KeyStone hasta "Add to ATS" crea el job en Spott, y
+// de ahi se publica).
+const SOURCING_SUB_DESCRIPTION = {
+  "Job creation": "The job posting is being created and published (KeyStone shortlist, Spott, LinkedIn). It ends once the Spott Job URL is logged in Links.",
+  "Active sourcing": "The Spott Job is logged; candidates are being sourced, screened and submitted one by one.",
+};
 function sourcingSubStatus(p){
   if(!p || p.status !== "Sourcing") return null;
   return p.spottJobId ? "Active sourcing" : "Job creation";
@@ -3410,6 +3448,13 @@ function questionnaireSentDateStr(p){
 // El cuestionario ya se envio pero las respuestas (las capturas) todavia no se loguean: el unico momento
 // en que el camino del cuestionario sigue abierto. Con las respuestas logueadas, intakeWaivedDate queda
 // puesta (openQuestionnaireAnswersModal()) y el req pasa a Sourcing.
+// NUEVO 2026-12-02 (BUG REAL del cuestionario dibujado bajo Kickoff, ver buildFlowSteps()): el req fue por
+// el camino del cuestionario escrito EN VEZ de un Intake Meeting en vivo (razon guardada y ninguna reunion
+// logueada). Un solo criterio para todo lo que lo DIBUJA (Requisition Flow, Timeline, Progress Chart),
+// antes repetido como `!p.intake && !!p.intakeWaivedReason` en cada sitio.
+function questionnaireFlowPath(p){
+  return !!(p && !p.intake && p.intakeWaivedReason);
+}
 function questionnaireAwaitingAnswers(p){
   return !!(p && p.intakeWaivedReason && !p.intakeWaivedDate
     && positionActivityEntries(p).some(x=> typeof x.text === "string" && x.text.startsWith(QUESTIONNAIRE_SENT_MARKER)));
@@ -3558,6 +3603,12 @@ const STATUS_DISPLAY = {
   // afecta al rol. Las entradas viejas de Activity ("to Submitted") se siguen reconociendo: el valor
   // guardado siempre esta entre los alias (statusTextAliases()).
   "Submitted": "Submission",
+  // NUEVO 2026-12-02 (Nicolas: la tarjeta/etiqueta "Filled" pasa a leerse "Filled (Offers)"; considero
+  // otros nombres y eligio este). Display-only, mismo patron de "Submitted" arriba: el valor guardado,
+  // STATUS_ORDER y cada p.status==="Filled" del codigo no cambian. Las entradas viejas de Activity ("to
+  // Filled") se siguen reconociendo (statusTextAliases() siempre incluye el valor guardado), y las nuevas
+  // ("to Filled (Offers)") tambien: el regex de los lectores corta en " (", o sea lee "Filled".
+  "Filled": "Filled (Offers)",
   // "Fell Through" no decia quien/que fallo — Nicolas eligio "Candidate Withdrawn" (mas preciso
   // que un generico "Withdrawn", ya que en este tracker este status especificamente es el
   // candidato echandose para atras despues de haber avanzado, no un req cancelado por el cliente
@@ -4642,15 +4693,21 @@ function computeSlaPauseInfo(p){
   // ahora se muestra "On Hold Internal Candidates" (ver STATUS_DISPLAY), y las pausas viejas
   // escritas con el nombre anterior tienen que seguir contando como pausa.
   const isPausingLabel = (label) => SLA_PAUSING_STATUSES.some(s => statusTextAliases(s).has(label));
-  const entries = [...(p.remarksHistory||[]), ...(p.extra||[])]
+  // 2026-12-02: positionActivityEntries() (de-duplicado) en vez de concatenar remarksHistory + extra a mano.
+  const entries = positionActivityEntries(p)
     .filter(e => e.type === "status" && typeof e.text === "string" && e.text.startsWith("Status changed from"))
     .map(e => {
       // 2026-12-01: tambien el "from" (de que estado se pauso), para `periods` abajo.
       const m = e.text.match(/Status changed from (.+?) to (.+?)(?: \(|\.$|\.)/);
-      return m ? {date: e.date, fromLabel: m[1], toLabel: m[2]} : null;
+      // 2026-12-02 (CE-034, dos marcas "Paused" en el Requisition Flow sin explicar por que): tambien la
+      // razon que el mismo remark trae entre parentesis ("(compensation still missing; ...)", "(Compensation
+      // confirmed from Workable: ... Hold lifted.)") y la hora, para que cada marca diga que la causo y
+      // cuanto duro de verdad (una pausa del mismo dia no es "1 dia").
+      const why = e.text.match(/ \((.+)\)\.?\s*$/s) || e.text.match(/ \((.+?)\)/s);
+      return m ? {date: e.date, time: e.time || null, fromLabel: m[1], toLabel: m[2], reason: why ? why[1].trim() : null} : null;
     })
     .filter(Boolean)
-    .sort((a,b)=> a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    .sort((a,b)=> a.date < b.date ? -1 : a.date > b.date ? 1 : ((a.time||"") < (b.time||"") ? -1 : (a.time||"") > (b.time||"") ? 1 : 0));
   let pausedSinceDate = null;
   let totalPausedCalendarDays = 0;
   let totalPausedBizDays = 0;
@@ -4659,21 +4716,32 @@ function computeSlaPauseInfo(p){
   // Cada pausa real, en orden: desde que estado se pauso (fromLabel), cuando empezo y cuando se levanto
   // (end null = sigue pausado), y a que estado volvio. Mismo recorrido del log de siempre, solo que
   // ademas de sumar los dias los guarda uno por uno; lo dibuja renderRequisitionFlow() (pausePillsFor()).
+  // 2026-12-02 (CE-034, revisado contra su Activity real en vivo): ademas de las fechas, cada pausa guarda
+  // la hora y la razon de su inicio (startTime/reason) y de su levantamiento (endTime/liftReason), para
+  // que la marca del Requisition Flow diga que la causo. Y una regla nueva de de-duplicacion: CE-034 tiene
+  // 2 entradas "Intake Held to On Hold" para la MISMA pausa del 2026-11-06: la reconstruida con fecha
+  // 2026-11-06 09:00, y otra escrita el 2026-12-01 14:13 que dice literal "logged retroactively ... the
+  // hold began 2026-11-06". Esa segunda no es una pausa nueva, es otra constancia de la primera (que ya
+  // estaba cerrada el 2026-11-30); se salta. La pausa real del 2026-12-01 es la del auto-hold de
+  // compensacion de las 14:14 ("automatic, compensation still missing..."), levantada a las 14:52.
   const periods = [];
   let current = null;
+  const isRetroactiveCopyOfKnownPause = (e)=> /retroactiv/i.test(e.reason || "")
+    && periods.some(per => (e.reason || "").includes(localDateStr(per.start)));
   entries.forEach(e => {
     const d = parseD(e.date);
     if(!d) return;
     const pausing = isPausingLabel(e.toLabel);
     if(pausing && !pausedSinceDate){
+      if(isRetroactiveCopyOfKnownPause(e)) return;
       pausedSinceDate = d;
-      current = {start: d, end: null, fromLabel: e.fromLabel, toLabel: e.toLabel, resumedTo: null};
+      current = {start: d, startTime: e.time, end: null, endTime: null, fromLabel: e.fromLabel, toLabel: e.toLabel, resumedTo: null, reason: e.reason, liftReason: null};
       periods.push(current);
     } else if(!pausing && pausedSinceDate){
       totalPausedCalendarDays += (calendarDaysBetween(pausedSinceDate, d) || 0);
       totalPausedBizDays += (bizDaysBetween(pausedSinceDate, d) || 0);
       pausedSinceDate = null;
-      if(current){ current.end = d; current.resumedTo = e.toLabel; current = null; }
+      if(current){ current.end = d; current.endTime = e.time; current.resumedTo = e.toLabel; current.liftReason = e.reason; current = null; }
     }
   });
   // El status ACTUAL es pausante pero nada en el log lo confirma (dato migrado/escrito directo,
@@ -4752,9 +4820,36 @@ function findStatusTransitionDate(p, toLabel){
 // un req puede haber pasado por el mismo status mas de una vez); sin ningun log de eso (dato
 // migrado, nunca hubo un cambio de status real registrado), cae al Kickoff como mejor fecha real
 // disponible, nunca inventa una.
+// BUG REAL 2026-12-02 (Nicolas, CE-034 Account Manager (EMEA), sub-estado Job creation: "1 day so far" en
+// el Requisition Flow y "0 days in this stage" justo al lado). Causa real, leida del Activity en vivo: la
+// migracion de hoy (migrateLegacyIntakeStatuses_20261201, 2026-12-02 03:56) dejo "Status changed from Job
+// Creation to Sourcing", y "Job Creation" ES Sourcing (su primer sub-estado, STATUS_LEGACY_LABELS). Esa
+// entrada no es una entrada a la etapa, es un cambio de nombre dentro de la misma etapa, pero como era la
+// ULTIMA "to Sourcing" del log, esta funcion contaba desde la madrugada de hoy (0 dias) en vez de desde la
+// entrada real del 2026-12-01 15:52 (Intake Held -> Job Creation). Dos arreglos:
+//   - Se ignoran las transiciones cuyo "from" es la MISMA etapa (relabels de una migracion, o de un estado
+//     viejo a su nombre nuevo): no son una entrada real.
+//   - En Sourcing, el ancla es la misma entrada real que usan el TTS y el Requisition Flow
+//     (sourcingEnteredDateStr()), o el ultimo regreso a Sourcing despues de una pausa si fue posterior:
+//     el log de la entrada automatica (checkArrivedSourcingStart()) se escribe el dia en que alguien abre
+//     el tracker, que puede ser despues del dia real de inicio, y eso volvia a separar los 2 numeros.
 function daysInCurrentStage(p){
-  const dates = allStatusTransitionDates(p, statusLabel(p.status));
-  const since = parseD(dates.length ? dates[dates.length-1] : p.kickoff);
+  const aliases = statusTextAliases(p.status);
+  const realEntries = positionActivityEntries(p)
+    .filter(e => e.type === "status" && typeof e.text === "string" && e.text.startsWith("Status changed from"))
+    .map(e => { const m = e.text.match(/Status changed from (.+?) to (.+?)(?: \(|\.$|\.)/); return m ? {date: e.date, from: m[1], to: m[2]} : null; })
+    .filter(x => x && aliases.has(x.to) && !aliases.has(x.from))
+    .map(x => x.date)
+    .sort();
+  let sinceStr = realEntries.length ? realEntries[realEntries.length-1] : p.kickoff;
+  if(p.status === "Sourcing"){
+    const entered = sourcingEnteredDateStr(p);
+    const resumes = (computeSlaPauseInfo(p).periods || [])
+      .filter(per => per.end && aliases.has(per.resumedTo)).map(per => localDateStr(per.end));
+    const candidates = [entered, ...resumes].filter(d => d && (!entered || d >= entered)).sort();
+    if(candidates.length) sinceStr = candidates[candidates.length-1];
+  }
+  const since = parseD(sinceStr);
   if(!since) return null;
   return calendarDaysBetween(since, new Date());
 }
@@ -4827,24 +4922,50 @@ function slaFor(p, key, closeDateStr){
     // cerro con menos de 3 (el aviso del skill, 06-tracker.md: "Sourcing y pasaron 8 dias habiles con
     // menos de 3 enviados | [n] submitted so far, the goal is 3 to 5."). `close` (p.submit) ya no
     // cierra nada: el primer envio es solo 1 de los 3 a 5.
+    // BUG REAL 2026-12-02 (Nicolas, CE-034 Account Manager (EMEA): el chip decia "0/3-5 · 5d left" con el
+    // req recien 1 dia real en Sourcing; "el TTS no es cuantos candidatos has enviado, el TTS es cuantos
+    // dias llevas de lo que puedes tener como maximo, que son 8 dias"). Reproducido contra el dato real
+    // (Excel en vivo, solo lectura): CE-034 tiene Intake Meeting Date 2026-11-05, estuvo On Hold del
+    // 2026-11-06 al 2026-11-30 (compensacion faltante, sin haber entrado nunca a Sourcing), y entro de
+    // verdad a Sourcing (entonces "Job Creation") el 2026-12-01 15:52 (jobCreationEnteredAt + Activity).
+    // Dos errores sumados en el calculo de aqui:
+    //   1. El ancla era el Intake Meeting (2026-11-05), no la entrada REAL a Sourcing. Para un req que
+    //      entro tarde (hold antes de arrancar, o un req viejo que paso dias en Intake Held / Job Creation)
+    //      el reloj arrancaba semanas antes de que se pudiera sourcear nada.
+    //   2. Se restaban TODAS las pausas del req (totalPausedBizDays = 15 en CE-034), tambien las que
+    //      pasaron ANTES de entrar a Sourcing. Con el ancla del intake eso "compensaba" a medias: 18 dias
+    //      habiles desde el intake (descontado el feriado del 16-nov) - 15 de la pausa = 3 ("dia 3",
+    //      "5d left"), un numero que no correspondia a nada real (contaba el 6-nov, primer dia de la
+    //      pausa, como dia de sourcing).
+    // Ahora el reloj sale de ttsClock(): ancla = sourcingEnteredDateStr() (la entrada real a Sourcing,
+    // la misma fecha que ya usaba el paso Sourcing del Requisition Flow) y solo se descuentan los dias
+    // habiles de pausa POSTERIORES a esa entrada. CE-034 hoy (2026-12-02): 1 dia habil transcurrido de 8
+    // (antes "dia 3"). El numero que se muestra es TRANSCURRIDO (mismo criterio que TTF/TTH y que el
+    // "1d so far" del Requisition Flow: el dia de entrada es el dia 0, bizDaysBetween() nunca cuenta el
+    // dia del evento), asi que la ventana esta abierta mientras van 0 a 7 dias transcurridos (8 dias
+    // habiles de trabajo, el mismo cierre de siempre) y se cierra al llegar a 8.
     const windowDays = SUBMISSION_GOAL.withinBizDays;
-    const pausedBiz = pauseInfo.totalPausedBizDays;
-    const nowRef = pauseInfo.pausedSinceDate || new Date();
-    const dayNow = Math.max(0, bizDaysBetween(intake, nowRef) - pausedBiz);
-    const windowEnd = addBizDaysAfter(intake, windowDays + pausedBiz);
+    const clock = ttsClock(p);
+    if(!clock) return {metric:"TTS", status:"none", elapsed:null, target:windowDays, handoffInfo};
+    const nowRef = clock.nowRef;
+    const elapsedRaw = clock.elapsedRaw;
+    // Ultimo dia habil de la ventana (el dia en que van 7 transcurridos), corrido por las pausas
+    // posteriores a la entrada, igual que antes.
+    const windowEnd = addBizDaysAfter(clock.entered, windowDays - 1 + clock.pausedBiz);
     const windowEndStr = localDateStr(windowEnd);
     const submitted = submissionsUpTo(p, windowEndStr);
-    const windowOpen = dayNow <= windowDays;
-    const daysLeft = Math.max(0, windowDays - dayNow);
-    const elapsed = Math.min(dayNow, windowDays);
+    const windowOpen = elapsedRaw < windowDays;
+    // Dias habiles que le quedan a la ventana contando hoy (el dia 0 le quedan los 8).
+    const daysLeft = Math.max(0, windowDays - elapsedRaw);
+    const elapsed = Math.min(elapsedRaw, windowDays);
     let status;
     if(submitted >= SUBMISSION_GOAL.min) status = "within";
     else if(!windowOpen) status = "out";
     else if(daysLeft <= 2) status = "risk";
     else status = "within";
-    const holidaysInWindow = holidaysBetween(intake, nowRef < windowEnd ? nowRef : windowEnd);
+    const holidaysInWindow = holidaysBetween(clock.entered, nowRef < windowEnd ? nowRef : windowEnd);
     return {metric:"TTS", status, elapsed, target:windowDays, submitted, goalMin:SUBMISSION_GOAL.min, goalMax:SUBMISSION_GOAL.ideal,
-      daysLeft, windowOpen, windowEndStr, dayNow, holidaysInWindow, handoffInfo};
+      daysLeft, windowOpen, windowEndStr, enteredStr: clock.enteredStr, holidaysInWindow, handoffInfo};
   }
 
   // TTF / TTH: dias calendario desde el mismo start, y estatus por margen fijo de dias (buckets
@@ -5115,10 +5236,12 @@ function slaFlags(p){
     // 2026-12-01 (TTS por conteo, ver slaFor()): "Nd elapsed — Nd past the 9d target" ya no describe
     // el TTS real. Frase del aviso del skill (06-tracker.md: "[n] submitted so far, the goal is 3 to
     // 5.") con la ventana de 8 dias habiles de sourcing.
+    // 2026-12-02 (el chip de TTS volvio a ser dias, ver slaChip()): la frase arranca con los mismos dias
+    // del chip ("N of 8 business days used") y despues la frase del aviso del skill con el conteo.
     if(row.metric === "TTS"){
       return row.windowOpen
-        ? `🚩 ${SLA_FULL_NAME[k]}: ${row.submitted} submitted so far, the goal is ${row.goalMin} to ${row.goalMax} within ${row.target} business days of sourcing, ${row.daysLeft} business day${row.daysLeft===1?"":"s"} left`
-        : `🚩 ${SLA_FULL_NAME[k]}: ${row.submitted} submitted in the first ${row.target} business days of sourcing, the goal was ${row.goalMin} to ${row.goalMax}`;
+        ? `🚩 ${SLA_FULL_NAME[k]}: ${row.elapsed} of ${row.target} business days of sourcing used, ${row.daysLeft} left; ${row.submitted} submitted so far, the goal is ${row.goalMin} to ${row.goalMax}`
+        : `🚩 ${SLA_FULL_NAME[k]}: all ${row.target} business days of sourcing used; ${row.submitted} submitted in that window, the goal was ${row.goalMin} to ${row.goalMax}`;
     }
     const diff = row.status==="out" ? `${row.elapsed-row.target}d past` : `${Math.max(0,row.target-row.elapsed)}d left before`;
     return `🚩 ${SLA_FULL_NAME[k]}: ${row.elapsed}d elapsed — ${diff} the ${row.target}d target`;
@@ -5860,7 +5983,8 @@ function candidateOfferStep(p, c){
 // Lo que se lee en el boton del candidato. statusLabel() de siempre para todo, salvo la etapa de
 // oferta, que se muestra como el skill la nombra (Filled + su sub-estado).
 function candidateStatusDisplay(p, c){
-  if(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) return `Filled · ${candidateOfferStep(p, c)}`;
+  // 2026-12-02: statusLabel("Filled") ("Filled (Offers)", Nicolas) en vez de "Filled" fijo.
+  if(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) return `${statusLabel("Filled")} · ${candidateOfferStep(p, c)}`;
   return statusLabel(c.status);
 }
 function candidateStatusTitle(p, c){
@@ -5986,7 +6110,8 @@ function candidateStatusTreeNodes(p, c, levelKey){
     {kind:"label", label:"Selected"},
     // 2026-12-01: kind "enterOffer" (antes "offerStep" con value "Offer request", que pasaba por el
     // estado viejo "Offer Request"): entra a Filled pidiendo la Fill Date, ver enterCandidateOfferStage().
-    {id:"filled", label:"Filled", hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"enterOffer", value:"Offer request",
+    // 2026-12-02: statusLabel("Filled") ("Filled (Offers)"), mismo nombre que el estado del rol.
+    {id:"filled", label:statusLabel("Filled"), hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"enterOffer", value:"Offer request",
       disabled: c.status === "Hired", disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : null,
       children: offerLevel},
     ...exits(),
@@ -6508,23 +6633,111 @@ function firstSubmissionDate(p){
 // de 2026-10-08/2026-11-09 (3 por headcount abierto, headcountGroupMinCandidates()/
 // minCandidatesTarget()), que el skill no recoge.
 const SUBMISSION_GOAL = { min: 3, ideal: 5, withinBizDays: 8 };
-// Dia de sourcing en el que va el req (1 = el dia habil siguiente al Intake Meeting, 18-slas.md
-// punto 5), o null si todavia no hay Intake Meeting (ni waiver/handoff). Mismo ancla que el reloj de
-// TTS (resolveEffectiveIntakeDate(), y bizDaysBetween() ya excluye el dia del evento: "el dia del
-// evento nunca cuenta"), y la misma pausa de On Hold (computeSlaPauseInfo()).
+// Dias habiles de sourcing ya transcurridos, o null si el req todavia no entra a Sourcing.
+// 2026-12-02 (BUG REAL de CE-034, ver la rama TTS de slaFor()): ya no es "dia de sourcing" contado
+// desde el Intake Meeting con todas las pausas restadas, sino los dias habiles TRANSCURRIDOS desde la
+// entrada real a Sourcing (ttsClock()), el mismo numero exacto del chip de TTS, para que Candidates
+// Submitted y la tarjeta de SLA nunca digan dos cosas distintas.
 function sourcingBizDay(p){
-  const intake = parseD(resolveEffectiveIntakeDate(p));
-  if(!intake) return null;
+  const clock = ttsClock(p);
+  return clock ? clock.elapsedRaw : null;
+}
+// Fecha (YYYY-MM-DD) de jobCreationEnteredAt. Excel puede devolver la fecha+hora como serial numerico
+// (mismo caso que assignedDateStr()); antes cada lugar hacia String(...).slice(0,10), que con un serial
+// devolvia basura.
+function jobCreationEnteredDateStr(p){
+  const v = p && p.jobCreationEnteredAt;
+  if(v === null || v === undefined || v === "") return null;
+  if(typeof v === "number") return excelValToDateStr(v);
+  return String(v).slice(0,10);
+}
+// Estados en los que un req ya paso por Sourcing (06-tracker.md: Sourcing y todo lo que le sigue).
+const SOURCING_OR_LATER_STATUSES = ["Sourcing","Submitted","Client Interview","Filled","Hired","Placed"];
+// NUEVO 2026-12-02 (BUG REAL de CE-034/035/036, ver la rama TTS de slaFor()): la fecha REAL en que el req
+// entro a Sourcing, una sola fuente de verdad para el reloj del TTS (ttsClock()), el paso Sourcing del
+// Requisition Flow, el tramo Sourcing del Progress Chart, el "N days in this stage" del status y la celda
+// "Sourcing Started" del Timeline. Antes habia 3 calculos distintos (el intake para el TTS, la primera
+// entrada logueada para el Flow/Gantt, la ULTIMA entrada logueada para "days in this stage") y por eso el
+// mismo req decia "dia 3" en el TTS, "1d so far" en el Flow y "0 days in this stage" en el status.
+// Orden de preferencia, nunca inventa una fecha:
+//   1. La mas temprana entre jobCreationEnteredAt (la escribe cada entrada automatica o manual a Sourcing,
+//      con el dia real de inicio, ver checkArrivedSourcingStart()) y el primer "Status changed ... to
+//      Sourcing" del Activity (con sus nombres viejos: Job Creation, Sourcing/Screening, el cuestionario
+//      respondido, ver STATUS_LEGACY_LABELS). Solo cuentan fechas no anteriores al Intake Meeting
+//      efectivo (una entrada logueada antes del intake seria un dato roto). Si el primer envio de un
+//      candidato es anterior (dato desordenado), gana el envio: para enviar ya habia que estar sourceando.
+//   2. Sin esa entrada logueada (req viejo migrado), y solo si el req de verdad llego a Sourcing: el dia
+//      habil siguiente al Intake Meeting (sourcingStartDateStr()), el inicio que dice el skill. A
+//      proposito NO se usa la primera transicion logueada a un estado POSTERIOR (Submitted, Client
+//      Review...): probado contra el Excel real, en reqs viejos sin log de Sourcing (RD-014, SE-008,
+//      SM-117) esa primera transicion logueada es semanas despues del primer envio real, y anclaba el TTS
+//      ahi.
+// Piso: nunca antes del dia habil siguiente al Intake Meeting (sourcingStartDateStr()). Con el cuestionario
+// escrito (y en reqs viejos que pasaban a Job Creation el mismo dia del intake al mandar las notas) el
+// status cambia el MISMO dia de las respuestas/la reunion, pero el skill dice que el sourcing empieza el
+// dia habil siguiente (18-slas.md punto 5; el modal de las respuestas lo dice igual). Probado contra el
+// Excel real: sin este piso, SE-015/SE-016 (respuestas el 2026-10-01) corrian la ventana un dia antes y
+// dejaban fuera sus envios del ultimo dia.
+// Un req que todavia no llega a Sourcing (o que se pauso ANTES de llegar, como CE-034 del 6 al 30 de
+// noviembre) devuelve null: su TTS todavia no corre.
+function sourcingEnteredDateStr(p){
+  const intakeStr = resolveEffectiveIntakeDate(p);
+  if(!intakeStr) return null;
+  const planned = sourcingStartDateStr(p);
+  const logged = [jobCreationEnteredDateStr(p), findStatusTransitionDate(p, "Sourcing")]
+    .filter(d=> d && d >= intakeStr)
+    .sort();
+  if(logged.length){
+    const firstSub = firstSubmissionDate(p);
+    const real = (firstSub && firstSub >= intakeStr && firstSub < logged[0]) ? firstSub : logged[0];
+    return (planned && real < planned) ? planned : real;
+  }
+  return reqReachedSourcing(p) ? planned : null;
+}
+// El req ya llego a Sourcing (o mas alla) segun su status. Pausado: segun desde donde se pauso (la pausa
+// abierta de computeSlaPauseInfo()); sin ese dato en Activity, se asume que si (mismo criterio de antes,
+// cuando el TTS de un req pausado sin log seguia contando desde el intake). Los desenlaces sin
+// placement (Filled (Internal Hire)) tambien: el req estuvo activo hasta cerrarse.
+function reqReachedSourcing(p){
+  if(SOURCING_OR_LATER_STATUSES.includes(p.status) || p.status === "Filled (Internal Hire)") return true;
+  if(SLA_PAUSING_STATUSES.includes(p.status)){
+    const open = (computeSlaPauseInfo(p).periods || []).filter(per=> !per.end).pop();
+    if(!open || !open.fromLabel) return true;
+    const fromRaw = [...statusTextAliases(open.fromLabel)][0];
+    return SOURCING_OR_LATER_STATUSES.includes(fromRaw);
+  }
+  return false;
+}
+// NUEVO 2026-12-02: el reloj del TTS (ver la rama TTS de slaFor()). entered = la entrada real a Sourcing
+// (sourcingEnteredDateStr()); nowRef = hoy, o el inicio de la pausa abierta (On Hold congela el reloj);
+// pausedBiz = dias habiles de pausa POSTERIORES a la entrada (una pausa anterior, como la de CE-034 del 6
+// al 30 de noviembre, nunca le resta nada a un reloj que todavia no habia arrancado); elapsedRaw = dias
+// habiles transcurridos sin tope (el dia de entrada es el 0, bizDaysBetween() no cuenta el dia del evento).
+function ttsClock(p){
+  const enteredStr = sourcingEnteredDateStr(p);
+  const entered = parseD(enteredStr);
+  if(!entered) return null;
   const pauseInfo = computeSlaPauseInfo(p);
-  const ref = pauseInfo.pausedSinceDate || new Date();
-  return Math.max(0, bizDaysBetween(intake, ref) - pauseInfo.totalPausedBizDays);
+  const nowRef = pauseInfo.pausedSinceDate || new Date();
+  let pausedBiz = 0;
+  (pauseInfo.periods || []).forEach(per=>{
+    const end = per.end || nowRef;
+    if(end <= entered) return;
+    pausedBiz += bizDaysBetween(per.start > entered ? per.start : entered, end) || 0;
+  });
+  const elapsedRaw = Math.max(0, (bizDaysBetween(entered, nowRef) || 0) - pausedBiz);
+  return {enteredStr, entered, nowRef, pausedBiz, elapsedRaw};
 }
 // 2026-12-01 (Nicolas: campo nuevo "Sourcing Starts / Sourcing Started" en Timeline, y el On Hold
 // automatico por compensacion faltante, ver checkMissingCompensationAutoHold()): la FECHA en que empieza
 // el sourcing, YYYY-MM-DD, o null si todavia no hay Intake Meeting (ni cuestionario/handoff). Es
-// exactamente el mismo ancla que ya usan TTS/TTF/TTH en slaFor() (nextBizDay(resolveEffectiveIntakeDate)),
+// el mismo inicio que usan TTF/TTH en slaFor() (nextBizDay(resolveEffectiveIntakeDate)),
 // 18-slas.md punto 5 / 02-kickoff-plazos.md: "el sourcing empieza el dia habil siguiente al intake".
 // Nunca una fecha inventada: sin intake real, no hay fecha.
+// 2026-12-02: es el inicio PLANEADO (el que dispara el paso automatico a Sourcing, checkArrivedSourcingStart(),
+// y el que usan los avisos de compensacion). El TTS ya no cuenta desde aqui sino desde la entrada REAL
+// (sourcingEnteredDateStr()), que es la misma fecha salvo cuando el req entro tarde (CE-034: planeado
+// 2026-11-06, real 2026-12-01, por el hold de compensacion).
 function sourcingStartDateStr(p){
   const intake = parseD(resolveEffectiveIntakeDate(p));
   return intake ? localDateStr(nextBizDay(intake)) : null;
@@ -6533,22 +6746,44 @@ function sourcingStartDateStr(p){
 // Cambia de tiempo verbal segun la fecha, mismo criterio que otras fechas proyectadas vs confirmadas del
 // tracker: "Sourcing Starts" mientras la fecha es futura, "Sourcing Started" desde el mismo dia en que
 // llega (ese dia el sourcing ya empezo). Se calcula sola, no hay nada que capturar.
-function sourcingStartCellHtml(p){
-  const d = sourcingStartDateStr(p);
-  const started = !!d && d <= localTodayStr();
+// 2026-12-02 (BUG REAL de CE-034, ver sourcingEnteredDateStr()): una vez el req de verdad entro a
+// Sourcing, la celda muestra ESA fecha (la que usan el TTS, el Requisition Flow y "days in this stage"),
+// no la planeada: CE-034 decia "Sourcing Started 2026-11-06" mientras estuvo On Hold hasta el 30 y
+// entro recien el 2026-12-01. Antes de entrar, sigue mostrando la planeada ("Sourcing Starts").
+function sourcingStartDisplay(p){
+  const entered = sourcingEnteredDateStr(p);
+  const planned = sourcingStartDateStr(p);
+  const d = entered || planned;
+  const started = !!entered || (!!d && d <= localTodayStr());
   const label = started ? "Sourcing Started" : "Sourcing Starts";
+  const lateNote = (entered && planned && entered > planned) ? ` It was planned for ${planned} (the business day after the Intake Meeting) but the requisition only really entered Sourcing on ${entered}, so the Time To Submit clock counts from ${entered}.` : "";
   const tip = d
-    ? `Calculated automatically, not typed in: sourcing starts the business day after the Intake Meeting (${p.intake ? escapeHtml(p.intake) : "or the written questionnaire"}). It's day 1 of the ${SUBMISSION_GOAL.withinBizDays} business day window to submit ${SUBMISSION_GOAL.min} to ${SUBMISSION_GOAL.ideal} candidates, and the start of Time To Fill and Time To Hire.`
+    ? (entered
+        ? `Calculated automatically, not typed in: the day this requisition really entered Sourcing.${lateNote} It's day 0 of the ${SUBMISSION_GOAL.withinBizDays} business day Time To Submit window.`
+        : `Calculated automatically, not typed in: sourcing starts the business day after the Intake Meeting (${p.intake || "or the written questionnaire"}). That day is day 0 of the ${SUBMISSION_GOAL.withinBizDays} business day Time To Submit window, and the start of Time To Fill and Time To Hire.`)
     : "Calculated automatically once the Intake Meeting Date is logged: sourcing starts the business day after the Intake Meeting.";
-  return `<div><div class="fact-label" title="${tip}">${label}</div><div class="fact-value" style="padding:6px 0;" title="${tip}">${d ? escapeHtml(d) : "-"}</div></div>`;
+  return {d, label, tip};
+}
+function sourcingStartCellHtml(p){
+  const {d, label, tip} = sourcingStartDisplay(p);
+  return `<div><div class="fact-label" title="${escapeHtml(tip)}">${label}</div><div class="fact-value" style="padding:6px 0;" title="${escapeHtml(tip)}">${d ? escapeHtml(d) : "-"}</div></div>`;
 }
 // Una linea autoexplicativa del progreso contra la meta (ver [[feedback_self_contained_text]]).
+// 2026-12-02 (Nicolas: el conteo contra la meta de 3 a 5 sale de la tarjeta de TTS y vive aqui, en
+// Candidates Submitted; la tarjeta de TTS ahora solo dice los dias, ver slaChip()): el conteo va primero
+// y en grande ("N of 3-5"), y la ventana se dice con el MISMO reloj del chip de TTS (ttsClock(), dias
+// habiles transcurridos desde la entrada real a Sourcing), para que los dos numeros nunca discrepen.
 function submissionGoalText(p){
   const n = submittedCandidatesCount(p);
-  const day = sourcingBizDay(p);
-  const goal = `Goal: at least ${SUBMISSION_GOAL.min} to ${SUBMISSION_GOAL.ideal} submitted within ${SUBMISSION_GOAL.withinBizDays} business days of sourcing starting (the business day after the Intake Meeting), and more is better.`;
-  const dayNote = (day == null) ? "" : (day <= SUBMISSION_GOAL.withinBizDays ? ` Today is sourcing day ${day} of ${SUBMISSION_GOAL.withinBizDays}.` : ` Sourcing started ${day} business days ago.`);
-  return `<b>${n}</b> candidate${n===1?"":"s"} submitted so far. ${goal}${dayNote}`;
+  const t = computeSla(p).TTS;
+  const goal = `Goal: at least ${SUBMISSION_GOAL.min} to ${SUBMISSION_GOAL.ideal} submitted within the ${SUBMISSION_GOAL.withinBizDays} business day Time To Submit window, and more is better.`;
+  let windowNote = "";
+  if(t && t.status !== "none"){
+    windowNote = t.windowOpen
+      ? ` Sourcing started ${t.enteredStr}: ${t.elapsed} of ${t.target} business days used, ${t.daysLeft} left (the window closes after ${t.windowEndStr}); ${t.submitted} submitted in the window so far.`
+      : ` Sourcing started ${t.enteredStr}: the ${t.target} business day window closed after ${t.windowEndStr} with ${t.submitted} submitted in it.`;
+  }
+  return `<span title="Candidates submitted to the hiring manager for this role, against the goal of ${SUBMISSION_GOAL.min} to ${SUBMISSION_GOAL.ideal}."><b>${n}</b> of ${SUBMISSION_GOAL.min}-${SUBMISSION_GOAL.ideal} submitted.</span> ${goal}${windowNote}`;
 }
 // 2026-12-01: aqui vivian FOLLOWUP_BATCH_INTERVAL_DAYS y expectedSubmittedForPosition() (3.5
 // candidatos por el primer batch + 3.5 por cada ciclo de 5 dias habiles de "follow-up batches", la
@@ -6875,7 +7110,7 @@ function ganttSegments(p){
   // a Sourcing), asi que ya no hay un tramo aparte "Intake Held"/"Written Questionnaire" entre la
   // reunion y Sourcing. Con el cuestionario escrito el req nunca entra a Intake Meeting (de Kickoff pasa
   // directo a Sourcing), asi que ese camino no dibuja tramo de Intake Meeting.
-  const questionnairePath = !p.intake && !!p.intakeWaivedReason;
+  const questionnairePath = questionnaireFlowPath(p);
   const introDone = parseD(resolveEffectiveIntakeDate(p));
   // Bug real (Nicolas, 2026-09-25: "sigo viendo reqs en el gantt que no usan todos estos status ya
   // cuando varios pasaron por ahi"): el checkpoint de "Sourcing" SIEMPRE reusaba introDone tal
@@ -6891,10 +7126,10 @@ function ganttSegments(p){
   // sub-estado) y al cuestionario respondido (STATUS_LEGACY_LABELS), y jobCreationEnteredAt es el momento
   // real de entrada a Sourcing en los reqs nuevos. La entrada real mas temprana que no sea anterior al
   // intake gana; sin ninguna, el dia del intake como siempre.
-  const jcD = p.jobCreationEnteredAt ? parseD(String(p.jobCreationEnteredAt).slice(0,10)) : null;
-  const sourcingLogDate = [parseD(findStatusTransitionDate(p, "Sourcing")), jcD]
-    .filter(d=> d && (!introDone || d >= introDone))
-    .sort((a,b)=> a - b)[0] || null;
+  // 2026-12-02 (BUG REAL de CE-034): la misma entrada real a Sourcing que usan el TTS, el Requisition
+  // Flow y "days in this stage" (sourcingEnteredDateStr(), mismo criterio de "la mas temprana, nunca
+  // anterior al intake"), en vez de un calculo propio de aqui. Sin ninguna, el intake como siempre.
+  const sourcingLogDate = parseD(sourcingEnteredDateStr(p));
   const sourcingDate = sourcingLogDate || introDone;
   const submitDate = parseD(p.submit);
   const ciDateStr = findStatusTransitionDate(p, "Client Interview");
@@ -8208,7 +8443,8 @@ function renderKpis(){
     : [];
   const outcomeStats = [
     otherStat,
-    {key:"potential", label:"Filled", value:potentialPlacements.length, positions:potentialPlacements,
+    // 2026-12-02: statusLabel("Filled") = "Filled (Offers)" (Nicolas), la tarjeta se llama igual que el estado.
+    {key:"potential", label:statusLabel("Filled"), value:potentialPlacements.length, positions:potentialPlacements,
       color:"var(--stage-blue)", desc: scopeWin
         ? `In the offer stage right now: the hiring manager requested the offer (Fill Date), and the contract isn't signed yet. Always 0 if ${scopeWin.label} is a past period, an offer in progress only means something right now. Offer letter, acceptance and pre-employment checks are steps inside this stage.`
         : "In the offer stage: the hiring manager requested the offer (Fill Date), and the contract isn't signed yet. Offer letter, acceptance and pre-employment checks are steps inside this stage."},
@@ -8716,12 +8952,20 @@ function slaChip(s, metricKey){
   // 2026-12-01 (TTS por conteo, ver slaFor()): el chip de TTS ya no es "Nd/9d". Muestra enviados contra
   // la meta del skill ("3-5") y, mientras la ventana de 8 dias habiles siga abierta, cuantos dias
   // habiles le quedan; ya cerrada, "in 8d". El title lo explica completo (regla de texto autoexplicativo).
+  // (Reemplazado el 2026-12-02, ver abajo.)
+  // 2026-12-02 (Nicolas: "el TTS no es cuantos candidatos has enviado, el TTS es cuantos dias llevas de
+  // lo que puedes tener como maximo, que son 8 dias"): el chip vuelve a ser "dias transcurridos / 8d",
+  // el MISMO formato que TTF/TTH ("Nd/Md"), y mientras la ventana sigue abierta, cuantos dias le quedan.
+  // El conteo de enviados contra la meta de 3 a 5 se mudo a Candidates Submitted (submissionGoalText()),
+  // donde Nicolas lo quiere; aqui solo queda nombrado en el title, porque es lo que decide el color.
   if(s.metric === "TTS" && s.status !== "none"){
-    const goal = `${s.goalMin}-${s.goalMax}`;
-    const text = s.windowOpen
-      ? `${s.submitted}/${goal} · ${s.daysLeft}d left`
-      : `${s.submitted}/${goal} in ${s.target}d`;
-    const title = `Time To Submit: ${s.submitted} candidate${s.submitted===1?"":"s"} submitted within the first ${s.target} business days of sourcing (sourcing starts the business day after the Intake Meeting). The goal is at least ${s.goalMin} to ${s.goalMax}, and more is better. ${s.windowOpen ? `Today is sourcing day ${s.dayNow} of ${s.target}, ${s.daysLeft} business day${s.daysLeft===1?"":"s"} left (the window closes on ${s.windowEndStr}).` : `The window closed on ${s.windowEndStr}.`}`;
+    const text = `${s.elapsed}d/${s.target}d${s.windowOpen ? ` · ${s.daysLeft}d left` : ""}`;
+    const colorRule = s.status === "within" && s.submitted >= s.goalMin
+      ? `On track: the goal of at least ${s.goalMin} submitted candidates in the window is already met (see Candidates Submitted).`
+      : s.windowOpen
+        ? `It turns At Risk with 2 business days or fewer left, and Out Of SLA if the window closes with fewer than ${s.goalMin} candidates submitted (the count is in Candidates Submitted).`
+        : `Out Of SLA: the window closed with fewer than ${s.goalMin} candidates submitted (the count is in Candidates Submitted).`;
+    const title = `Time To Submit: ${s.elapsed} of ${s.target} business days used since this requisition really entered Sourcing on ${s.enteredStr} (time On Hold after that day doesn't count). ${s.windowOpen ? `${s.daysLeft} business day${s.daysLeft===1?"":"s"} left, counting today; the last day of the window is ${s.windowEndStr}.` : `The window's last day was ${s.windowEndStr}.`} ${colorRule}`;
     return `<span class="sla-chip ${s.status}" title="${escapeHtml(title)}"><span class="dot" style="background:${m.color}"></span>${metricPrefix}${text}${holidayNote}${handoffNote}</span>`;
   }
   return `<span class="sla-chip ${s.status}"><span class="dot" style="background:${m.color}"></span>${metricPrefix}${s.status==="none" ? "-" : s.elapsed+"d/"+s.target+"d"}${holidayNote}${handoffNote}</span>`;
@@ -9428,16 +9672,36 @@ function buildFlowSteps(p){
   // cuestionario es una eleccion de KICKOFF (se ve como sub-estado del Kickoff Email, ver
   // kickoffSubHtml()), y ese camino va de Kickoff directo a Sourcing sin entrar nunca a Intake Meeting.
   // Ahora Intake Meeting es UN paso simple, como cualquier otro: arranca con el Kickoff Note Sent (la
-  // entrada al estado), y su fecha visible es la de la reunion. Con el cuestionario, el paso se dibuja
-  // tachado como "no tomado" (.s-nottaken), en vez de desaparecer, para que se vea por que se salto.
-  const questionnairePath = !p.intake && !!p.intakeWaivedReason;
-  steps.push({
-    key:"intakeMeeting", stage:"Intake Meeting", label:statusLabel("Intake Meeting"), date: questionnairePath ? null : p.intake, color:STAGE_COLORS["Intake Meeting"],
-    time: findActivityTime(p, t=>t.includes("Intake Meeting held") || t.includes("to Intake Held") || t.includes("to Intake Pending")),
-    pendingNote: p.intakeRequestedDate ? `Requested ${p.intakeRequestedDate} (Kickoff Note), waiting on the hiring manager` : "Kickoff Note not sent yet",
-    skipped: questionnairePath,
-    skippedNote: "Skipped: written questionnaire instead (last resort)",
-  });
+  // entrada al estado), y su fecha visible es la de la reunion. Con el cuestionario, el paso se dibujaba
+  // tachado como "no tomado" (.s-nottaken); reemplazado el 2026-12-02, ver abajo.
+  // BUG REAL 2026-12-02 (Nicolas, un req de prueba "Software Engineer" con el cuestionario: la marca salia
+  // bajo KICKOFF, "porque eso reemplaza el intake meeting" debe salir bajo INTAKE MEETING, y otros reqs ya
+  // la mostraban ahi). Habia 2 dibujos del mismo cuestionario conviviendo: (a) la pill "Written
+  // questionnaire sent" dentro de la sub-caja de Kickoff (kickoffSubHtml(), de la pasada v3.12, para
+  // CUALQUIER req con intakeWaivedReason), y (b) este paso de Intake Meeting tachado "Skipped: written
+  // questionnaire instead" (resto del modelo viejo de la bifurcacion, solo cuando ademas p.intake estaba
+  // vacio). Segun la forma del dato salia una, la otra o las dos; con el req esperando respuestas (status
+  // Kickoff) la de Kickoff era la unica resaltada. Consolidado en UN solo dibujo: el cuestionario OCUPA el
+  // lugar del Intake Meeting (es lo que lo reemplaza, 03-intake.md), como un paso real de esa etapa, con
+  // su propia sub-caja (questionnaireSubHtml()) y nada en Kickoff. Solo cambia donde se VE: el dato
+  // guardado (intakeWaivedReason, el sub-estado "Kickoff written questionnaire sent" de kickoffSubStatus())
+  // no se toca. questionnaireFlowPath() decide el camino en un solo lugar para el Flow y el Timeline.
+  if(questionnaireFlowPath(p)){
+    const qSent = questionnaireSentDateStr(p);
+    steps.push({
+      key:"intakeMeeting", stage:"Intake Meeting", label:"Written Questionnaire", date: qSent, color:STAGE_COLORS["Intake Meeting"],
+      time: findActivityTime(p, t=>t.startsWith(QUESTIONNAIRE_SENT_MARKER)),
+      pendingNote: "Written questionnaire not sent yet",
+      subNote: "Instead of a live Intake Meeting (last resort)",
+      subKey:"questionnaire",
+    });
+  } else {
+    steps.push({
+      key:"intakeMeeting", stage:"Intake Meeting", label:statusLabel("Intake Meeting"), date: p.intake, color:STAGE_COLORS["Intake Meeting"],
+      time: findActivityTime(p, t=>t.includes("Intake Meeting held") || t.includes("to Intake Held") || t.includes("to Intake Pending")),
+      pendingNote: p.intakeRequestedDate ? `Requested ${p.intakeRequestedDate} (Kickoff Note), waiting on the hiring manager` : "Kickoff Note not sent yet",
+    });
+  }
   // BUG REAL encontrado 2026-12-01 probando el rediseño con CE-034 (Account Manager (EMEA), en Intake
   // Held): el respaldo de abajo (sin transicion logueada, Sourcing = Job Creation o la fecha del
   // intake, para reqs viejos que nunca registraron la entrada a Sourcing) se aplicaba TAMBIEN a reqs
@@ -9448,20 +9712,21 @@ function buildFlowSteps(p){
   // Sourcing y se dibuja debajo de su paso (sourcingSubHtml()). Su fecha (jobCreationEnteredAt) es ahora
   // la entrada real a Sourcing en los reqs nuevos; la entrada vieja a "Job Creation" en Activity ya la
   // encuentra findStatusTransitionDate(p,"Sourcing") (STATUS_LEGACY_LABELS).
-  const jobCreationDate = p.jobCreationEnteredAt ? String(p.jobCreationEnteredAt).slice(0,10) : null;
-  const reachedSourcing = STATUS_ORDER.indexOf(p.status) >= STATUS_ORDER.indexOf("Sourcing");
-  // jobCreationEnteredAt gana si es mas temprana: el paso automatico a Sourcing (checkArrivedSourcingStart())
-  // la fija en el dia habil siguiente al Intake Meeting, aunque el log se escriba despues (al abrir el
-  // tracker ese dia o mas tarde).
-  const sourcingLog = findStatusTransitionDate(p,"Sourcing");
-  const sourcingDate = (sourcingLog && jobCreationDate) ? (jobCreationDate < sourcingLog ? jobCreationDate : sourcingLog)
-    : (sourcingLog || (reachedSourcing ? (jobCreationDate || (p.intakeWaivedReason ? p.intakeWaivedDate : p.intake)) : null));
+  // 2026-12-02 (BUG REAL de CE-034, ver sourcingEnteredDateStr()): aqui vivia un calculo propio de la
+  // entrada a Sourcing (la mas temprana entre jobCreationEnteredAt y la primera "to Sourcing" del log, y
+  // sin ninguna, el intake mismo), uno de los 3 que hacian que el mismo req dijera numeros distintos en el
+  // Flow, el TTS y el status. Ahora es la misma funcion compartida; su respaldo sin log es el dia habil
+  // siguiente al intake (el inicio real del skill), no el intake.
+  const sourcingDate = sourcingEnteredDateStr(p);
   steps.push({
     // 2026-12-01: label via statusLabel() (antes "Sourcing/Screening" fijo), mismo nombre que el
     // skill y que el resto de la app (ver STATUS_DISPLAY). "to Sourcing" ya reconoce el texto viejo.
     key:"sourcing", stage:"Sourcing", label:statusLabel("Sourcing"), date: sourcingDate, color:STAGE_COLORS["Sourcing"],
-    time: findActivityTime(p, t=>t.includes("to Sourcing") || t.includes("to Job Creation")),
-    pendingNote: questionnairePath ? "Waiting on the hiring manager's written answers" : "Intake Meeting not wrapped up yet",
+    // 2026-12-02: la hora solo si la entrada de Activity es del MISMO dia que sourcingDate (con el piso del
+    // dia habil siguiente al intake/las respuestas, ver sourcingEnteredDateStr(), la fecha puede ser la del
+    // dia siguiente al log, y la hora de ese log no le corresponde).
+    time: (buildTimeline(p).find(e=> typeof e.text === "string" && e.date === sourcingDate && (e.text.includes("to Sourcing") || e.text.includes("to Job Creation"))) || {}).time || null,
+    pendingNote: questionnaireFlowPath(p) ? "Waiting on the hiring manager's written answers" : "Intake Meeting not wrapped up yet",
     subKey:"sourcing",
   });
   steps.push({
@@ -9487,7 +9752,8 @@ function buildFlowSteps(p){
   // llevaba el paso se quito, porque repetia el paso resaltado de esa misma sub-pista justo debajo.
   // Igual con el tag de Client Review (ahora las 4 rondas, ver clientReviewRounds()).
   steps.push({
-    key:"filled", stage:"Filled", label:"Filled (Offer Requested)", date:p.fill, color:STAGE_COLORS["Filled"],
+    // 2026-12-02: statusLabel("Filled") ("Filled (Offers)", Nicolas) en vez de "Filled (Offer Requested)" fijo.
+    key:"filled", stage:"Filled", label:statusLabel("Filled"), date:p.fill, color:STAGE_COLORS["Filled"],
     time: findActivityTime(p, t=>t.includes("to Filled") || t.includes("to Offer")),
     pendingNote:"Offer not requested yet",
   });
@@ -9526,9 +9792,9 @@ function computeFlowRowMeta(p, steps){
   const endPoint = ganttEndPoint(p);
   let lastKnownDate = null;
   return steps.map((step,i)=>{
-    // 2026-12-01 (v3.12): un paso que el req se salto por su camino real (Intake Meeting, cuando fue por
-    // el cuestionario escrito) se dibuja "no tomado", nunca como pendiente ni como paso sin fecha.
-    if(step.skipped) return {step, state:"nottaken", dateLine: step.skippedNote || "Skipped"};
+    // 2026-12-02: aqui vivia la rama step.skipped (estado "nottaken": el Intake Meeting tachado cuando el
+    // req fue por el cuestionario). Eliminada: el cuestionario ahora es el paso de esa etapa, con fecha
+    // propia (ver buildFlowSteps()), y ningun otro paso se salta.
     const stepDate = step.date ? parseD(step.date) : null;
     if(stepDate){
       const dateText = `${ganttFmtDate(stepDate)}${step.time ? ` · ${step.time}` : ""}`;
@@ -9565,8 +9831,9 @@ function computeFlowRowMeta(p, steps){
 //      Questionnaire abajo. Se quito: ahora el cuestionario es un sub-estado de Kickoff, ver el punto 3,
 //      e Intake Meeting es un paso simple, tachado si el req fue por el cuestionario.)
 //   3. Sub-estados colgados debajo de su etapa (.rf-sub), en el color de esa etapa, todos los del skill
-//      v3.12: Accepted / Rejected bajo Assigned, Kickoff note sent / Kickoff written questionnaire sent
-//      bajo el Kickoff Email, Job creation / Active sourcing bajo Sourcing, Hiring Manager Review bajo
+//      v3.12: Accepted / Rejected bajo Assigned, Kickoff note sent bajo el Kickoff Email (el cuestionario
+//      escrito, desde 2026-12-02, como paso propio de la etapa Intake Meeting, que es lo que reemplaza),
+//      Job creation / Active sourcing bajo Sourcing, Hiring Manager Review bajo
 //      Submission, las rondas de entrevista DE ESTE REQ (con su entrevistador) bajo Client Review y los 5
 //      pasos de la oferta bajo Filled (18-slas.md, en orden). Mientras esa etapa todavia no llega, solo
 //      una linea punteada ("5 offer steps") con la lista en el tooltip, para que se sepa que existen
@@ -9588,7 +9855,11 @@ function renderRequisitionFlow(p){
     (r.step.key === "outcome" && r.state === "pending") ? {...r, state:"undocumented", dateLine:"No exact date logged"} : r);
   const parents = ganttParentStages();
   const parentOf = (status)=> parents.find(s=> s.statuses.includes(status)) || null;
-  const currentParent = parentOf(p.status);
+  // 2026-12-02 (cuestionario en la etapa Intake Meeting, ver buildFlowSteps()): mientras se esperan las
+  // respuestas, el req sigue guardado en Kickoff, pero lo que esta en curso es el paso del cuestionario,
+  // que ahora vive en Intake Meeting; la etapa resaltada "CURRENT" va donde esta ese paso, para que la
+  // marca y el resaltado no queden en 2 etapas distintas.
+  const currentParent = questionnaireAwaitingAnswers(p) && p.status === "Kickoff" ? parentOf("Intake Meeting") : parentOf(p.status);
   const isTerminal = TERMINAL.includes(p.status);
   const offerInfo = positionOfferStep(p);
   const rounds = clientReviewRounds(p);
@@ -9691,25 +9962,37 @@ function renderRequisitionFlow(p){
         </div>${note}
       </div>`;
   };
+  // 2026-12-02 (BUG REAL del cuestionario bajo Kickoff, ver buildFlowSteps()): la sub-caja de Kickoff ya
+  // NO dibuja el cuestionario (antes 2 pills, "Kickoff note sent" / "Written questionnaire sent"). Solo
+  // queda el Kickoff Note, cuando ese fue el camino; el cuestionario se dibuja en la etapa Intake Meeting
+  // (questionnaireSubHtml(), abajo), que es lo que reemplaza.
   const kickoffSubHtml = ()=>{
-    const sub = kickoffSubStatus(p);
-    if(!sub) return "";
-    const isQ = sub === "Kickoff written questionnaire sent";
-    const qSent = questionnaireSentDateStr(p);
-    let note = "";
-    if(isQ){
-      note = p.intakeWaivedDate
-        ? `Answers logged ${escapeHtml(p.intakeWaivedDate)}${p.intakeWaivedEvidenceLink ? ` (<a href="${escapeHtml(p.intakeWaivedEvidenceLink)}" target="_blank" rel="noopener">screenshots ↗</a>)` : ""}, which moved it to Sourcing.`
-        : "Waiting on the hiring manager's written answers (log the screenshots to move it to Sourcing).";
-    } else if(p.intakeRequestedDate){
-      note = `Sent ${escapeHtml(p.intakeRequestedDate)}, which moved it to Intake Meeting.`;
-    }
+    if(questionnaireFlowPath(p) || !p.intakeRequestedDate) return "";
     return `
       <div class="rf-sub">
-        <div class="rf-sub-head" title="Kickoff has 2 sub-statuses: Kickoff note sent (moves it to Intake Meeting) or, as a last resort, Kickoff written questionnaire sent (once the hiring manager's answers are logged as screenshots, it moves straight to Sourcing, skipping the Intake Meeting).">Kickoff</div>
+        <div class="rf-sub-head" title="Kickoff note sent: the Kickoff Note (Reply All on the Kickoff Email thread) requests the Intake Meeting and moves the requisition to Intake Meeting.">Kickoff</div>
         <div class="rf-rounds">
-          ${pill("Kickoff note sent", !isQ, isQ ? "Kickoff note sent: not taken, the written questionnaire was sent instead." : `Kickoff note sent${p.intakeRequestedDate ? ` on ${p.intakeRequestedDate}` : ""}: it requests the Intake Meeting.`, isQ ? " nottaken" : "")}
-          ${pill("Written questionnaire sent", isQ, isQ ? `Kickoff written questionnaire sent${qSent ? ` on ${qSent}` : ""} (last resort, no live Intake Meeting). Reason: ${p.intakeWaivedReason}` : "Written questionnaire: not taken, the Kickoff Note was sent.", isQ ? "" : " nottaken")}
+          ${pill("Kickoff note sent", true, `Kickoff note sent on ${p.intakeRequestedDate}: it requests the Intake Meeting.`)}
+        </div>
+        <div class="rf-sub-note">Sent ${escapeHtml(p.intakeRequestedDate)}, which moved it to Intake Meeting.</div>
+      </div>`;
+  };
+  // NUEVA 2026-12-02: el cuestionario escrito, dibujado en SU lugar (la etapa Intake Meeting), con lo que
+  // antes decia la sub-caja de Kickoff: cuando se envio, la razon (title), y si las respuestas ya estan
+  // (con el link a las capturas) o se siguen esperando.
+  const questionnaireSubHtml = ()=>{
+    if(!questionnaireFlowPath(p)) return "";
+    const qSent = questionnaireSentDateStr(p);
+    const note = p.intakeWaivedDate
+      ? `Answers logged ${escapeHtml(p.intakeWaivedDate)}${p.intakeWaivedEvidenceLink ? ` (<a href="${escapeHtml(p.intakeWaivedEvidenceLink)}" target="_blank" rel="noopener">screenshots ↗</a>)` : ""}, which moved it to Sourcing.`
+      : (qSent ? "Waiting on the hiring manager's written answers (log the screenshots to move it to Sourcing)." : "");
+    const tip = `Written questionnaire${qSent ? ` sent ${qSent}` : ""}, instead of a live Intake Meeting (last resort, only for an urgent or special case): the hiring manager answers the Intake Guide questions in writing. Reason: ${p.intakeWaivedReason}`;
+    return `
+      <div class="rf-sub">
+        <div class="rf-sub-head" title="${escapeHtml(tip)}">Replaces The Intake Meeting</div>
+        <div class="rf-rounds">
+          ${pill("Live Intake Meeting", false, "Live Intake Meeting: not taken, the written questionnaire was sent instead.", " nottaken")}
+          ${pill("Written questionnaire", true, tip)}
         </div>
         ${note ? `<div class="rf-sub-note">${note}</div>` : ""}
       </div>`;
@@ -9724,7 +10007,8 @@ function renderRequisitionFlow(p){
         <ol class="rf-offer-list">
           ${SOURCING_SUB_STEPS.map((s,i)=>{
             const st = i < curIdx ? "passed" : i === curIdx ? "current" : "pending";
-            const tip = s === "Job creation" ? "Job creation: the job is being created (KeyStone shortlist, Spott, LinkedIn). It ends once the Spott Job URL is logged in Links." : "Active sourcing: the Spott Job is logged, candidates are being sourced and submitted one by one.";
+            // 2026-12-02: la misma frase del modal (SOURCING_SUB_DESCRIPTION), una sola fuente.
+            const tip = `${s}: ${SOURCING_SUB_DESCRIPTION[s] || ""}`;
             return `<li class="${st}" title="${escapeHtml(tip)}"><span class="rf-sub-dot"></span><span>${escapeHtml(s)}</span>${st === "current" ? `<span class="rf-sub-k">Now</span>` : ""}</li>`;
           }).join("")}
         </ol>
@@ -9736,16 +10020,21 @@ function renderRequisitionFlow(p){
     if(step.key === "submitted") return hmReviewSubHtml();
     if(step.subKey === "assigned") return assignedSubHtml();
     if(step.subKey === "kickoff") return kickoffSubHtml();
+    // 2026-12-02: el cuestionario escrito, en la etapa Intake Meeting (ver buildFlowSteps()).
+    if(step.subKey === "questionnaire") return questionnaireSubHtml();
     if(step.subKey === "sourcing") return sourcingSubHtml() || hintHtml("sourcing", state);
     return "";
   };
   // Pasos con una sub-caja que necesita mas ancho (mismo .wide de siempre).
-  const isWide = (step)=> (step.key === "filled" && offerInfo) || (step.key === "clientInterview" && rounds) || (step.subKey === "kickoff" && kickoffSubStatus(p));
+  // 2026-12-02: la sub-caja de Kickoff solo existe con el Kickoff Note (el cuestionario se mudo a Intake
+  // Meeting), y la del cuestionario es la que ahora necesita el ancho.
+  const isWide = (step)=> (step.key === "filled" && offerInfo) || (step.key === "clientInterview" && rounds) || (step.subKey === "kickoff" && !!kickoffSubHtml()) || step.subKey === "questionnaire";
 
   // --- Un paso normal ---
+  // 2026-12-02: sin el estado "nottaken" de paso (ver computeFlowRowMeta()), el riel ya no tiene su rama.
   const stepHtml = ({step, state, dateLine})=> `
     <div class="rf-step s-${state}${step.warn ? " warn" : ""}${isWide(step) ? " wide" : ""}">
-      <div class="rf-rail"><span class="rf-ln l ${state === "nottaken" ? "nottaken" : lineCls(state !== "pending")}"></span>${flowDotHtml(step, state)}<span class="rf-ln r ${state === "nottaken" ? "nottaken" : lineCls(state === "done" || state === "undocumented")}"></span></div>
+      <div class="rf-rail"><span class="rf-ln l ${lineCls(state !== "pending")}"></span>${flowDotHtml(step, state)}<span class="rf-ln r ${lineCls(state === "done" || state === "undocumented")}"></span></div>
       ${textHtml(step.label, dateLine, step.subNote, subFor(step, state))}
     </div>`;
 
@@ -9764,11 +10053,27 @@ function renderRequisitionFlow(p){
     const back = parentOf(rawOf(per.resumedTo));
     return (from ? from.label : (back ? back.label : null)) === groupLabel;
   }).map(per=>{
+    // 2026-12-02 (Nicolas, CE-034 Account Manager (EMEA): 2 marcas, "Paused 24d" y "Paused 1d", sin decir
+    // por que). Revisado contra su Activity real: son 2 pausas DISTINTAS y reales, no la misma contada 2
+    // veces: (1) 2026-11-06 09:00 a 2026-11-30 14:20, compensacion faltante, levantada al llegar un
+    // segundo kickoff email; (2) 2026-12-01 14:14 a 14:52, el auto-hold nuevo por compensacion faltante,
+    // levantado en la misma sesion al confirmar la compensacion desde Workable. Lo que si estaba mal: la
+    // segunda duro 38 minutos y decia "1d" (Math.max(1, ...)), y ninguna decia su causa. Ahora: "<1d" si
+    // empezo y termino el mismo dia, la causa corta debajo (manual o automatica + la razon del remark) y
+    // el title completo con las 2 razones (la de la pausa y la del levantamiento) y las horas.
     const end = per.end || new Date();
-    const days = Math.max(1, ganttDaysBetween(per.start, end));
-    const range = `${ganttFmtDate(per.start)} – ${per.end ? ganttFmtDate(per.end) : "today"}`;
-    const tip = `Paused (${per.toLabel}) from ${localDateStr(per.start)}${per.end ? ` until ${localDateStr(per.end)}, then back to ${per.resumedTo}` : ", still paused"}: ${days} calendar day${days===1?"":"s"}. The SLA clocks were frozen during the pause and resumed where they were.`;
-    return `<div class="rf-pause" title="${escapeHtml(tip)}">⏸ Paused ${days}d<span>${escapeHtml(range)}</span></div>`;
+    const days = ganttDaysBetween(per.start, end);
+    const sameDay = !!per.end && days === 0;
+    const daysTxt = sameDay ? "<1d" : `${Math.max(1, days)}d`;
+    const range = sameDay
+      ? `${ganttFmtDate(per.start)}${per.startTime && per.endTime ? `, ${per.startTime}–${per.endTime}` : ""}`
+      : `${ganttFmtDate(per.start)} – ${per.end ? ganttFmtDate(per.end) : "today"}`;
+    const auto = /^automatic\b/i.test(per.reason || "");
+    const causeTxt = (per.reason || "").replace(/^automatic\s*[,—-]*\s*/i, "").split(/;| -- |\. |, /)[0].trim();
+    const cause = `${auto ? "Automatic hold" : "Hold"}${causeTxt ? `: ${causeTxt}` : ""}`;
+    const durTxt = sameDay ? `the same day${per.startTime && per.endTime ? ` (${per.startTime} to ${per.endTime})` : ""}, less than 1 calendar day` : `${Math.max(1, days)} calendar day${Math.max(1, days)===1?"":"s"}`;
+    const tip = `Paused (${per.toLabel}${auto ? ", set automatically" : ""}) from ${localDateStr(per.start)}${per.startTime ? ` ${per.startTime}` : ""}${per.reason ? `. Why: ${per.reason}` : ""}. ${per.end ? `Lifted ${localDateStr(per.end)}${per.endTime ? ` ${per.endTime}` : ""}, back to ${per.resumedTo}${per.liftReason ? ` (${per.liftReason})` : ""}` : "Still paused"}. Duration: ${durTxt}. Each pause marker is a separate hold; the SLA clocks were frozen during it and resumed where they were.`;
+    return `<div class="rf-pause" title="${escapeHtml(tip)}"><b>⏸ Paused ${escapeHtml(daysTxt)}</b><span>${escapeHtml(range)}</span><em class="rf-pause-why">${escapeHtml(cause)}</em></div>`;
   }).join("");
 
   const groupsHtml = groups.map(g=>{
@@ -9790,7 +10095,7 @@ function renderRequisitionFlow(p){
   let nowSub = "";
   if(offerInfo) nowSub = `Offer step: ${offerInfo.step}`;
   else if(sourcingSubStatus(p)) nowSub = sourcingSubStatus(p);
-  else if(p.status === "Kickoff" && kickoffSubStatus(p)) nowSub = questionnaireAwaitingAnswers(p) ? "Written questionnaire sent, waiting on the answers" : kickoffSubStatus(p);
+  else if(p.status === "Kickoff" && kickoffSubStatus(p)) nowSub = questionnaireAwaitingAnswers(p) ? "Written questionnaire sent (replaces the Intake Meeting), waiting on the answers" : kickoffSubStatus(p);
   else if(assignmentSubStatus(p) === "Rejected") nowSub = "Rejected, back to the Lead Talent Partner";
   else if(rounds && rounds.total) nowSub = rounds.rounds.filter(r=>r.cands.length).map(r=> `${r.cands.length} in ${r.type}`).join(", ");
   else if(hmReview && hmReview.length) nowSub = `${hmReview.length} in Hiring Manager Review`;
@@ -10017,6 +10322,7 @@ function renderDetailModal(){
   // 2026-12-01: placedCardHtml (arriba), mismo boton editPlacedCandidateBtn de siempre, ahora dentro
   // de la tarjeta resaltada.
 
+  // (2026-12-02: se mudo a la celda de Intake Meeting Date, ver timelineHtml.)
   // Intake Waived vive DENTRO de la celda de Intake Requested Date (debajo de su input), no
   // como celda propia aparte ni debajo de Intake Meeting Date — ahi es donde tiene sentido:
   // justo despues del paso que normalmente le seguiria una intake meeting, ofrece la alternativa
@@ -10059,6 +10365,7 @@ function renderDetailModal(){
   const intakeWaivedNote = intakeWaiveStepForTimeline.waived
     ? `<div style="margin-top:4px;">${intakeWaivedChip()}</div>`
     : "";
+  // (2026-12-02: ya no bajo Kickoff Note Sent sino bajo Intake Meeting Date, ver timelineHtml.)
   // 2026-12-01 (v3.12): el link sigue aqui, bajo Kickoff Note Sent (es la alternativa a esa fecha), pero
   // ahora abre el sub-estado de Kickoff "Kickoff written questionnaire sent" (openQuestionnaireSentModal()),
   // y mientras se esperan las respuestas, al lado va "Log Answers" (openQuestionnaireAnswersModal()). Solo
@@ -10130,21 +10437,28 @@ function renderDetailModal(){
         <span class="panel-sub" id="intakeNotesSentMsg" style="display:block; font-size:11px; margin-top:3px;"></span>
       </div>`;
   })();
+  // BUG REAL 2026-12-02 (Nicolas, req de prueba "Software Engineer": la marca del cuestionario salia bajo
+  // Kickoff "porque eso reemplaza el intake meeting"; ver buildFlowSteps() para el Requisition Flow): el
+  // chip del cuestionario (intakeWaivedNote / intakeWaivedExtraHtml, con Edit Reason / Log Answers / el
+  // boton "No Live Intake Possible?") vivia bajo "Kickoff Note Sent". Ahora vive bajo "Intake Meeting
+  // Date", en los 2 modos, para todo req: es la alternativa a esa reunion, no al Kickoff Note. Mismos
+  // botones, mismos ids, mismos listeners; solo cambia la celda.
   const timelineHtml = isView
     ? factsSection("Timeline", [
         {label:"Kickoff Email Received", value:escapeHtml(p.kickoff) || "-"},
-        {label:"Kickoff Note Sent", value:(escapeHtml(p.intakeRequestedDate) || "-") + intakeWaivedNote},
-        {label:"Intake Meeting Date", value:escapeHtml(p.intake) || "-"},
+        {label:"Kickoff Note Sent", value:escapeHtml(p.intakeRequestedDate) || "-"},
+        {label:"Intake Meeting Date", value:(escapeHtml(p.intake) || "-") + intakeWaivedNote},
         {label:"Post Intake Meeting Notes Sent", value:escapeHtml(p.intakeSummarySentDate) || "-"},
         // 2026-12-01: Sourcing Starts/Started (calculada, ver sourcingStartCellHtml()).
-        {label:(sourcingStartDateStr(p) && sourcingStartDateStr(p) <= localTodayStr()) ? "Sourcing Started" : "Sourcing Starts", value:escapeHtml(sourcingStartDateStr(p)) || "-"},
+        // 2026-12-02: sourcingStartDisplay(), la entrada real a Sourcing si ya la hubo (ver ahi).
+        {label:sourcingStartDisplay(p).label, value:escapeHtml(sourcingStartDisplay(p).d) || "-"},
         {label:"First Submission Date", value:escapeHtml(p.submit) || "-"},
       ])
     : `<div class="modal-section-title">Timeline</div>
     <div class="facts-grid">
       ${timelineFieldHtml("Kickoff Email Received", "editKickoff", p.kickoff, false, "", true)}
-      ${timelineFieldHtml("Kickoff Note Sent", "editIntakeRequested", p.intakeRequestedDate, !p.kickoff, "Fill in Kickoff Email Received first.", true, intakeWaivedExtraHtml)}
-      ${timelineFieldHtml("Intake Meeting Date", "editIntake", p.intake, !p.intakeRequestedDate, "Fill in Kickoff Note Sent first (the Kickoff Note is what requests the Intake Meeting).", true)}
+      ${timelineFieldHtml("Kickoff Note Sent", "editIntakeRequested", p.intakeRequestedDate, !p.kickoff, "Fill in Kickoff Email Received first.", true)}
+      ${timelineFieldHtml("Intake Meeting Date", "editIntake", p.intake, !p.intakeRequestedDate, "Fill in Kickoff Note Sent first (the Kickoff Note is what requests the Intake Meeting).", true, intakeWaivedExtraHtml)}
       ${intakeNotesSentCellHtml}
       ${sourcingStartCellHtml(p)}
       ${hasAnySubmission(p)
@@ -10225,8 +10539,11 @@ function renderDetailModal(){
     const hold = activeHoldInfo(p);
     if(hold && hold.since) heroSubHtml = `<span class="status-hero-step" title="${escapeHtml(`Paused since ${hold.since}${hold.fromStatus ? `, from ${statusLabel(hold.fromStatus)}` : ""}. The SLA clocks are frozen until the hold is lifted.`)}"><span class="sh-step-k">On Hold since ${escapeHtml(hold.since)}</span>${escapeHtml(hold.reason || (hold.fromStatus ? `paused from ${statusLabel(hold.fromStatus)}` : "paused"))}</span>`;
   } else if(p.status === "Sourcing"){
+    // 2026-12-02 (Nicolas): la descripcion corta del sub-estado (SOURCING_SUB_DESCRIPTION) se lee tambien
+    // como linea visible, igual que la aclaracion del status (heroSubtitle), no solo al pasar el mouse.
     const ss = sourcingSubStatus(p);
-    heroSubHtml = `<span class="status-hero-step" title="${escapeHtml(ss === "Job creation" ? "Job creation: the job is being created (KeyStone shortlist, Spott, LinkedIn). Log the Spott Job URL in Links to move to Active sourcing." : "Active sourcing: the Spott Job is logged; candidates are being sourced and submitted one by one.")}"><span class="sh-step-k">Sub-Status</span>${escapeHtml(ss)}</span>`;
+    heroSubHtml = `<span class="status-hero-step" title="${escapeHtml(`${ss}: ${SOURCING_SUB_DESCRIPTION[ss] || ""}`)}"><span class="sh-step-k">Sub-Status</span>${escapeHtml(ss)}</span>`
+      + (SOURCING_SUB_DESCRIPTION[ss] ? `<span class="status-hero-sub">${escapeHtml(`${ss}: ${SOURCING_SUB_DESCRIPTION[ss]}`)}</span>` : "");
   }
   const statusHeroHtml = `
     <div class="fact-label">Current Status</div>
@@ -10348,8 +10665,11 @@ function renderDetailModal(){
   const sourcingDay = sourcingBizDay(p);
   // 2026-12-01 (v3.12): "Intake Pending" ya no existe; el piso es Intake Meeting (con sourcingDay, o sea
   // con la reunion ya sostenida o el cuestionario respondido).
+  // 2026-12-02 (BUG REAL de CE-034, ver ttsClock()): sourcingDay ahora son dias habiles TRANSCURRIDOS
+  // desde la entrada real a Sourcing (el mismo numero del chip de TTS), asi que la ventana ya se cerro
+  // al llegar a 8 (>=), no al pasar de 8 (antes "dia 9").
   const showGoal = sourcingDay != null && !TERMINAL.includes(p.status) && STATUS_ORDER.indexOf(p.status) >= STATUS_ORDER.indexOf("Intake Meeting");
-  const goalMissed = showGoal && (p.status === "Sourcing" || p.status === "Submitted") && sourcingDay > SUBMISSION_GOAL.withinBizDays && submittedCount < SUBMISSION_GOAL.min;
+  const goalMissed = showGoal && (p.status === "Sourcing" || p.status === "Submitted") && sourcingDay >= SUBMISSION_GOAL.withinBizDays && submittedCount < SUBMISSION_GOAL.min;
   const legacyOnly = legacyCountOnlySubmissions(p);
   const legacyNoteHtml = legacyOnly.length
     ? `<div class="panel-sub" style="margin:0 0 10px;">${legacyOnly.map(b=>`Also ${b.count} earlier candidate${b.count===1?"":"s"} submitted on ${escapeHtml(b.date)}, logged only as a number (no names on file).`).join(" ")}</div>`
