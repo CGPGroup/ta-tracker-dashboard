@@ -3786,7 +3786,33 @@ function positionInvitees(p){
 // ayudante tambien (pedido explicito de Nicolas), sin dejar de contar para su dueño.
 function positionInvolvesRecruiter(p, name){
   if(!p || !name) return false;
-  return p.recruiter === name || positionInvitees(p).includes(name);
+  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name);
+}
+// 2026-12-02 (Nicolas, handover): quien se queda con el credito de un candidato NO es el dueño actual del
+// rol, sino quien movio al candidato a la PRIMERA etapa de entrevista (Technical/Hiring Manager/etc.). Si
+// Nicolas lo submitio y David agendo la primera entrevista, el placement es de David. Si Nicolas llevo al
+// candidato hasta la primera entrevista y David lo siguio hasta el offer, el placement sigue siendo de
+// Nicolas. Sin ninguna entrevista registrada, el credito es Added By (quien lo subio).
+function candidateCreditOwner(p, c){
+  const marker = `${c.name}'s status changed from `;
+  const firsts = positionActivityEntries(p)
+    .filter(e => e.type === "action" && typeof e.text === "string" && e.text.startsWith(marker) && e.author)
+    .map(e => ({e, to: (candidateStatusChangeCore(e.text, c.name).match(/ to ([^.]+)\.$/) || [])[1]}))
+    .filter(x => x.to && isInterviewCandidateStatus(x.to))
+    .sort((a,b) => a.e.date < b.e.date ? -1 : a.e.date > b.e.date ? 1 : 0);
+  if(firsts.length) return firsts[0].e.author;
+  return c.addedBy || null;
+}
+// Recruiters con credito vivo en esta req: los que tienen un candidato en entrevista o ya colocado. Asi
+// una req con handover sigue apareciendo en las Active de quien todavia tiene un candidato vivo ahi.
+function positionCreditHolders(p){
+  const holders = new Set();
+  (p.batchCandidates || []).forEach(c => {
+    if(!(isInterviewCandidateStatus(c.status) || c.status === "Filled" || c.status === "Hired")) return;
+    const owner = candidateCreditOwner(p, c);
+    if(owner) holders.add(owner);
+  });
+  return holders;
 }
 // Regla base compartida por canEditPosition()/canManagePositionAccess(): devuelve true/false si la
 // SESION ya decide sola (Public Access, Nicolas, prueba local sin identidad), o null si hay que
