@@ -1039,7 +1039,7 @@
      panel no cambia (el recuadro es solo presentacion). */
   #sidebarWorkload, #sidebarAttention { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface-1); margin-top: 10px; }
   .shell.sidebar-collapsed #sidebarWorkload, .shell.sidebar-collapsed #sidebarAttention { border-color: transparent; background: transparent; padding: 0; }
-  .workload-breakdown { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 10.5px; color: var(--text-muted); margin-top: 4px; }
+  .workload-breakdown { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--text-muted); margin-top: 4px; }
   .workload-breakdown-item.zero { opacity: 0.45; }
   .workload-breakdown-item b { color: var(--text-primary); font-weight: 700; }
   .shell.sidebar-collapsed .sidebar-section { padding-top: 0; border-top-color: transparent; }
@@ -1075,7 +1075,7 @@
        en la 2da fila no quede mas bajita que las de arriba ("todas las cards deben quedar del mismo
        tamano", Nicolas 2026-09-26, ver .workload-name). */
     display: grid; gap: 6px; justify-content: stretch; grid-auto-rows: 1fr;
-    grid-template-columns: repeat(auto-fill, minmax(max(88px, calc((100% - 12px) / 3)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(max(64px, calc((100% - 12px) / 3)), 1fr));
   }
   .sidebar-workload-grid .workload-card.compact { width: auto; min-width: 0; }
 
@@ -4408,17 +4408,17 @@ function renderSidebarWorkload(){
     const byStatus = (s)=> mine.filter(p=>p.status===s).length;
     return {label:r, count: assigned.length, helping,
       breakdown: [
-        {label: statusLabel("On Hold"), n: byStatus("On Hold")},
-        {label: statusLabel("Filled"), n: byStatus("Filled")},
-        {label: statusLabel("Hired"), n: byStatus("Hired")},
-        {label: statusLabel("Placed"), n: byStatus("Placed")},
+        {icon:"⏸", label: statusLabel("On Hold"), n: byStatus("On Hold")},
+        {icon:"📝", label: statusLabel("Filled"), n: byStatus("Filled")},
+        {icon:"✍️", label: statusLabel("Hired"), n: byStatus("Hired")},
+        {icon:"✅", label: statusLabel("Placed"), n: byStatus("Placed")},
       ]};
   });
   const workloadCardsHtml = workloadRows.map(r=>{
     const photo = RECRUITER_PHOTOS[r.label];
     const avatarStyle = photo ? `background-image:url('${escapeHtml(photo)}');` : `background:${colorForName(r.label)};`;
     const pct = Math.min(100, (r.count / WORKLOAD_MAX) * 100);
-    const breakdownHtml = `<div class="workload-breakdown">${r.breakdown.map(b=>`<span class="workload-breakdown-item${b.n ? "" : " zero"}"><b>${b.n}</b> ${escapeHtml(b.label)}</span>`).join("")}</div>`;
+    const breakdownHtml = `<div class="workload-breakdown">${r.breakdown.map(b=>`<span class="workload-breakdown-item${b.n ? "" : " zero"}"><span class="workload-breakdown-icon">${b.icon}</span> <b>${b.n}</b> ${escapeHtml(b.label)}</span>`).join("")}</div>`;
     const title = RECRUITER_TITLES[r.label] || "";
     return `<div class="workload-card compact" data-label="${escapeHtml(r.label)}">
       <div class="workload-avatar" style="${avatarStyle}">${photo ? "" : escapeHtml(initialsFor(r.label))}${recruiterDotHtml(r.label)}</div>
