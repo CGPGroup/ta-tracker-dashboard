@@ -5932,7 +5932,7 @@ function sourcingBizDay(p){
   return Math.max(0, bizDaysBetween(intake, ref) - pauseInfo.totalPausedBizDays);
 }
 // 2026-12-01 (Nicolas: campo nuevo "Sourcing Starts / Sourcing Started" en Timeline, y el On Hold
-// automatico por compensacion faltante, ver checkMissingCompensationAutoHold()): la FECHA en que empieza
+// automatico por compensacion faltante, ya no existe, ver missingCompensationWarning()): la FECHA en que empieza
 // el sourcing, YYYY-MM-DD, o null si todavia no hay Intake Meeting (ni cuestionario/handoff). Es
 // exactamente el mismo ancla que ya usan TTS/TTF/TTH en slaFor() (nextBizDay(resolveEffectiveIntakeDate)),
 // 18-slas.md punto 5 / 02-kickoff-plazos.md: "el sourcing empieza el dia habil siguiente al intake".
@@ -10001,6 +10001,8 @@ function renderDetailModal(){
     if(c.stepRemarkCadence.overdue) alerts.push({tier:"tier-red", text:`No remark or real update has been logged in ${c.stepRemarkCadence.elapsed} business days (target ${c.stepRemarkCadence.target}). Log a quick Activity remark to keep this current.`});
     const staleHint = staleStatusHint(p);
     if(staleHint) alerts.push({tier:"tier-orange", text:`Status still shows "${statusLabel(p.status)}", but ${staleHint.reason} — this looks behind.`, actionStatus: staleHint.nextStatus});
+    const compWarning = missingCompensationWarning(p);
+    if(compWarning) alerts.push({tier:"tier-orange", text: compWarning});
     document.getElementById("modalCompletionAlert").innerHTML = alerts.map(a=>`<div class="alert-banner ${a.tier} compact">
       <span>${a.text}</span>
       ${(a.actionStatus && !isView) ? `<button type="button" class="btn ghost small staleStatusMoveBtn" data-next-status="${escapeHtml(a.actionStatus)}" style="margin-left:auto; white-space:nowrap;">Move to ${escapeHtml(statusLabel(a.actionStatus))} →</button>` : ""}
@@ -12061,48 +12063,26 @@ async function checkArrivedStartDates(){
     if(c) await applyPlacedCandidate(p, c, p);
   }
 }
-// ON HOLD AUTOMATICO POR COMPENSACION FALTANTE (2026-12-01, pedido explicito de Nicolas para el
-// TRACKER). SKILL.md regla 5: si falta la compensacion, el sourcing no puede empezar y el rol va On
-// Hold. 18-slas.md ("El hold: siempre manual, y se puede levantar") dice que en el chat del skill el
-// hold se PROPONE y se espera confirmacion; Nicolas pidio que en el tracker este caso especifico pase
-// solo: cuando llega el dia en que empieza el sourcing (sourcingStartDateStr(), el dia habil siguiente
-// al intake) y todavia no hay compensacion (hasSalaryConfirmed(): moneda + minimo), el req pasa a On
-// Hold automaticamente. Cuando dispara:
-//  - Solo en los estados en que el sourcing esta por empezar o ya deberia haber empezado sin envios
-//    (Intake Held, cuestionario escrito, Job Creation, Sourcing) y sin ningun candidato enviado: un req
-//    en Kickoff con un intake viejo raro (caso real CE-034) o uno que ya tiene envios no se toca.
-//  - UNA sola vez por req: si el Activity ya tiene este mismo hold automatico, no vuelve a disparar.
-//    Asi, levantar el hold (cambiar el status a mano, como cualquier On Hold) funciona sin friccion
-//    extra, se haya confirmado la compensacion o haya sido un disparo por error: el tracker no lo
-//    vuelve a poner en la siguiente recarga.
-//  - Mismo resultado que un On Hold manual: p.status = "On Hold" y una entrada "Status changed from X
-//    to On Hold (...)" en Activity (formato canonico que computeSlaPauseInfo() ya lee para congelar
-//    los SLA, igual que el chip/la tarjeta de On Hold, el orden y los filtros, que solo miran p.status).
-//    El texto lleva "(automatic", asi que lastRealActivityDate() no lo cuenta como actividad humana.
-//  - Sin nombres de personas (SKILL.md regla 7): "Irth's POC", el rol.
-// Corre en cada carga real de datos (login y auto-refresh), igual que checkArrivedStartDates().
+// 2026-12-02 (Nicolas): el On Hold por falta de compensacion NO es automatico. El tracker solo avisa:
+// desde el dia del intake, si todavia no hay compensacion, la alerta del modal dice que el sourcing
+// empieza el dia siguiente (o ya empezo) y que hay que poner el req On Hold a mano para que no afecte
+// el TTS (no se puede corregir retroactivamente). El hold lo decide el reclutador (18-slas.md, "el hold:
+// siempre manual"). La constante del marcador se conserva para leer el On Hold viejo de la version automatica.
 const AUTO_HOLD_NO_COMP_MARKER = "automatic, compensation still missing";
 const AUTO_HOLD_NO_COMP_STATUSES = ["Intake Pending", "Intake Meeting Waived", "Job Creation", "Sourcing"];
-async function checkMissingCompensationAutoHold(){
+function missingCompensationWarning(p){
+  if(!AUTO_HOLD_NO_COMP_STATUSES.includes(p.status)) return null;
+  if(hasSalaryConfirmed(p) || hasAnySubmission(p)) return null;
+  const base = p.intake || p.intakeWaivedDate;
+  const startStr = sourcingStartDateStr(p);
   const today = localTodayStr();
-  for(const p of POSITIONS){
-    if(!AUTO_HOLD_NO_COMP_STATUSES.includes(p.status)) continue;
-    if(hasSalaryConfirmed(p) || hasAnySubmission(p)) continue;
-    const startStr = sourcingStartDateStr(p);
-    if(!startStr || startStr > today) continue;
-    if(positionActivityEntries(p).some(e=> typeof e.text === "string" && e.text.includes(AUTO_HOLD_NO_COMP_MARKER))) continue;
-    const fromStatus = p.status;
-    const remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("On Hold")} (${AUTO_HOLD_NO_COMP_MARKER} on ${startStr}, the day sourcing was due to start). This role was automatically placed On Hold because compensation is still missing. This protects your SLAs. Please contact ${ESCALATION_CONTACT_SHORT} to confirm the compensation, then lift the hold by changing the status back.`;
-    p.status = "On Hold";
-    p.extra = p.extra || [];
-    p.extra.push({date: today, time: nowTimeStr(), type:"status", author: currentAuthorName(), text: remarkText});
-    if(isConnected()){
-      try {
-        await graphUpdatePositionField(p.id, "G", "On Hold");
-        await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "status");
-      } catch(err){ console.error("Could not save the automatic On Hold for missing compensation (non-fatal, will retry next refresh):", err); }
-    }
+  if(!base || !startStr || today < base) return null;
+  const tomorrowStr = localDateStr(nextBizDay(parseD(today)));
+  if(today < startStr){
+    const when = startStr === tomorrowStr ? "tomorrow" : `on ${startStr}`;
+    return `Sourcing starts ${when} and there is no compensation yet. Put this requisition On Hold before then so TTS isn't affected, since it can't be corrected retroactively.`;
   }
+  return `Sourcing started on ${startStr} and there is still no compensation. Put this requisition On Hold so TTS isn't affected (it can't be corrected retroactively), or add the compensation.`;
 }
 // ============================================================
 // MIGRACION DE UNA SOLA VEZ, 2026-11-30 (split Filled -> Hired -> Placed, ver STATUS_ORDER).
@@ -14245,7 +14225,6 @@ async function loadDemoModeAndRender(){
   LOCATIONS = [...new Set(POSITIONS.flatMap(p => splitCountries(p.country)))];
   MY_RECRUITER_NAME = DEMO_RECRUITER_NAME;
   await checkArrivedStartDates();
-  await checkMissingCompensationAutoHold();
   renderAll();
   setConnectionUi(false);
   document.getElementById("demoBanner").innerHTML =
@@ -14764,7 +14743,6 @@ async function loadFromGraph(){
   // minutos entre que la fecha real llega y el tracker lo refleja.
   await checkArrivedStartDates();
   // 2026-12-01: On Hold automatico si llega el dia de sourcing sin compensacion (ver la funcion).
-  await checkMissingCompensationAutoHold();
   await reconcileHeadcountGroups();
   renderAll();
   // 2026-11-30 (Workspace switcher y Tracking eliminados): antes aqui aterrizabas directo en TU
