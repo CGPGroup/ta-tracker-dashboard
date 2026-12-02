@@ -3786,7 +3786,7 @@ function positionInvitees(p){
 // ayudante tambien (pedido explicito de Nicolas), sin dejar de contar para su dueño.
 function positionInvolvesRecruiter(p, name){
   if(!p || !name) return false;
-  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name);
+  return p.recruiter === name || positionInvitees(p).includes(name);
 }
 // 2026-12-02 (Nicolas, handover): quien se queda con el credito de un candidato NO es el dueño actual del
 // rol, sino quien movio al candidato a la PRIMERA etapa de entrevista (Technical/Hiring Manager/etc.). Si
@@ -16875,7 +16875,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.8";
+const APP_VERSION = "2026-12-02.9";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
