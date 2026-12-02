@@ -8469,8 +8469,12 @@ function renderKpis(){
   // donde un candidato hizo withdraw DESPUES de llegar a la oferta (tenia Fill Date u offerSubStatus).
   // Un withdraw antes de la oferta no cuenta aqui. Al hacer clic se abre la barra de progreso con
   // esas requisitions, como cualquier otra tarjeta.
-  const postOfferWithdrawals = basePositions.filter(p=> (p.batchCandidates||[]).some(c=> c.status === "Withdrawn" && !!(c.fillDate || c.offerSubStatus)) && (!scopeWin || positionAssignedInWindow(p, scopeWin.start, scopeWin.end)));
-  const withdrawalsDesc = postOfferWithdrawals.flatMap(p=> (p.batchCandidates||[]).filter(c=> c.status === "Withdrawn" && !!(c.fillDate || c.offerSubStatus)).map(c=>{
+  // Un candidato "llego a la oferta" si tiene Fill Date / offerSubStatus, o si en su historial aparece
+  // pasando por Offer Request o Filled (muchos registros viejos no tienen Fill Date, solo el historial).
+  const reachedOffer = (p, c)=> !!(c.fillDate || c.offerSubStatus) || [...(p.remarksHistory||[]), ...(p.extra||[])].some(e=> typeof e.text === "string" && e.text.includes(c.name) && /offer request|to filled|moved to offer request/i.test(e.text));
+  const postOfferWithdrawnOf = (p)=> (p.batchCandidates||[]).filter(c=> c.status === "Withdrawn" && reachedOffer(p, c));
+  const postOfferWithdrawals = basePositions.filter(p=> postOfferWithdrawnOf(p).length > 0 && (!scopeWin || positionAssignedInWindow(p, scopeWin.start, scopeWin.end)));
+  const withdrawalsDesc = postOfferWithdrawals.flatMap(p=> postOfferWithdrawnOf(p).map(c=>{
     const notes = candidateNoteEntries(p, c.name);
     const last = notes.length ? notes[notes.length-1] : null;
     const reason = last ? last.text.replace(CANDIDATE_NOTE_PREFIX(c.name), "").replace(CANDIDATE_NOTE_PREFIX_LEGACY(c.name), "") : "no reason logged";
