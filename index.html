@@ -9710,6 +9710,7 @@ function renderDetailModal(){
     editBasicInfoBtnHtml +
     linksBoxHtml +
     reqInfoBoxHtml("", timelineHtml) +
+    reqInfoBoxHtml("Interview Rounds", interviewRoundsHtml(p, isView)) +
     reqInfoBoxHtml("", candidatesHtml);
   // Navegacion entre hermanas de Headcount Group — SIEMPRE conectada (nunca dentro del if(!isView)
   // de abajo), preserva el mismo modo/tamaño con el que ya estaba abierto este modal (view/edit,
@@ -9744,6 +9745,7 @@ function renderDetailModal(){
   if(!isView){
     document.getElementById("submitCandBtn").addEventListener("click", ()=> openSubmitCandidateModal(p));
     wireCandidateEvents(p);
+    wireInterviewRounds(p);
     const submissionTrigger = document.getElementById("submissionDateTrigger");
     if(submissionTrigger) submissionTrigger.addEventListener("click", ()=> openSubmitCandidateModal(p));
     // "Confirm Sent Today" de Post Intake Meeting Notes Sent (Timeline): el mismo
@@ -11404,7 +11406,8 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
   // no quedaba registrado en ningun lado. "Placed" se excluye aqui porque applyPlacedCandidate()
   // mas abajo ya loguea su propio mensaje, mas completo ("marked as Placed Candidate...").
   if(newStatus !== "Placed"){
-    const candStatusRemark = `${c.name}'s status changed from ${prevStatus} to ${newStatus}.`;
+    const candIv = interviewerForRoundType(p, newStatus);
+    const candStatusRemark = `${c.name}'s status changed from ${prevStatus} to ${newStatus}${candIv ? ` with ${candIv}` : ""}.`;
     p.extra = p.extra || [];
     p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text: candStatusRemark});
     if(isConnected()){
@@ -14378,6 +14381,69 @@ function excelValToTimeStr(v){
 // {values:[[...]]} que devuelve Graph) en los objetos de posicion que usa el resto de la app.
 // Compartido entre loadFromGraph() (autenticado) y tryLoadPublicSnapshot() (proxy publico de
 // solo lectura), para que el mapeo de columnas viva en un solo lugar.
+// 2026-12-02 (Nicolas): lista de rondas de entrevista por req. Exactamente 4 tipos (no se agregan otros).
+// Default: 3 rondas, la tercera vacia para que el reclutador elija HR Review o Executive Review. Se guarda
+// como JSON en la columna "Interview Rounds" de PositionsTable (una sola celda por req).
+const INTERVIEW_ROUND_TYPES = ["Technical Interview","Hiring Manager Interview","HR Review","Executive Review"];
+const DEFAULT_INTERVIEW_ROUNDS = [{type:"Technical Interview",interviewer:""},{type:"Hiring Manager Interview",interviewer:""},{type:"",interviewer:""}];
+function parseInterviewRounds(raw){
+  if(!raw) return null;
+  try{
+    const arr = JSON.parse(raw);
+    if(!Array.isArray(arr)) return null;
+    return arr.map(x=>({type: INTERVIEW_ROUND_TYPES.includes(x && x.type) ? x.type : "", interviewer: String((x && x.interviewer) || "")}));
+  }catch(e){ return null; }
+}
+function interviewRoundsOf(p){
+  return (p.interviewRounds && p.interviewRounds.length) ? p.interviewRounds : DEFAULT_INTERVIEW_ROUNDS.map(r=>({...r}));
+}
+// Nombre del entrevistador de la primera ronda de ese tipo que lo tenga (para el Activity del candidato).
+function interviewerForRoundType(p, type){
+  const r = interviewRoundsOf(p).find(x=>x.type===type && x.interviewer);
+  return r ? r.interviewer : "";
+}
+function interviewRoundsHtml(p, isView){
+  const rounds = interviewRoundsOf(p);
+  const rows = rounds.map((r,i)=>`
+    <div class="ir-row" style="display:flex; gap:8px; align-items:center; margin-bottom:6px; flex-wrap:wrap;">
+      <span style="min-width:64px; font-size:12px; color:var(--text-muted);">Round ${i+1}</span>
+      ${isView
+        ? `<span style="flex:1; min-width:160px;">${escapeHtml(r.type || "Not set yet")}</span><span style="flex:1; min-width:160px; color:var(--text-muted);">${escapeHtml(r.interviewer || "")}</span>`
+        : `<select class="irTypeSelect" style="flex:1; min-width:160px;"><option value="">Choose type</option>${INTERVIEW_ROUND_TYPES.map(t=>`<option value="${escapeHtml(t)}"${t===r.type?" selected":""}>${escapeHtml(t)}</option>`).join("")}</select>
+           <input type="text" class="irInterviewerInput" style="flex:1; min-width:160px;" placeholder="Interviewer (optional)" value="${escapeHtml(r.interviewer)}">
+           <button type="button" class="btn ghost small irRemoveBtn" title="Remove this round">Remove</button>`}
+    </div>`).join("");
+  const addBtn = isView ? "" : `<button type="button" class="btn ghost small" id="irAddBtn">+ Add round</button>`;
+  return `${rows}${addBtn}<div class="panel-sub" style="margin:6px 0 0;" id="irMsg"></div>`;
+}
+// Guarda la lista completa en la columna "Interview Rounds" y vuelve a dibujar el modal.
+function wireInterviewRounds(p){
+  const save = async (rounds)=>{
+    p.interviewRounds = rounds;
+    try {
+      if(isConnected() || pinModeActive) await graphUpdatePositionFieldByHeader(p.id, "Interview Rounds", JSON.stringify(rounds));
+    } catch(err){
+      console.error("Could not save the interview rounds (non-fatal, kept in this tab):", err);
+      const m = document.getElementById("irMsg");
+      if(m){ m.textContent = "Could not save the interview rounds: " + err.message; m.style.color = "var(--danger)"; }
+    }
+    renderDetailModal();
+  };
+  document.querySelectorAll(".irTypeSelect").forEach((sel,i)=> sel.addEventListener("change", ()=>{
+    const rs = interviewRoundsOf(p).map(r=>({...r})); rs[i].type = sel.value; save(rs);
+  }));
+  document.querySelectorAll(".irInterviewerInput").forEach((inp,i)=> inp.addEventListener("change", ()=>{
+    const rs = interviewRoundsOf(p).map(r=>({...r})); rs[i].interviewer = inp.value.trim(); save(rs);
+  }));
+  document.querySelectorAll(".irRemoveBtn").forEach((btn,i)=> btn.addEventListener("click", ()=>{
+    const rs = interviewRoundsOf(p).map(r=>({...r})); rs.splice(i,1);
+    if(!rs.length) rs.push({type:"",interviewer:""});
+    save(rs);
+  }));
+  document.getElementById("irAddBtn")?.addEventListener("click", ()=>{
+    const rs = interviewRoundsOf(p).map(r=>({...r})); rs.push({type:"",interviewer:""}); save(rs);
+  });
+}
 function parsePositionsTable(posHeaders, posRows){
   const idx = (name) => posHeaders.indexOf(name);
   return posRows.map((r, rowNum) => {
@@ -14497,6 +14563,7 @@ function parsePositionsTable(posHeaders, posRows){
       // "Offer Sub-Status" de PositionsTable, aunque esa columna ya existia desde hoy mismo). Se
       // carga aqui para que sobreviva un refresh; setCandidateOfferStep() ahora tambien la escribe.
       offerSubStatus: r[idx("Offer Sub-Status")] || null,
+      interviewRounds: parseInterviewRounds(r[idx("Interview Rounds")]),
       // 2026-12-01 (Assigned, ver STATUS_ORDER): "Assigned At" (columna 67, creada el 2026-11-30)
       // existia pero nada la leia. Es el momento de la asignacion, del que corre el reloj de 1 dia
       // habil para aceptar (18-slas.md fila 1). Mismo patron idx()/-1 de siempre.
