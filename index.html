@@ -822,6 +822,12 @@
      evita ese problema sin necesitar normalizar los titulos reales. */
   .gantt-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 2px 0 14px; }
   /* 2026-12-02: filtros opcionales en la misma fila de Recruiter/Role. */
+  .withdrawal-list-box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; background: var(--surface-1); }
+  .withdrawal-list-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 6px; }
+  .withdrawal-list-row { display: grid; grid-template-columns: 1.2fr 1.6fr 2fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 12px; }
+  .withdrawal-list-name { font-weight: 700; color: var(--text-primary); }
+  .withdrawal-list-req { color: var(--text-muted); }
+  .withdrawal-list-reason { color: var(--text-primary); }
   .gantt-add-filter { font-size: 12px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
   .gantt-extra-remove { margin-left: 4px; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; }
   .gantt-extra-remove:hover { color: var(--critical); }
@@ -7647,6 +7653,15 @@ function renderGanttGroup(key){
     <div class="gantt-head">
       <div class="gantt-title">${escapeHtml(group.label)}${titleFilterNote ? ` <span style="color:var(--brand);">· ${titleFilterNote}</span>` : ""} <span>— ${shown.length} requisition${shown.length===1?"":"s"} in ${win.label}</span></div>
     </div>
+    ${group.candidates ? `<div class="withdrawal-list-box">
+      <div class="withdrawal-list-title">Who withdrew</div>
+      ${group.candidates.length ? group.candidates.map(r=>`
+        <div class="withdrawal-list-row">
+          <div class="withdrawal-list-name">${escapeHtml(r.name)}</div>
+          <div class="withdrawal-list-req">${escapeHtml(r.p.id)} · ${escapeHtml(r.p.title||"")}</div>
+          <div class="withdrawal-list-reason">${escapeHtml(r.reason)}</div>
+        </div>`).join("") : `<div class="panel-sub" style="margin:0;">No candidates have withdrawn after the offer stage.</div>`}
+    </div>` : ""}
     <div class="gantt-filter-row">
       <div class="gantt-filter-group">
         <span class="gantt-filter-label">Recruiter</span>
@@ -8125,9 +8140,22 @@ function renderKpis(){
   // pasando por Offer Request o Filled (muchos registros viejos no tienen Fill Date, solo el historial).
   const reachedOffer = (p, c)=> !!(c.fillDate || c.offerSubStatus) || [...(p.remarksHistory||[]), ...(p.extra||[])].some(e=> typeof e.text === "string" && e.text.includes(c.name) && /offer|to filled/i.test(e.text));
   const postOfferWithdrawnOf = (p)=> (p.batchCandidates||[]).filter(c=> c.status === "Withdrawn" && reachedOffer(p, c));
-  const postOfferWithdrawals = basePositions.filter(p=> postOfferWithdrawnOf(p).length > 0 && (!scopeWin || positionAssignedInWindow(p, scopeWin.start, scopeWin.end)));
-  const withdrawalsStat = {key:"withdrawals", label:"Withdrawals", value:postOfferWithdrawals.length, positions:postOfferWithdrawals,
-    color:"var(--critical)", desc: "Requisitions where a candidate withdrew after the offer stage was reached."};
+  const withdrawnRows = [];
+  const withdrawnSeen = new Set();
+  basePositions.forEach(p=>{
+    if(scopeWin && !positionAssignedInWindow(p, scopeWin.start, scopeWin.end)) return;
+    postOfferWithdrawnOf(p).forEach(c=>{
+      if(withdrawnSeen.has(c.name)) return;
+      withdrawnSeen.add(c.name);
+      const notes = candidateNoteEntries(p, c.name);
+      const last = notes.length ? notes[notes.length-1] : null;
+      const reason = last ? last.text.replace(CANDIDATE_NOTE_PREFIX(c.name), "").replace(CANDIDATE_NOTE_PREFIX_LEGACY(c.name), "") : "No reason logged";
+      withdrawnRows.push({name: c.name, p, reason});
+    });
+  });
+  const postOfferWithdrawals = [...new Set(withdrawnRows.map(r=>r.p))];
+  const withdrawalsStat = {key:"withdrawals", label:"Withdrawals", value:withdrawnRows.length, positions:postOfferWithdrawals, candidates:withdrawnRows,
+    color:"var(--critical)", desc: "Candidates who withdrew after the offer stage was reached, with the requisition each one belonged to and the reason logged."};
   const outcomeStats = [
     otherStat,
     withdrawalsStat,
@@ -8199,7 +8227,7 @@ function renderKpis(){
   });
   // Mantiene el Gantt abierto sincronizado con datos frescos (mismo patron que el resto del
   // dashboard: renderKpis() se re-ejecuta en cada reload/refresh).
-  allStats.forEach(s=> GANTT_DATA[s.key] = {label:s.label, positions:s.positions});
+  allStats.forEach(s=> GANTT_DATA[s.key] = {label:s.label, positions:s.positions, candidates:s.candidates || null});
   if(ganttOpenKey) renderGanttGroup(ganttOpenKey);
 
   // "Total Requisitions" (quitado 2026-09-25, redundante con la tarjeta de arriba) y "Submitted
@@ -16681,7 +16709,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.4";
+const APP_VERSION = "2026-12-02.5";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
