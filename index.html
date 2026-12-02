@@ -5477,7 +5477,7 @@ function interviewRoundFor(p, type, idx){
 }
 // Status de candidato que NO son una ronda de entrevista (el envio, la oferta, el cierre y las salidas).
 // Todo lo demas guardado en c.status es una ronda (uno de los 4 tipos).
-const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Keep Warm / Hold"];
+const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Offer Declined","Keep Warm / Hold"];
 function isInterviewCandidateStatus(status){
   return !!status && !NON_INTERVIEW_CANDIDATE_STATUSES.includes(status);
 }
@@ -5488,7 +5488,7 @@ function batchCandidateStatusOptions(p){
   return [
     {value:"Hiring Manager Review", label:"Hiring Manager Review"},
     ...interviewRoundSlots(p).map(r=>({value:`__round__:${r.idx}`, label:`Round ${r.idx+1} · ${r.type}${r.interviewer ? ` · ${r.interviewer}` : ""}`})),
-    ...["Rejected","Withdrawn","Keep Warm / Hold"].map(s=>({value:s, label:statusLabel(s)})),
+    ...["Rejected","Withdrawn","Offer Declined","Keep Warm / Hold"].map(s=>({value:s, label:statusLabel(s)})),
   ];
 }
 // Tono del punto de color de un status de candidato: cualquier ronda es "within", igual que antes.
@@ -5514,7 +5514,7 @@ const BATCH_CANDIDATE_STATUS_TONE = {
   "Hiring Manager Interview": "within", "Executive Review": "within", "HR Review": "within",
   // "Hired" (2026-11-30): valor automatico nuevo de candidato, contrato firmado (ver
   // saveCandidateHireDate()), mismo tono que Filled/Placed, nunca seleccionable a mano.
-  "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Keep Warm / Hold": "risk",
+  "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Offer Declined": "out", "Keep Warm / Hold": "risk",
 };
 // Mapea el status de un candidato individual al status del REQ que deberia empujar hacia adelante
 // (ver updateCandidateStatus()) - Technical/Hiring/Executive colapsan en un solo "Client Review"
@@ -5860,7 +5860,7 @@ function candidatesGridHtml(p, isView){
 // ============================================================
 // 2026-12-02: aqui vivia CANDIDATE_INTERVIEW_TYPES (las 4 rondas fijas), que nada leia: los 4 tipos
 // viven en INTERVIEW_ROUND_TYPES y cualquier status de ronda se reconoce con isInterviewCandidateStatus().
-const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Keep Warm / Hold"];
+const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Offer Declined","Keep Warm / Hold"];
 // El valor guardado que vive dentro de la etapa Filled del skill (ver arriba). Era ["Offer Request",
 // "Filled"]; queda solo "Filled".
 const CANDIDATE_OFFER_STAGE_STATUSES = ["Filled"];
@@ -5888,7 +5888,10 @@ const CANDIDATE_TREE_HINTS = {
   "Hired": "The candidate signed the contract. Asks for the date it was signed.",
   "Placed": "Set automatically once the candidate's Start Date arrives, never by hand. Log the Start Date on the candidate's row.",
   "Rejected": "The client passed on this candidate (thumbs down in Workable).",
-  "Withdrawn": "The candidate pulled out, including declining the offer.",
+  // 2026-12-02 (Nicolas): Withdrawn es el candidato que se retira del proceso, y su significado depende de la
+  // etapa en la que estaba (candidateHint() lo agrega). Declinar una oferta NO es Withdrawn: es Offer Declined.
+  "Withdrawn": "The candidate pulled out of the selection process during the stage they were in.",
+  "Offer Declined": "The candidate declined the offer. Only possible from the offer stage (Filled). The headcount leaves Filled if no other candidate is still in the offer.",
   "Keep Warm / Hold": "Paused: not moving forward right now, but not closed either.",
 };
 const CANDIDATE_OFFER_STEP_PREFIX = (name) => `${name}'s offer step changed from `;
@@ -5932,6 +5935,18 @@ function candidateStatusDisplay(p, c){
   if(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) return `${statusLabel("Filled")} · ${candidateOfferStep(p, c)}`;
   return statusLabel(c.status);
 }
+// Etapa en la que un candidato se retiro (Withdrawn): el ultimo "<nombre>'s status changed from X to
+// Withdrawn." de Activity, y X es esa etapa. null si no hay registro (datos viejos).
+function withdrawalStageOf(p, c){
+  const marker = `${c.name}'s status changed from `;
+  const hits = positionActivityEntries(p)
+    .filter(e => e.type==="action" && typeof e.text === "string" && e.text.startsWith(marker) && candidateStatusChangeCore(e.text, c.name).endsWith(" to Withdrawn."))
+    .sort((a,b)=> a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  if(!hits.length) return null;
+  const core = candidateStatusChangeCore(hits[hits.length-1].text, c.name);
+  const m = core.slice(marker.length).match(/^(.+) to Withdrawn\.$/);
+  return m ? m[1] : null;
+}
 function candidateStatusTitle(p, c){
   if(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)){
     const step = candidateOfferStep(p, c);
@@ -5939,6 +5954,11 @@ function candidateStatusTitle(p, c){
   }
   // 2026-12-01 (rondas configurables): una ronda de este req dice con quien es, si ya se sabe.
   if(isInterviewCandidateStatus(c.status)) return interviewRoundHint(p, c.status);
+  // 2026-12-02: Withdrawn dice en que etapa se retiro (el registro de Activity), no un texto fijo.
+  if(c.status === "Withdrawn"){
+    const stage = withdrawalStageOf(p, c);
+    return stage ? `Withdrawn during ${stage}. ${CANDIDATE_TREE_HINTS["Withdrawn"]}` : CANDIDATE_TREE_HINTS["Withdrawn"];
+  }
   return CANDIDATE_TREE_HINTS[c.status] || statusLabel(c.status);
 }
 // Texto de una ronda de entrevista (arbol del candidato, tooltip de su boton, Requisition Flow): el hint
@@ -6016,7 +6036,8 @@ function candidateStatusTreeNodes(p, c, levelKey){
   const exits = ()=> [
     {kind:"sep"},
     {kind:"label", label:"Exit the process (from any step)"},
-    ...CANDIDATE_EXIT_STATUSES.map(s=>({id:"exit:"+s, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s})),
+    // Offer Declined solo existe en la etapa de oferta (Filled): no se ofrece desde una etapa anterior.
+    ...CANDIDATE_EXIT_STATUSES.filter(s=> s !== "Offer Declined" || c.status === "Filled").map(s=>({id:"exit:"+s, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s})),
   ];
   const statusNode = (id, s, extra={})=> ({id, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s,
     disabled: !!pastOfferLock, disabledHint: pastOfferLock, ...extra});
@@ -8225,16 +8246,6 @@ function renderKpis(){
   // oferta). Un retiro en Technical Interview u otra etapa de seleccion NO entra aqui. La etapa sale del
   // propio log de Activity: el ultimo "<nombre>'s status changed from X to Withdrawn." (X = etapa previa).
   // Sin ese registro (datos viejos) solo cuenta si el candidato tiene Fill Date u offer sub-status.
-  const withdrawalStageOf = (p, c)=>{
-    const marker = `${c.name}'s status changed from `;
-    const hits = positionActivityEntries(p)
-      .filter(e => e.type==="action" && typeof e.text === "string" && e.text.startsWith(marker) && candidateStatusChangeCore(e.text, c.name).endsWith(" to Withdrawn."))
-      .sort((a,b)=> a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
-    if(!hits.length) return null;
-    const core = candidateStatusChangeCore(hits[hits.length-1].text, c.name);
-    const m = core.slice(marker.length).match(/^(.+) to Withdrawn\.$/);
-    return m ? m[1] : null;
-  };
   const OFFER_STAGE_FOR_WITHDRAWAL = ["Filled", "Offer Request"];
   const postOfferWithdrawnOf = (p)=> (p.batchCandidates||[]).filter(c=>{
     if(c.status !== "Withdrawn") return false;
@@ -12532,7 +12543,7 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     // chequeos previos) -> su headcount (el elegido, o este mismo req sin grupo) sale de Filled si ningun
     // OTRO candidato suyo sigue en la oferta, y su Fill Date se borra: era la del Offer Request de ESTE
     // candidato, y el TTF tiene que volver a terminar en el Offer Request que de verdad llene el req.
-    if((newStatus === "Rejected" || newStatus === "Withdrawn") && CANDIDATE_OFFER_STAGE_STATUSES.includes(prevStatus)){
+    if((newStatus === "Rejected" || newStatus === "Withdrawn" || newStatus === "Offer Declined") && CANDIDATE_OFFER_STAGE_STATUSES.includes(prevStatus)){
       const tp = c.targetPositionId ? POSITIONS.find(x=>x.id===c.targetPositionId) : p;
       const anotherInOffer = tp && (tp.batchCandidates||[]).some(x=> x.id!==c.id && !x.closedForPositionId && CANDIDATE_OFFER_STAGE_STATUSES.includes(x.status));
       if(tp && !AUTO_STATUS_LOCKED.includes(tp.status) && tp.status === "Filled" && !anotherInOffer){
@@ -17005,7 +17016,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.18";
+const APP_VERSION = "2026-12-02.19";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
