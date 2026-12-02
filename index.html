@@ -12343,6 +12343,41 @@ function promptWithdrawReason(p, c){
     });
   });
 }
+// 2026-12-02 (Nicolas): hermanas de Headcount Group = un solo proceso. Candidatos, estados y remarks son
+// compartidos; solo la separacion por headcount se decide al llegar a oferta (Filled). Estos helpers
+// replican cambios de estado y borrados a las hermanas que aun estan activas.
+const OFFER_OR_LATER_STATUSES = ["Filled","Hired","Placed"];
+function activeHeadcountSiblings(p){
+  if(!p.headcountGroup) return [];
+  return POSITIONS.filter(x => x.id !== p.id && x.headcountGroup === p.headcountGroup && !x.handoffFrom && !TERMINAL.includes(x.status));
+}
+async function mirrorCandidateStatusToSiblings(p, c, prevStatus, newStatus){
+  if(OFFER_OR_LATER_STATUSES.includes(newStatus)) return;
+  for(const s of activeHeadcountSiblings(p)){
+    const sc = (s.batchCandidates||[]).find(x => x.name === c.name);
+    if(!sc || sc.status === newStatus || OFFER_OR_LATER_STATUSES.includes(sc.status)) continue;
+    const before = sc.status;
+    sc.status = newStatus;
+    try { if(isConnected()) await graphUpdateBatchCandidateField(sc.id, "Status", newStatus); }
+    catch(err){ console.error("Could not sync candidate status to a sibling opening (non-fatal):", err); sc.status = before; continue; }
+    const text = `${c.name}'s status set to ${newStatus} to match the shared process on ${p.title} (was ${before}).`;
+    s.extra = s.extra || [];
+    s.extra.push({date: localTodayStr(), time: nowTimeStr(), type: "action", author: currentAuthorName(), text});
+    if(isConnected()){
+      try { await graphAppendHistorial(s.id, s.title, text, currentAuthorName(), "action"); }
+      catch(err){ console.error("Could not log sibling status sync (non-fatal):", err); }
+    }
+  }
+}
+async function mirrorDeleteToSiblings(p, c){
+  for(const s of activeHeadcountSiblings(p)){
+    const sc = (s.batchCandidates||[]).find(x => x.name === c.name && !OFFER_OR_LATER_STATUSES.includes(x.status));
+    if(!sc) continue;
+    s.batchCandidates = s.batchCandidates.filter(x => x.id !== sc.id);
+    try { if(isConnected()) await graphDeleteBatchCandidate(sc.id); }
+    catch(err){ console.error("Could not remove candidate from a sibling opening (non-fatal):", err); s.batchCandidates.push(sc); }
+  }
+}
 async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
   const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
   if(!c) return {ok:false};
@@ -12396,6 +12431,9 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     if(!opts.skipRerender) renderDetailModal();
     return {ok:false};
   }
+  // 2026-12-02 (Nicolas): las hermanas de Headcount Group son un solo proceso. Un cambio de estado
+  // antes de oferta se replica a las demas hermanas; desde Filled cada headcount decide por separado.
+  await mirrorCandidateStatusToSiblings(p, c, prevStatus, newStatus);
   // Nicolas, 2026-11-18 (caso real RD-014/RD-015): un candidato que llega a Offer Request en un
   // req con hermanas REALES de Headcount Group recibe una oferta para UN headcount especifico,
   // nunca "para el grupo" - se pregunta una sola vez cual (nunca en bulk-apply), y esa respuesta
@@ -13746,6 +13784,8 @@ async function deleteBatchCandidate(p, candidateId){
     alert("Could not remove this candidate.\n\n"+err.message);
     return;
   }
+  // 2026-12-02 (Nicolas): borrar un candidato tambien lo borra de las hermanas (mismo proceso).
+  await mirrorDeleteToSiblings(p, c);
   // Nicolas (2026-09-21): borrar un candidato es una accion destructiva, con mas razon debe
   // quedar registrada que un simple edit de campo. No bloquea la pantalla: si falla, solo se avisa.
   logFieldEdit(p, `${c.name} removed from submitted candidates (had been submitted on ${candidateSubmittedDate(c) || "an unknown date"}).`)
@@ -16918,7 +16958,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.14";
+const APP_VERSION = "2026-12-02.15";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
