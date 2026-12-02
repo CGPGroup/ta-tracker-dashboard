@@ -3978,51 +3978,10 @@ function detailModeFor(positionId){
 function dashboardPositions(){
   return POSITIONS;
 }
-// Nicolas, 2026-12-02: caja "Withdrawals". Solo candidatos que hicieron withdraw (status Withdrawn),
-// no los rechazados. Cada fila es una requisition normal (abre el mismo modal que la barra de
-// progreso), con el candidato que se retiro y el ultimo motivo registrado en sus remarks. Es solo
-// informativa: no cambia el estatus, el hold, la cancelacion ni las fechas de ninguna requisition.
-function renderWithdrawals(){
-  const grid = document.querySelector("#view-dashboard .dash-grid");
-  if(!grid) return;
-  let panel = document.getElementById("panelWithdrawals");
-  if(!panel){
-    panel = document.createElement("div");
-    panel.className = "panel";
-    panel.id = "panelWithdrawals";
-    panel.style.gridColumn = "span 6";
-    grid.appendChild(panel);
-  }
-  const rows = [];
-  POSITIONS.forEach(p=>{
-    (p.batchCandidates||[]).forEach(c=>{
-      if(c.status !== "Withdrawn") return;
-      const notes = candidateNoteEntries(p, c.name);
-      const last = notes.length ? notes[notes.length-1] : null;
-      const reason = last
-        ? last.text.replace(CANDIDATE_NOTE_PREFIX(c.name), "").replace(CANDIDATE_NOTE_PREFIX_LEGACY(c.name), "")
-        : null;
-      rows.push({p, c, reason, date: c.addedDate || ""});
-    });
-  });
-  rows.sort((a,b)=> (b.date||"").localeCompare(a.date||""));
-  panel.innerHTML = `
-    <h3 style="margin:0;">Withdrawals <span class="panel-details-count">${rows.length}</span></h3>
-    <div class="panel-sub">Candidates who withdrew from the process. Each row is its requisition, with the candidate and the reason logged. Informational only: nothing here changes a requisition's status.</div>
-    ${rows.length ? `<div class="fallen-candidates-list">${rows.map(r=>`
-      <div class="fallen-candidate-row clickable-stat" data-id="${escapeHtml(r.p.id)}">
-        <div><b>${escapeHtml(r.c.name)}</b> <span class="muted">· ${escapeHtml(r.p.id)} (${escapeHtml(r.p.title||"")})</span></div>
-        <div style="font-size:12px; color:var(--text-muted);">${r.reason ? escapeHtml(r.reason) : "No reason logged"}</div>
-      </div>`).join("")}</div>` : `<div class="panel-sub" style="margin:0;">No candidates have withdrawn yet.</div>`}`;
-  panel.querySelectorAll(".fallen-candidate-row").forEach(row=>{
-    row.addEventListener("click", ()=> openRequisitionModal(row.dataset.id, false));
-  });
-}
 
 function renderDashboardPanels(){
   renderPendingAssignments();
   renderKpis();
-  renderWithdrawals();
   // 2026-12-01: aqui se llamaban renderSlaChart()/renderSlaMeter()/renderCompletionChart() (las 3
   // tarjetas de la pestaña SLA & Completion, eliminada) y renderAvgTtsChart() (Average Time To
   // Submit, eliminado a pedido de Nicolas). Ninguna de las 4 existe ya.
@@ -8537,8 +8496,24 @@ function renderKpis(){
   const carriedOverPositions = isCurrentPeriod
     ? [...activePositions, ...potentialPlacements, ...filledNow, ...onHoldNow, ...closedElsewhere, ...actualPlacements].filter(p=>!positionAssignedInWindow(p, scopeWin.start, scopeWin.end))
     : [];
+  // Nicolas, 2026-12-02: tarjeta "Withdrawals", justo antes de Filled (Field). Solo entran requisitions
+  // donde un candidato hizo withdraw DESPUES de llegar a la oferta (tenia Fill Date u offerSubStatus).
+  // Un withdraw antes de la oferta no cuenta aqui. Al hacer clic se abre la barra de progreso con
+  // esas requisitions, como cualquier otra tarjeta.
+  const postOfferWithdrawals = basePositions.filter(p=> (p.batchCandidates||[]).some(c=> c.status === "Withdrawn" && !!(c.fillDate || c.offerSubStatus)) && (!scopeWin || positionAssignedInWindow(p, scopeWin.start, scopeWin.end)));
+  const withdrawalsDesc = postOfferWithdrawals.flatMap(p=> (p.batchCandidates||[]).filter(c=> c.status === "Withdrawn" && !!(c.fillDate || c.offerSubStatus)).map(c=>{
+    const notes = candidateNoteEntries(p, c.name);
+    const last = notes.length ? notes[notes.length-1] : null;
+    const reason = last ? last.text.replace(CANDIDATE_NOTE_PREFIX(c.name), "").replace(CANDIDATE_NOTE_PREFIX_LEGACY(c.name), "") : "no reason logged";
+    return `${escapeHtml(c.name)} (${escapeHtml(p.id)}): ${escapeHtml(reason)}`;
+  })).join(" · ");
+  const withdrawalsStat = {key:"withdrawals", label:"Withdrawals", value:postOfferWithdrawals.length, positions:postOfferWithdrawals,
+    color:"var(--critical)", desc: withdrawalsDesc
+      ? `Candidates who withdrew after the offer stage was reached. ${withdrawalsDesc}.`
+      : "Candidates who withdrew after the offer stage was reached. None so far."};
   const outcomeStats = [
     otherStat,
+    withdrawalsStat,
     // 2026-12-02: statusLabel("Filled") = "Filled (Offers)" (Nicolas), la tarjeta se llama igual que el estado.
     {key:"potential", label:statusLabel("Filled"), value:potentialPlacements.length, positions:potentialPlacements,
       color:"var(--stage-blue)", desc: scopeWin
