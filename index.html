@@ -1357,6 +1357,7 @@
   .workload-track { width: 70%; height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; }
   .workload-fill { height: 100%; border-radius: 3px 0 0 3px; }
   .workload-count { font-size: 10.5px; color: var(--text-muted); }
+  .workload-count b { font-weight: 700; color: var(--text-primary); }
   /* SLA compliance por reclutador (ver renderGanttInsights()) — mismo .dot que el resto de la
      app, mismos 3 colores/umbrales que el donut de SLA Compliance, solo que aqui puntual por
      persona en vez de agregado para todo el equipo. */
@@ -4385,7 +4386,7 @@ function renderSidebarWorkload(){
       <div class="workload-name" title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</div>
       <div class="workload-title">${escapeHtml(title)}</div>
       <div class="workload-track"><div class="workload-fill" style="width:${pct.toFixed(1)}%; background:${gradientFill(workloadColor(r.count))};"></div></div>
-      <div class="workload-count">${r.count} / ${WORKLOAD_MAX} req${r.count===1?"":"s"}</div>
+      <div class="workload-count"><b>${r.count}</b> / ${WORKLOAD_MAX} req${r.count===1?"":"s"}</div>
       ${r.helping ? `<div class="workload-onhold" title="Active requisitions assigned to another recruiter where ${escapeHtml(r.label)} was invited to help. They're already included in the count above.">🤝 Includes ${r.helping} req${r.helping===1?"":"s"} helping a teammate</div>` : ""}
       ${breakdownHtml}
     </div>`;
