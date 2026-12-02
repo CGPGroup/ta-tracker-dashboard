@@ -1041,6 +1041,7 @@
   .shell.sidebar-collapsed #sidebarWorkload, .shell.sidebar-collapsed #sidebarAttention { border-color: transparent; background: transparent; padding: 0; }
   .workload-breakdown { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--text-muted); margin-top: 4px; }
   .workload-breakdown-item.zero { opacity: 0.45; }
+  .workload-breakdown-icon { display: inline-flex; vertical-align: -1px; margin-right: 2px; color: var(--text-muted); }
   .workload-breakdown-item b { color: var(--text-primary); font-weight: 700; }
   .shell.sidebar-collapsed .sidebar-section { padding-top: 0; border-top-color: transparent; }
   .sidebar-section .rail-section-title { margin: 12px 4px 4px; }
@@ -4408,10 +4409,10 @@ function renderSidebarWorkload(){
     const byStatus = (s)=> mine.filter(p=>p.status===s).length;
     return {label:r, count: assigned.length, helping,
       breakdown: [
-        {icon:"⏸", label: statusLabel("On Hold"), n: byStatus("On Hold")},
-        {icon:"📝", label: statusLabel("Filled"), n: byStatus("Filled")},
-        {icon:"✍️", label: statusLabel("Hired"), n: byStatus("Hired")},
-        {icon:"✅", label: statusLabel("Placed"), n: byStatus("Placed")},
+        {icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="4" x2="6" y2="12"/><line x1="10" y1="4" x2="10" y2="12"/></svg>`, label: statusLabel("On Hold"), n: byStatus("On Hold")},
+        {icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2.5" width="8" height="11" rx="1.2"/><line x1="6.2" y1="6" x2="9.8" y2="6"/><line x1="6.2" y1="9" x2="9.8" y2="9"/></svg>`, label: statusLabel("Filled"), n: byStatus("Filled")},
+        {icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M5.6 8.2l1.7 1.7 3.2-3.4"/></svg>`, label: statusLabel("Hired"), n: byStatus("Hired")},
+        {icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="6" r="2.5"/><path d="M3.5 13.5c.6-2.2 2.4-3.5 4.5-3.5s3.9 1.3 4.5 3.5"/></svg>`, label: statusLabel("Placed"), n: byStatus("Placed")},
       ]};
   });
   const workloadCardsHtml = workloadRows.map(r=>{
