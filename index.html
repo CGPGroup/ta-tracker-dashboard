@@ -1393,6 +1393,8 @@
      Attention/quick lists se vea de una que este req viene de otro reclutador sin tener que
      abrirla. Color neutro de marca (no warning) porque no es una alerta, es informativo. */
   .pos-handoff-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; background: var(--brand-wash); color: var(--brand-dark); white-space: nowrap; cursor: help; }
+  .pos-data-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; background: rgba(var(--critical-rgb), 0.14); color: var(--critical); white-space: nowrap; cursor: help; }
+  .schema-banner { position: sticky; top: 0; z-index: 50; padding: 8px 14px; background: rgba(var(--critical-rgb), 0.12); color: var(--critical); border-bottom: 1px solid var(--critical); font-size: 12px; font-weight: 600; }
   /* Recruiter de registro NO es un reclutador de Cornerstone (no esta en RECRUITERS) - el dia a
      dia quedo en manos del cliente (ej. Pratik Kurhekar, Irth), sin que nadie de Cornerstone lo
      siga trabajando. Visualmente distinto de pos-handoff-badge (ese es reclutador-a-reclutador
@@ -3802,16 +3804,16 @@ function firstInterviewEntry(p, c){
     .sort((a,b) => a.e.date < b.e.date ? -1 : a.e.date > b.e.date ? 1 : 0);
   return firsts.length ? {date: firsts[0].e.date, author: firsts[0].e.author} : null;
 }
-// Originales que conservan un candidato vivo en esta req por haberla llevado antes del traspaso.
+// 2026-12-02 (Nicolas, final): con handover, el reclutador original SIGUE viendo el rol en sus Active mientras
+// tenga al menos un candidato vivo que el mismo llevo a la primera etapa de entrevista. Aplica igual al nuevo
+// reclutador (es el dueño). Sin handover no se agrega nadie. Sin fecha de handover: basta con el registro.
 function positionCreditHolders(p){
   const holders = new Set();
   if(!p.handoffFrom) return holders;
-  const cutoff = p.handoffDate || p.handoffAcceptedDate;
-  if(!cutoff) return holders;
   (p.batchCandidates || []).forEach(c => {
     if(!(isInterviewCandidateStatus(c.status) || c.status === "Filled" || c.status === "Hired")) return;
     const first = firstInterviewEntry(p, c);
-    if(first && first.author === p.handoffFrom && first.date < cutoff) holders.add(p.handoffFrom);
+    if(first && first.author === p.handoffFrom) holders.add(p.handoffFrom);
   });
   return holders;
 }
@@ -5182,6 +5184,42 @@ function escapeHtml(str){
 // Tracking y asumiendo que "poder verla y trabajarla" significaba que ya estaba aceptada. Mismo
 // principio aplicado 2026-10-01 al badge de Job Creation vencido (isJobCreationOverdue()) - una
 // sola señal visible en cualquier lista, no solo abriendo el modal.
+// 2026-12-02 (Nicolas, audit): revisiones de coherencia de cada requisicion contra sus candidatos y fechas.
+// No cambian nada: solo marcan lo que hay que revisar, para que se vea en el tracker (ver posLabel()).
+function positionDataIssues(p){
+  const issues = [];
+  const cands = p.batchCandidates || [];
+  const inInterview = cands.filter(c => isInterviewCandidateStatus(c.status));
+  if(p.status === "Client Review" && inInterview.length === 0) issues.push("Status is Client Review, but no candidate is in an interview round.");
+  if(p.status === "Submitted" && inInterview.length > 0) issues.push("A candidate is in an interview round, but the requisition is still Submitted.");
+  if((p.status === "Filled" || p.status === "Placed") && !p.fillDate) issues.push("No Fill Date is recorded for a requisition that is Filled or Placed.");
+  if(p.handoffFrom && !p.handoffDate) issues.push("Handover has no date.");
+  if(p.handoffFrom && !p.handoffAcceptedDate) issues.push("Handover is not confirmed yet.");
+  if(p.status === "Assigned" && !p.assignedAt) issues.push("Assigned status without an assignment date.");
+  return issues;
+}
+function positionDataBadgeHtml(p){
+  const issues = positionDataIssues(p);
+  if(!issues.length) return "";
+  return `<span class="pos-data-badge" title="Data check: ${escapeHtml(issues.join(" "))}">Check data (${issues.length})</span>`;
+}
+// Aviso visible de la cuarentena: filas de la hoja que no se muestran y hay que revisar en el Excel.
+function renderSchemaBanner(){
+  let el = document.getElementById("schemaBanner");
+  const q = SCHEMA_QUARANTINE || {missing: [], rows: []};
+  if(!q.missing.length && !q.rows.length){ if(el) el.remove(); return; }
+  if(!el){ el = document.createElement("div"); el.id = "schemaBanner"; el.className = "schema-banner"; document.body.prepend(el); }
+  const rowsTxt = q.rows.map(r => `row ${r.sheetRow} (${r.reason})`).join("; ");
+  const missTxt = q.missing.length ? `Missing columns: ${q.missing.join(", ")}. ` : "";
+  el.textContent = `Needs review in the sheet. ${missTxt}${q.rows.length ? `Not shown in the tracker: ${rowsTxt}.` : ""}`;
+}
+// Quien acepto el rol y cuando, tomado de la remark de aceptacion (no de la columna de fecha sola).
+function acceptedByText(p){
+  const entries = positionActivityEntries(p).filter(e => e.text === "Accepted the assignment.");
+  if(!entries.length) return p.recruiterAcceptedDate ? `${p.recruiter || "Unknown"} (date only, no acceptance note)` : null;
+  const e = entries[0];
+  return `${e.author} on ${e.date}${e.time ? " at " + e.time : ""}`;
+}
 function posLabel(p, withCode){
   const notYetAccepted = (p.handoffFrom && !p.handoffAcceptedDate) || (!p.handoffFrom && !p.recruiterAcceptedDate);
   // Nicolas (2026-09-21), viendo Positions: "ahi deberia salir de quien a quien fue el handoff" -
@@ -5196,7 +5234,7 @@ function posLabel(p, withCode){
   const pendingBadge = notYetAccepted
     ? `<span class="pos-pending-badge" title="${p.handoffFrom ? `Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the new recruiter")} - context not confirmed yet` : "Not accepted yet"} - you can open it to view, but editing is locked until then.">${p.handoffFrom ? `Handoff Pending - From ${escapeHtml(p.handoffFrom)}` : "Pending Accept"}</span>`
     : "";
-  const handoffBadge = (p.handoffFrom && p.handoffAcceptedDate)
+  const handoffBadge = p.handoffFrom
     ? `<span class="pos-handoff-badge" title="Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the new recruiter")}${p.handoffDate ? " on "+escapeHtml(p.handoffDate) : ""}, accepted ${escapeHtml(p.handoffAcceptedDate)}. The SLA clock is unaffected - it still counts from the original intake meeting.">Handover to ${escapeHtml(p.recruiter||"the new recruiter")}</span>`
     : "";
   // Recruiter de registro no esta en RECRUITERS (no es un reclutador de Cornerstone) - el dia a
@@ -5208,7 +5246,8 @@ function posLabel(p, withCode){
     ? `<span class="pos-client-badge" title="Recruiter of record (${escapeHtml(p.recruiter)}) is not a Cornerstone team member - this requisition's day-to-day work is being handled directly by the client, not by our team.">🔄 With ${escapeHtml(p.recruiter)} (Client)</span>`
     : "";
   const codeSpan = withCode === false ? "" : `<span class="pos-code">${escapeHtml(p.id)}</span>`;
-  return `<span class="pos-title">${escapeHtml(p.title)}</span>${codeSpan}${pendingBadge}${handoffBadge}${clientBadge}`;
+  const dataBadge = positionDataBadgeHtml(p);
+  return `<span class="pos-title">${escapeHtml(p.title)}</span>${codeSpan}${pendingBadge}${handoffBadge}${clientBadge}${dataBadge}`;
 }
 // Campos como Spott Job ID venian historicamente como un ID crudo (no un link), pero de aqui
 // en adelante deberian guardar la URL completa (pegada tal cual desde la barra de direcciones,
@@ -9772,6 +9811,7 @@ function renderDetailModal(){
     ? `<button type="button" class="btn ghost small people-reassign-btn" id="modalReassignBtn" title="Reassign this requisition to another recruiter, or hand it off with its context.">Reassign / Handoff</button>`
     : "";
   peopleFacts.push({label:"Recruiter", value: escapeHtml(p.recruiter) + reassignBtnHtml});
+  { const acc = acceptedByText(p); if(acc) peopleFacts.push({label:"Accepted by", value: escapeHtml(acc)}); }
   // Antes esto no se mostraba en NINGUN lado del modal - la unica señal de que una req estaba
   // aceptada era indirecta (la ausencia del banner de pendientes o del badge "Pending Accept"
   // en posLabel). Eso genero confusion real (RD-020: Nicolas no tenia forma de confirmar a
@@ -15958,6 +15998,7 @@ async function loadFromGraph(){
 
   LOCATIONS = [...new Set(newPositions.flatMap(p => splitCountries(p.country)))];
   POSITIONS = newPositions;
+  renderSchemaBanner();
   // Nicolas, 2026-09-23/24: "una vez que llega esa fecha de start date, es cuando se pone como
   // placed, y eso deberia ser automatico" - se revisa en cada carga real de datos (login inicial
   // Y el auto-refresh de 2 min, ver ese setInterval mas abajo), asi que nunca pasan mas de 2
@@ -16876,7 +16917,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.10";
+const APP_VERSION = "2026-12-02.11";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
@@ -17194,7 +17235,9 @@ document.getElementById("createPositionBtn").addEventListener("click", async () 
       // en vivo (misma leccion del BUG REAL 2026-11-30 de "BI", que escribia encima del salario).
       // No-fatal: si fallara, el req igual existe y el reloj de aceptar cae al Kickoff Email.
       try { await graphUpdatePositionFieldByHeader(code, "Assigned At", fields.assignedAt); }
-      catch(err){ console.error(`Could not save Assigned At for ${code} (non-fatal, the acceptance clock falls back to the Kickoff Email date):`, err); }
+      catch(err){ console.error(`Could not save Assigned At for ${code}:`, err); alert(`Requisition ${code} was created, but its assignment date could not be saved.
+
+${err.message}`); }
     }
     msg.textContent = `${codes.length} position${codes.length===1?"":"s"} created. Reloading data…`;
     msg.style.color = "var(--good)";

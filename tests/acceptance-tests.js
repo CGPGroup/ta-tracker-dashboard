@@ -77,6 +77,9 @@ function runAcceptanceTests(){
   // 11. Nombre de estado: la posicion usa "Client Review" (el mismo nombre del skill).
   check("position status name is 'Client Review' (matches the skill)", () => STATUS_ORDER.includes("Client Review") && !STATUS_ORDER.includes("Client Interview"));
 
+  // 12. Marcas de datos: una requisicion en Client Review sin candidatos en entrevista se marca.
+  check("data check flags Client Review with no interview candidate", () => positionDataIssues({id: "TEST-6", status: "Client Review", batchCandidates: [{id: "c6", name: "Ana", status: "Hiring Manager Review"}], remarksHistory: [], extra: []}).length >= 1);
+
   const passed = results.filter(r => r.ok).length;
   console.table(results);
   console.log(`Acceptance tests: ${passed}/${results.length} passed`);
