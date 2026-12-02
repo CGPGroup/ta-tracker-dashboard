@@ -822,6 +822,10 @@
      "...-Orbit"), asi que un chip por titulo exacto era ruido — escribir y filtrar en vivo
      evita ese problema sin necesitar normalizar los titulos reales. */
   .gantt-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 2px 0 14px; }
+  /* 2026-12-02: filtros opcionales en la misma fila de Recruiter/Role. */
+  .gantt-add-filter { font-size: 12px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+  .gantt-extra-remove { margin-left: 4px; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; }
+  .gantt-extra-remove:hover { color: var(--critical); }
   .gantt-filter-group { display: flex; align-items: center; gap: 8px; }
   /* Pills de etapa. Antes las usaba tambien el "By Stage" aparte de la fila de filtros
      (Positions/Active Positions solamente) — eliminado 2026-12-01, la leyenda misma (ver
@@ -1030,6 +1034,14 @@
      lado: en ~200px de ancho el chip de SLA a la derecha aplastaba el nombre del req a 1-2
      palabras por linea, asi que el chip baja debajo del texto. Mismo contenido, mismo orden. */
   .sidebar-section { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--border); }
+  /* 2026-12-02 (Nicolas): Active Workload y Needs Attention van cada una encajonada en su propio
+     recuadro dentro del panel lateral, para que se lean como dos bloques separados. El scroll del
+     panel no cambia (el recuadro es solo presentacion). */
+  #sidebarWorkload, #sidebarAttention { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface-1); margin-top: 10px; }
+  .shell.sidebar-collapsed #sidebarWorkload, .shell.sidebar-collapsed #sidebarAttention { border-color: transparent; background: transparent; padding: 0; }
+  .workload-breakdown { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 10.5px; color: var(--text-muted); margin-top: 4px; }
+  .workload-breakdown-item.zero { opacity: 0.45; }
+  .workload-breakdown-item b { color: var(--text-primary); font-weight: 700; }
   .shell.sidebar-collapsed .sidebar-section { padding-top: 0; border-top-color: transparent; }
   .sidebar-section .rail-section-title { margin: 12px 4px 4px; }
   .sidebar-section-sub { font-size: 10px; line-height: 1.4; color: var(--text-muted); margin: 0 4px 8px; }
@@ -2357,7 +2369,6 @@
          ver .sidebar-workload-grid). Ver renderSidebarWorkload(). -->
     <section class="sidebar-section" id="sidebarWorkload">
       <div class="rail-section-title">Active Workload By Recruiter</div>
-      <div class="sidebar-section-sub" id="sidebarWorkloadSub"></div>
       <div class="workload-grid compact sidebar-workload-grid" id="sidebarWorkloadZone"></div>
     </section>
     <!-- 2026-12-02 (Nicolas): Needs Attention, antes el banner de arriba del Dashboard
@@ -4003,7 +4014,7 @@ function renderFallenCandidates(){
         <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(r.c.status)}${r.reason ? ` · ${escapeHtml(r.reason)}` : " · No reason logged"}</div>
       </div>`).join("")}</div>` : `<div class="panel-sub" style="margin:0;">No candidates have fallen through yet.</div>`}`;
   panel.querySelectorAll(".fallen-candidate-row").forEach(row=>{
-    row.addEventListener("click", ()=> openDetailModal(row.dataset.id, detailModeFor(row.dataset.id), false, true));
+    row.addEventListener("click", ()=> openRequisitionModal(row.dataset.id, false));
   });
 }
 
@@ -4314,7 +4325,7 @@ function renderDashboardAttentionBanner(){
   zone.innerHTML = total ? attentionRowsHtml(slaRows, completionRows)
     : `<div class="panel-sub" style="margin:0;">Nothing urgent right now. Every active position here is within SLA, on track with Requisition Completion, or hasn't started its clock yet.</div>`;
   zone.querySelectorAll(".pending-offer-row").forEach(row=>{
-    row.addEventListener("click", ()=> openDetailModal(row.dataset.id, detailModeFor(row.dataset.id)));
+    row.addEventListener("click", ()=> openRequisitionModal(row.dataset.id, false));
   });
 }
 // "Recently Assigned" en el nav: antes solo dentro de un workspace (las reqs del dueño de ese
@@ -4355,7 +4366,7 @@ function renderRecentReqs(){
       </div>`).join("")}`;
   zone.querySelectorAll(".recent-req-row").forEach(row=>{
     row.addEventListener("click", ()=>{
-      openDetailModal(row.dataset.id, detailModeFor(row.dataset.id), false, true, true);
+      openRequisitionModal(row.dataset.id, false);
     });
   });
 }
@@ -4390,22 +4401,24 @@ function renderSidebarWorkload(){
   const workloadRows = recruiterNames.map(r=>{
     const assigned = active.filter(p=>positionInvolvesRecruiter(p, r));
     const helping = assigned.filter(p=>p.recruiter!==r).length;
-    // Nicolas, 2026-11-11: "on hold" aqui es SOLO el status "On Hold" exacto, nunca "On Hold —
-    // Internal Candidates" (razon de negocio distinta) -- contado contra `positions` (todas las
-    // reqs de este reclutador), no contra `active` (On Hold ya esta excluido ahi a proposito, ver
-    // NOT_ACTIVELY_WORKED/isActivelyWorkedByUs).
-    const onHold = positions.filter(p=>p.recruiter===r && p.status==="On Hold").length;
-    return {label:r, count: assigned.length, slaRate: recruiterSlaRate(assigned), onHold, helping};
+    // Nicolas, 2026-12-02: cada tarjeta debe decir cuantas reqs tiene esa persona en cada etapa
+    // importante (On Hold, Filled, Hired, Placed), no solo las activas. Se cuenta contra todas las
+    // reqs de la persona (no solo las activas), igual que el desglose de antes.
+    const mine = positions.filter(p=>positionInvolvesRecruiter(p, r));
+    const byStatus = (s)=> mine.filter(p=>p.status===s).length;
+    return {label:r, count: assigned.length, helping,
+      breakdown: [
+        {label: statusLabel("On Hold"), n: byStatus("On Hold")},
+        {label: statusLabel("Filled"), n: byStatus("Filled")},
+        {label: statusLabel("Hired"), n: byStatus("Hired")},
+        {label: statusLabel("Placed"), n: byStatus("Placed")},
+      ]};
   });
   const workloadCardsHtml = workloadRows.map(r=>{
     const photo = RECRUITER_PHOTOS[r.label];
     const avatarStyle = photo ? `background-image:url('${escapeHtml(photo)}');` : `background:${colorForName(r.label)};`;
     const pct = Math.min(100, (r.count / WORKLOAD_MAX) * 100);
-    const slaHtml = r.slaRate === null
-      ? `<div class="workload-sla"><span class="dot" style="background:var(--grid);"></span>${r.count ? "No SLA clock running yet" : "No active reqs"}</div>`
-      : `<div class="workload-sla" style="color:${slaRateColor(r.slaRate)};"><span class="dot" style="background:${slaRateColor(r.slaRate)};"></span>${r.slaRate}% on SLA</div>`;
-    // 2026-12-01: el nombre del otro estado via statusLabel() (skill: "On Hold Internal Candidates").
-    const onHoldHtml = r.onHold ? `<div class="workload-onhold" title="Requisitions currently paused on 'On Hold' status (not '${statusLabel("On Hold — Internal Candidates")}', that's tracked separately).">⏸ ${r.onHold} on hold</div>` : "";
+    const breakdownHtml = `<div class="workload-breakdown">${r.breakdown.map(b=>`<span class="workload-breakdown-item${b.n ? "" : " zero"}"><b>${b.n}</b> ${escapeHtml(b.label)}</span>`).join("")}</div>`;
     const title = RECRUITER_TITLES[r.label] || "";
     return `<div class="workload-card compact" data-label="${escapeHtml(r.label)}">
       <div class="workload-avatar" style="${avatarStyle}">${photo ? "" : escapeHtml(initialsFor(r.label))}${recruiterDotHtml(r.label)}</div>
@@ -4414,14 +4427,9 @@ function renderSidebarWorkload(){
       <div class="workload-track"><div class="workload-fill" style="width:${pct.toFixed(1)}%; background:${gradientFill(workloadColor(r.count))};"></div></div>
       <div class="workload-count">${r.count} / ${WORKLOAD_MAX} req${r.count===1?"":"s"}</div>
       ${r.helping ? `<div class="workload-onhold" title="Active requisitions assigned to another recruiter where ${escapeHtml(r.label)} was invited to help. They're already included in the count above.">🤝 Includes ${r.helping} req${r.helping===1?"":"s"} helping a teammate</div>` : ""}
-      ${slaHtml}
-      ${onHoldHtml}
+      ${breakdownHtml}
     </div>`;
   }).join("");
-  // Mismo texto que tenia el mini-chart del Gantt, mas "whole team" porque aqui ya no hay un filtro
-  // de Progress Chart encima que lo recorte (self-contained: se entiende sin saber de donde vino).
-  const sub = document.getElementById("sidebarWorkloadSub");
-  if(sub) sub.textContent = `Whole team, right now. ${WORKLOAD_SWEET_SPOT} active reqs is the target, ${WORKLOAD_MAX} the real max, no matter what stage they're in. "% on SLA" is each person's share of active reqs with a running clock that aren't past any SLA target (Time To Submit, Fill or Hire).`;
   zone.innerHTML = workloadCardsHtml || `<span class="sidebar-section-sub" style="margin:0; grid-column:1 / -1;">No recruiters with requisitions yet.</span>`;
 }
 // 2026-11-30 (split Filled -> Hired -> Placed, ver STATUS_ORDER): el terminal de exito ahora es
@@ -7835,6 +7843,31 @@ function ganttExtraFilterNotes(){
 // campos de pocas opciones fijas (Work Arrangement, Compensation, Client), y el buscador con
 // sugerencias (.gantt-role-search, como Role) para los de muchas opciones (Hiring Manager, Country).
 // `base` = las filas ya filtradas por Recruiter/Role, para que todo componga.
+// 2026-12-02 (Nicolas): los filtros extra (Hiring Manager, Country, Work Arrangement, Compensation,
+// Client) ya NO aparecen por defecto. Son opcionales: el usuario agrega los que quiere desde el
+// selector "+ Add filter" de la misma fila de Recruiter/Role, y cada uno se puede quitar con su x.
+// Un filtro que ya tiene un valor elegido siempre se muestra (nunca queda oculto con un filtro
+// activo). El estado de cuales estan visibles vive en ganttExtraVisible.
+let ganttExtraVisible = new Set();
+const GANTT_EXTRA_FILTER_KEYS = ["hm","country","arrangement","comp","client"];
+const GANTT_EXTRA_FILTER_LABELS = {hm:"Hiring Manager", country:"Country", arrangement:"Work Arrangement", comp:"Compensation (USD/yr)", client:"Client"};
+function ganttExtraFilterValueSet(key){
+  if(key==="hm") return !!ganttHmFilter;
+  if(key==="country") return !!ganttCountryFilter;
+  if(key==="arrangement") return !!ganttArrangementFilter;
+  if(key==="comp") return !!ganttCompFilter;
+  if(key==="client") return !!ganttClientFilter;
+  return false;
+}
+function ganttExtraFilterShown(key){ return ganttExtraVisible.has(key) || ganttExtraFilterValueSet(key); }
+function ganttExtraFilterRemove(key){
+  ganttExtraVisible.delete(key);
+  if(key==="hm") ganttHmFilter = null;
+  if(key==="country") ganttCountryFilter = null;
+  if(key==="arrangement") ganttArrangementFilter = null;
+  if(key==="comp") ganttCompFilter = null;
+  if(key==="client") ganttClientFilter = null;
+}
 function ganttExtraFiltersRowHtml(base){
   const countBy = (list, fn)=>{ const m = {}; list.forEach(p=> [].concat(fn(p)).filter(Boolean).forEach(v=> m[v] = (m[v]||0)+1)); return m; };
   const hmCounts = countBy(applyGanttExtraFilters(base, "hm"), p=> p.hiringManager);
@@ -7855,6 +7888,10 @@ function ganttExtraFiltersRowHtml(base){
       <button type="button" class="gantt-role-search-clear${current ? " show" : ""}" id="${id}Clear" title="Clear this filter">&times;</button>
       <div class="gantt-role-suggestions" id="${id}Suggestions"></div>
     </div>`;
+  const removeBtn = (key)=> `<button type="button" class="gantt-extra-remove" data-extra-remove="${key}" title="Remove this filter from the row">&times;</button>`;
+  const group = (key, inner)=> `<div class="gantt-filter-group">
+        <span class="gantt-filter-label">${GANTT_EXTRA_FILTER_LABELS[key]}</span>${inner}${removeBtn(key)}
+      </div>`;
   const compPills = GANTT_COMP_BUCKETS.map(b=>{
     const n = compBase.filter(p=> positionMatchesCompBucket(p, b.key)).length;
     const title = b.key === "none"
@@ -7862,39 +7899,33 @@ function ganttExtraFiltersRowHtml(base){
       : `Annual compensation range, in USD, that overlaps ${b.label} (hourly and monthly rates are annualized).`;
     return (n || ganttCompFilter === b.key) ? pill("data-comp", b.key, b.label, ganttCompFilter === b.key, n, title) : "";
   }).join("");
-  return {
-    html: `
-    <div class="gantt-filter-row" id="ganttExtraFilters">
-      <div class="gantt-filter-group">
-        <span class="gantt-filter-label" title="The hiring manager of each requisition">Hiring Manager</span>
-        ${search("ganttHmSearch", "Search a hiring manager…", ganttHmFilter)}
-      </div>
-      <div class="gantt-filter-group">
-        <span class="gantt-filter-label" title="The target market (country) of each requisition. A requisition open in several countries shows up under each of them.">Country</span>
-        ${search("ganttCountrySearch", "Search a country…", ganttCountryFilter)}
-      </div>
-      <div class="gantt-filter-group">
-        <span class="gantt-filter-label">Work Arrangement</span>
-        <div class="gantt-scope-toggle" id="ganttArrangementToggle">
+  const groups = {
+    hm: group("hm", search("ganttHmSearch", "Search a hiring manager…", ganttHmFilter)),
+    country: group("country", search("ganttCountrySearch", "Search a country…", ganttCountryFilter)),
+    arrangement: group("arrangement", `<div class="gantt-scope-toggle" id="ganttArrangementToggle">
           ${pill("data-arrangement", "", "All", !ganttArrangementFilter)}
           ${arrangements.map(a=> pill("data-arrangement", a, a, ganttArrangementFilter === a, arrCounts[a])).join("")}
-        </div>
-      </div>
-      <div class="gantt-filter-group">
-        <span class="gantt-filter-label" title="Confirmed compensation, compared in USD per year">Compensation (USD/yr)</span>
-        <div class="gantt-scope-toggle" id="ganttCompToggle">
+        </div>`),
+    comp: group("comp", `<div class="gantt-scope-toggle" id="ganttCompToggle">
           ${pill("data-comp", "", "All", !ganttCompFilter)}
           ${compPills}
-        </div>
-      </div>
-      ${clients.length > 1 ? `<div class="gantt-filter-group">
-        <span class="gantt-filter-label">Client</span>
-        <div class="gantt-scope-toggle" id="ganttClientToggle">
+        </div>`),
+    client: clients.length > 1 ? group("client", `<div class="gantt-scope-toggle" id="ganttClientToggle">
           ${pill("data-client", "", "All", !ganttClientFilter)}
           ${clients.map(c=> pill("data-client", c, c, ganttClientFilter === c, clientCounts[c])).join("")}
-        </div>
-      </div>` : ""}
-    </div>`,
+        </div>`) : "",
+  };
+  const hidden = GANTT_EXTRA_FILTER_KEYS.filter(k=> !ganttExtraFilterShown(k) && groups[k]);
+  const addSelect = hidden.length ? `<div class="gantt-filter-group">
+        <select class="gantt-add-filter" id="ganttAddFilter" title="Choose which filters to show in this row">
+          <option value="">+ Add filter</option>
+          ${hidden.map(k=> `<option value="${k}">${GANTT_EXTRA_FILTER_LABELS[k]}</option>`).join("")}
+        </select>
+      </div>` : "";
+  const shownHtml = GANTT_EXTRA_FILTER_KEYS.filter(k=> ganttExtraFilterShown(k) && groups[k]).map(k=> groups[k]).join("");
+  return {
+    // Se inserta dentro de la MISMA fila que Recruiter/Role (display:contents, ver renderGanttGroup()).
+    html: `<div style="display:contents" id="ganttExtraFilters">${shownHtml}${addSelect}</div>`,
     hmOptions: Object.keys(hmCounts).sort().map(v=>({value:v, count:hmCounts[v]})),
     countryOptions: Object.keys(countryCounts).sort().map(v=>({value:v, count:countryCounts[v]})),
   };
@@ -8041,9 +8072,9 @@ function renderGanttGroup(key){
           <div class="gantt-role-suggestions" id="ganttRoleSuggestions"></div>
         </div>
       </div>
+      ${extraFilters.html}
       ${filtersActive ? `<button type="button" class="gantt-filter-clear" id="ganttFilterClearAll">Clear filters</button>` : ""}
     </div>
-    ${extraFilters.html}
     <p class="gantt-quarter-note">Showing <b>${win.label}</b>${summaryScope==="all" ? " — this view opens here by default" : ""}. Click a stage below to filter by it.</p>
     <div class="gantt-legend gantt-stage-chips" id="ganttStageLegend">${ganttLegendHtml(stageCountSource)}</div>
     <div class="gantt-calendar">
@@ -8129,6 +8160,20 @@ function renderGanttGroup(key){
     ganttRoleFilter = null;
     renderGanttGroup(key);
   });
+  // 2026-12-02: filtros opcionales — agregar uno desde el selector, o quitarlo con su x (que tambien
+  // limpia su valor, para que no quede un filtro activo escondido).
+  document.getElementById("ganttAddFilter")?.addEventListener("change", (e)=>{
+    const extraKey = e.target.value;
+    if(!extraKey) return;
+    ganttExtraVisible.add(extraKey);
+    renderGanttGroup(key);
+  });
+  panelEl.querySelectorAll(".gantt-extra-remove").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      ganttExtraFilterRemove(btn.dataset.extraRemove);
+      renderGanttGroup(key);
+    });
+  });
   document.getElementById("ganttFilterClearAll")?.addEventListener("click", ()=>{
     ganttRecruiterFilter = null;
     ganttRoleFilter = null;
@@ -8171,7 +8216,7 @@ function renderGanttGroup(key){
     // Positions, nunca desde Tracking ni desde los drill-down del Dashboard"). El Gantt del
     // Dashboard es exactamente ese drill-down — Delete solo debe verse abriendo el req real desde
     // Positions.
-    rowEl.addEventListener("click", ()=> openDetailModal(rowEl.dataset.id, detailModeFor(rowEl.dataset.id), false, true, true));
+    rowEl.addEventListener("click", ()=> openRequisitionModal(rowEl.dataset.id, false));
   });
   // Restaura el scroll guardado arriba, en los elementos NUEVOS (los viejos ya no existen, el
   // innerHTML de mas arriba los reemplazo por completo).
@@ -8898,7 +8943,7 @@ function renderPositions(){
     // 2026-11-30: antes siempre "view" + el link "Edit in Tracking →" del modal como unica salida
     // para editar. Sin Tracking, ese link ya no tiene a donde llevar — la req se edita aqui mismo
     // si canEditPosition() lo permite (mismo permiso por req que el Progress Chart), solo-lectura si no.
-    tr.addEventListener("click", ()=> openDetailModal(tr.dataset.id, detailModeFor(tr.dataset.id), isAdmin(), true));
+    tr.addEventListener("click", ()=> openRequisitionModal(tr.dataset.id, isAdmin()));
   });
   if(bulkOn){
     document.querySelectorAll(".positions-row-check").forEach(cb=>{
@@ -9432,6 +9477,15 @@ let activeDetailFromDashboard = false;
 const ACTIVITY_VISIBLE_ENTRIES = 7;
 let activityShowAllForId = null;
 
+// 2026-12-02 (Nicolas): el UNICO modal de requisition es el que se abre desde la barra de progreso
+// (openDetailModal con expanded=true). Todos los demas puntos de entrada (Needs Attention, quick
+// lists, Recently Assigned, candidatos caidos, Headcount Group) pasan por aqui para que no haya
+// dos tamanos ni dos comportamientos. Solo Positions puede pasar allowDelete, porque es la unica
+// pantalla donde se permite borrar un req (ver renderDetailModal()).
+function openRequisitionModal(id, allowDelete){
+  openDetailModal(id, detailModeFor(id), !!allowDelete, true, true);
+}
+
 function openDetailModal(id, mode, allowDelete, fromDashboard, expanded){
   // 2026-12-01: abrir (otro) req nunca arranca con una celda de People / Compensation & Location en
   // edicion en linea, ni con el mensaje del ultimo guardado de otro req.
@@ -9512,7 +9566,7 @@ function openQuickList(title, sub, positions, subLineFn, extraChipFn, opts = {})
     row.addEventListener("click", ()=>{
       closeQuickList();
       // 2026-11-30: mismo permiso por req que el resto de entradas al modal (ver detailModeFor()).
-      openDetailModal(row.dataset.id, detailModeFor(row.dataset.id), false, true);
+      openRequisitionModal(row.dataset.id, false);
     });
   });
   document.getElementById("quickListModal").classList.add("open");
