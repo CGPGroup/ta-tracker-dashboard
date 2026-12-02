@@ -3786,9 +3786,19 @@ function positionInvitees(p){
 // "Esta req es trabajo de esta persona?" - dueño O invitado. La usan el filtro Recruiter del
 // Progress Chart y Active Workload By Recruiter, para que una req compartida cuente para el
 // ayudante tambien (pedido explicito de Nicolas), sin dejar de contar para su dueño.
+// 2026-12-02 (Nicolas): quien agrega un candidato vivo a una req ajena tambien esta ayudando en ella y
+// debe verla en su carga. Un candidato rechazado o retirado ya no es trabajo en curso, asi que no cuenta.
+function positionLiveCandidateHelpers(p){
+  const helpers = new Set();
+  (p.batchCandidates || []).forEach(c => {
+    if(c.addedBy && !CANDIDATE_EXIT_STATUSES.includes(c.status)) helpers.add(c.addedBy);
+  });
+  helpers.delete(p.recruiter);
+  return helpers;
+}
 function positionInvolvesRecruiter(p, name){
   if(!p || !name) return false;
-  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name);
+  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name) || positionLiveCandidateHelpers(p).has(name);
 }
 // 2026-12-02 (Nicolas): la regla de credito solo aplica cuando hay HANDOVER. Sin handover, el dueño del rol
 // es el dueño de todo, y no hace falta ningun dato extra. Con handover: si el reclutador original (Handoff
@@ -16972,7 +16982,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.16";
+const APP_VERSION = "2026-12-02.17";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
