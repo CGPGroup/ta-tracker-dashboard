@@ -5190,7 +5190,8 @@ function positionDataIssues(p){
   const issues = [];
   const cands = p.batchCandidates || [];
   const inInterview = cands.filter(c => isInterviewCandidateStatus(c.status));
-  if(p.status === "Client Review" && inInterview.length === 0) issues.push("Status is Client Review, but no candidate is in an interview round.");
+  const groupHasInterview = p.headcountGroup ? POSITIONS.some(x => x.headcountGroup === p.headcountGroup && (x.batchCandidates || []).some(c => isInterviewCandidateStatus(c.status))) : false;
+  if(p.status === "Client Review" && inInterview.length === 0 && !groupHasInterview) issues.push("Status is Client Review, but no candidate is in an interview round.");
   if(p.status === "Submitted" && inInterview.length > 0) issues.push("A candidate is in an interview round, but the requisition is still Submitted.");
   if((p.status === "Filled" || p.status === "Placed") && !p.fill) issues.push("No Fill Date is recorded for a requisition that is Filled or Placed.");
   if(p.handoffFrom && !p.handoffDate) issues.push("Handover has no date.");
@@ -5242,7 +5243,7 @@ function posLabel(p, withCode){
   // 2026-11-11: reqs de India entregadas a Pratik Kurhekar (Irth) donde David ya no trabaja nada,
   // pero sin tocar el Status real (pipeline) ni el mecanismo de Handoff interno (ese asume que
   // quien recibe puede entrar al tracker y aceptar - un contacto del cliente no puede).
-  const clientBadge = (p.recruiter && typeof RECRUITERS !== "undefined" && !RECRUITERS.includes(p.recruiter))
+  const clientBadge = (!p.handoffFrom && p.recruiter && typeof RECRUITERS !== "undefined" && !RECRUITERS.includes(p.recruiter))
     ? `<span class="pos-client-badge" title="Recruiter of record (${escapeHtml(p.recruiter)}) is not a Cornerstone team member - this requisition's day-to-day work is being handled directly by the client, not by our team.">🔄 With ${escapeHtml(p.recruiter)} (Client)</span>`
     : "";
   const codeSpan = withCode === false ? "" : `<span class="pos-code">${escapeHtml(p.id)}</span>`;
@@ -16917,7 +16918,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.13";
+const APP_VERSION = "2026-12-02.14";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
