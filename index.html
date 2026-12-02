@@ -734,7 +734,6 @@
   .gantt-title span { color: var(--text-secondary); font-weight: 400; }
   .gantt-quarter-note { font-size: 11px; color: var(--text-secondary); margin: 0 0 4px; user-select: none; }
   .gantt-quarter-note b { color: var(--brand); font-weight: 700; }
-  .gantt-range-note { font-size: 10.5px; color: var(--text-secondary); margin: 0 0 12px; }
   .gantt-scope-toggle { display: flex; gap: 4px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 3px; user-select: none; }
   .gantt-scope-btn { border: none; background: transparent; color: var(--text-secondary); font-family: inherit; font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
   .gantt-scope-btn:hover { color: var(--text-primary); }
@@ -864,7 +863,7 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 9px;
     border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--text-primary); cursor: pointer;
   }
-  .gantt-role-suggestion:hover, .gantt-role-suggestion.highlighted { background: var(--surface-2); }
+  .gantt-role-suggestion:hover { background: var(--surface-2); }
   .gantt-role-suggestion .count { color: var(--text-muted); font-weight: 400; font-size: 11px; }
   .gantt-role-suggestions-empty { padding: 8px 9px; font-size: 11.5px; color: var(--text-muted); }
   .gantt-filter-clear {
@@ -904,7 +903,6 @@
   }
   .gantt-row-canvas { flex: 1; min-width: 0; position: relative; height: 24px; }
   .gantt-track { position: absolute; top: 5px; height: 13px; border-radius: 7px; background: var(--surface-1); display: flex; overflow: visible; }
-  .gantt-projected { position: absolute; top: 5px; height: 13px; border-radius: 7px; border: 1.5px dashed rgba(var(--brand-rgb),0.5); background: transparent; }
   .gantt-seg { height: 100%; position: relative; }
   .gantt-seg:first-child { border-radius: 7px 0 0 7px; }
   /* Separador fino entre etapas consecutivas — ayuda a leer el limite incluso cuando dos tonos
@@ -940,28 +938,7 @@
     .gantt-seg[data-current="true"] { animation: none; }
     .gantt-blip { animation: none; }
   }
-  /* El diamante y su tooltip van SEPARADOS a proposito: .gantt-milestone (el contenedor
-     posicionado, sin rotar) solo ubica el punto; .gantt-milestone-shape (hijo) es quien gira 45deg
-     para verse como diamante. Antes el rotate vivia en el mismo div que el tooltip, asi que el
-     tooltip heredaba ese sistema de coordenadas girado — las tarjetas salian "torcidas" (bug real
-     reportado por Nicolas), un rotate(-45deg) puesto a mano en el tooltip no lo corregia bien. */
-  .gantt-milestone { position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; margin-left: -3.5px; z-index: 4; }
-  .gantt-milestone-shape { display: block; width: 100%; height: 100%; background: var(--neutral-strong); border: 1px solid var(--surface-1); border-radius: 1px; transform: rotate(45deg); }
-  /* Punteado mas grueso a proposito (2.5px, no 1.5px) — a esta escala tan chica (7px) una linea
-     de 1.5px casi no se distinguia como punteada, mucho menos entre TTF y TTH. */
-  /* CSS border-style:dashed a 7px de caja casi no alcanza a mostrar mas de un tramo por lado —
-     se ve como una linea solida (bug real, Nicolas: "los veo como literal una sola linea"). SVG
-     con stroke-dasharray en vez de border: el patron de rayas es explicito en unidades de
-     trazo, no depende de si el navegador alcanza a partir un borde tan chico. */
-  .gantt-milestone-svg { display: block; width: 100%; height: 100%; }
-  .gantt-milestone.target-ttf .gantt-milestone-svg { color: var(--brand); }
-  .gantt-milestone.target-tth .gantt-milestone-svg { color: var(--good); }
-  .gantt-milestone.outcome-good { width: 9px; height: 9px; margin-top: -4.5px; margin-left: -4.5px; }
-  .gantt-milestone.outcome-good .gantt-milestone-shape { background: var(--good); }
-  .gantt-milestone.outcome-critical { width: 9px; height: 9px; margin-top: -4.5px; margin-left: -4.5px; }
-  .gantt-milestone.outcome-critical .gantt-milestone-shape { background: var(--critical); }
-  .gantt-milestone.outcome-neutral { width: 9px; height: 9px; margin-top: -4.5px; margin-left: -4.5px; }
-  .gantt-milestone.outcome-neutral .gantt-milestone-shape { background: var(--neutral); }
+  /* 2026-12-02: aqui vivian .gantt-milestone*, .gantt-projected y .gantt-tooltip.wide (diamantes de hito y proyeccion punteada de TTF/TTH del Progress Chart). ganttRowHtml() ya no los dibujaba desde 2026-12-01; se borraron junto con su calculo. */
   /* Nicolas, 2026-09-26: "no se por que se puede desplazar hacia la derecha... los chips del
      final no se ven bien" — el chip mas largo real ("Intake Meeting Requested") no cabia en
      150px con white-space:nowrap, y como todo flex item por defecto tiene min-width:auto (su
@@ -979,41 +956,15 @@
   .gantt-chip.critical { background: rgba(var(--critical-rgb),0.16); color: var(--critical); }
   .gantt-chip.neutral { background: rgba(127,127,127,0.16); color: var(--neutral); }
   .gantt-tooltip { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); font-size: 10.5px; line-height: 1.5; padding: 7px 9px; border-radius: 8px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; box-shadow: 0 6px 18px rgba(0,0,0,0.35); z-index: 6; }
-  /* Los tooltips de TTF/TTH traen una frase larga — de una sola linea (nowrap) se salian del
-     borde derecho de la pantalla y quedaban ilegibles (bug real reportado por Nicolas). */
-  .gantt-tooltip.wide { white-space: normal; width: 220px; }
-  /* Los marcadores que SIEMPRE quedan pegados al borde derecho de su fila (TTH, y los 3
-     desenlaces de cierre) centran su tooltip a proposito hacia la izquierda en vez de partirlo a
-     la mitad — centrado, la mitad derecha se sale de la pantalla en casi cualquier fila. */
-  .gantt-milestone.target-tth .gantt-tooltip,
-  .gantt-milestone.outcome-good .gantt-tooltip,
-  .gantt-milestone.outcome-critical .gantt-tooltip,
-  .gantt-milestone.outcome-neutral .gantt-tooltip { left: auto; right: 0; transform: none; }
   /* BUG REAL 2026-10-08 (Nicolas, con captura: la tarjetita del hover se solapa con el borde
      superior del Gantt y no se lee bien): el tooltip siempre se abre hacia ARRIBA por defecto
-     (bottom:calc(100% + 8px)) — en la primera fila (#ganttRows ya tiene su propio scroll, nunca
+     (bottom:calc(100% + 8px)); en la primera fila (#ganttRows ya tiene su propio scroll, nunca
      hay espacio real arriba de esa fila) no hay donde abrirlo sin chocar con la leyenda/eje justo
-     encima. Mismo principio que el flip horizontal de arriba (TTH/desenlaces pegados al borde
-     derecho) — la primera fila abre su tooltip hacia ABAJO en vez de arriba.
-     BUG REAL encontrado en auditoria 2026-10-12 (Nicolas, con captura: "eso sigue bugeado, no se ve
-     bien el hover"): esta regla nunca ganaba de verdad para los tooltips de milestone individuales
-     (Kickoff/Intake/Accepted/el desenlace final), porque esos vienen con su PROPIO "bottom:14px" (o
-     16px) puesto inline en el HTML (ver mas abajo, ej. linea 5824) — un estilo inline SIEMPRE le
-     gana a una regla de hoja de estilos en la misma propiedad, sin importar que tan especifico sea
-     el selector, mientras no lleve !important. Con bottom:14px inline ganando y top:calc(100% + 8px)
-     de esta regla aplicandose igual (nada inline lo pisa), el tooltip terminaba con TOP y BOTTOM
-     fijos a la vez — el navegador estira la caja entre los dos en vez de dejarla crecer con su
-     contenido real, achicandola y descuadrandola exactamente como se ve en la captura. Mismo bug NO
-     se notaba en los tooltips sin bottom inline propio (el de cada barra de etapa, linea ~5782) —
-     por eso parecia que el flip "funcionaba", solo fallaba para los de milestone especificamente.
-     !important en las dos propiedades fuerza que de verdad gane sobre cualquier inline. */
+     encima, asi que la primera fila lo abre hacia ABAJO. !important se queda de cuando los diamantes
+     de hito traian su propio bottom inline (2026-12-02: esos diamantes ya no existen). */
   .gantt-rows .gantt-row:first-child .gantt-tooltip { bottom: auto !important; top: calc(100% + 8px) !important; }
   .gantt-tooltip .muted { color: var(--text-secondary); }
-  /* .gantt-projected:hover NO va aqui a proposito — con dos diamantes (TTF y TTH) adentro del
-     mismo contenedor punteado, ese selector prendia los DOS tooltips a la vez apenas el mouse
-     tocaba cualquier parte de la barra punteada (bug real: tarjetas encimadas e ilegibles,
-     reportado por Nicolas). Cada milestone ya prende su propio tooltip por su cuenta. */
-  .gantt-seg:hover .gantt-tooltip, .gantt-milestone:hover .gantt-tooltip { opacity: 1; }
+  .gantt-seg:hover .gantt-tooltip { opacity: 1; }
   .gantt-empty { padding: 16px 0; color: var(--text-secondary); font-size: 12px; }
   @media (max-width: 720px) {
     .gantt-cal-axis, .gantt-cal-gridlines { display: none; }
@@ -1127,8 +1078,6 @@
      texto de ayuda, mientras que un eyebrow/encabezado de seccion (poca jerarquia pero SI debe
      leerse con facilidad) usa el texto principal atenuado, no el color muted completo — mas
      brillante que --text-muted. Ese era justo el "gris caca" que Nicolas señalo en "Workspace". */
-  .topbar h1 .topbar-eyebrow { color: rgba(var(--text-primary-rgb), 0.7); font-weight: 600; }
-  .topbar h1 .topbar-eyebrow::after { content: "·"; margin: 0 7px; color: var(--border); font-weight: 400; }
   .topbar .sub { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
   .topbar-right { display: flex; align-items: center; gap: 14px; }
   /* Switch de tema, mismo patron visual que el toggle real de gokeystone.ai (pill + knob
@@ -1198,7 +1147,6 @@
 
   /* ---------- Panels / charts ---------- */
   .grid-2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-bottom: 16px; align-items: start; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; align-items: start; }
   /* 2026-12-01 (Nicolas: "subamos mas... para que quede todo mas arriba"): aqui vivian .dash-tabs/
      .dash-tab/.dash-tab-panel, la fila de pestañas Overview / SLA & Completion del Dashboard.
      Eliminadas junto con la pestaña SLA & Completion: el Dashboard es UNA sola vista, sin
@@ -1255,48 +1203,21 @@
   /* Patron base de "seccion desplegable" reusado por Danger Zone y por cualquier panel cuyo
      contenido pueda crecer mucho (ej. Recent Activity) — el color normal es el mismo que un
      <h3>; Danger Zone lo pisa a rojo aparte. */
-  .panel-details summary, .danger-zone-details summary {
+  .danger-zone-details summary {
     font-size: 13.5px; font-weight: 600; color: var(--text-primary); cursor: pointer;
     list-style: none; display: flex; align-items: center; gap: 6px;
   }
-  .panel-details summary::-webkit-details-marker, .danger-zone-details summary::-webkit-details-marker { display: none; }
-  .panel-details summary::before, .danger-zone-details summary::before { content: "▸"; font-size: 11px; transition: transform 0.15s; }
-  .panel-details[open] summary::before, .danger-zone-details[open] summary::before { transform: rotate(90deg); }
-  .panel-details .panel-sub, .danger-zone-details .panel-sub { margin-top: 8px; }
+  .danger-zone-details summary::-webkit-details-marker { display: none; }
+  .danger-zone-details summary::before { content: "▸"; font-size: 11px; transition: transform 0.15s; }
+  .danger-zone-details[open] summary::before { transform: rotate(90deg); }
+  .danger-zone-details .panel-sub { margin-top: 8px; }
   .panel-details-count { font-weight: 400; color: var(--text-muted); font-size: 12px; }
   .danger-zone-details { margin-top: 26px; }
   .danger-zone-details summary { color: var(--critical); }
-
-  .barlist { display: flex; flex-direction: column; gap: 10px; }
-  .barlist-row { display: grid; grid-template-columns: 108px 1fr 34px; align-items: center; gap: 10px; }
-  .barlist-label { font-size: 12px; color: var(--text-secondary); white-space: normal; word-break: break-word; }
-  /* border-radius:4px exacto (getComputedStyle en la barra real del funnel de KeyStone) — nada
-     de pill-shape, apenas una esquina suave. */
-  .barlist-track { position: relative; height: 22px; background: var(--track-bg); border-radius: 4px; overflow: hidden; }
-  .barlist-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
-  .barlist-value { font-size: 12px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-
-  /* Funnel real estilo KeyStone (Active Pipeline By Status): a diferencia de .barlist, cada fila
-     lleva un bloque de stat de 2 lineas (valor grande + "% of top") y, entre filas consecutivas,
-     una pildora "advanced %" con flecha — el detalle que hacia que la version anterior (donut +
-     lista) se sintiera generica. El fill se degrada de --brand a mas palido por fila (mas opacas
-     las primeras etapas, mas tenues las de menor volumen), igual que en la referencia real. */
-  .funnel { display: flex; flex-direction: column; }
-  /* El gap entre filas TIENE que ser mas grande que la distancia real del label a su propio track
-     (abajo). Esa distancia no es solo el margin-bottom:6px del label — el grid-gap:14px de
-     .funnel-row (aplica tambien como row-gap entre el label y la fila track+stat) se suma, dando
-     ~20px reales. Antes el gap ENTRE filas era 0px, asi que el label de la fila N+1 quedaba
-     pegado justo debajo del track de la fila N (mas cerca que su propio track), y el ojo agrupaba
-     cada label con la barra de ARRIBA en vez de la de abajo (bug real reportado por Nicolas viendo
-     "Active Pipeline By Status"). 30px > ~20px asegura que la fila se lea como un bloque propio. */
-  .funnel-row + .funnel-row { margin-top: 30px; }
-  .funnel-row { display: grid; grid-template-columns: 1fr 74px; align-items: center; gap: 14px; }
-  .funnel-label { font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; grid-column: 1 / -1; }
-  .funnel-track { position: relative; height: 30px; background: var(--track-bg); border-radius: 4px; overflow: hidden; }
-  .funnel-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
-  .funnel-stat { text-align: right; font-variant-numeric: tabular-nums; }
-  .funnel-value { font-size: 13px; font-weight: 600; color: var(--text-primary); line-height: 1.3; }
-  .funnel-pct { font-size: 11px; color: var(--text-muted); line-height: 1.3; }
+  /* 2026-12-02: aqui vivian .barlist*, .funnel*, y mas abajo .stackbar*, .meter-*, .donut*, .grid-3,
+     .gantt-mini-title/-sub, .gantt-range-note, .topbar-eyebrow, .tl-date/.tl-time y .req-info-action-row,
+     y el selector .panel-details (solo queda .panel-details-count, que si se usa). Ningun HTML ni JS los
+     usaba ya (las graficas viejas de SLA & Completion y los mini-charts se quitaron antes). */
 
   .workload-grid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
   .workload-card {
@@ -1358,23 +1279,7 @@
   .workload-fill { height: 100%; border-radius: 3px 0 0 3px; }
   .workload-count { font-size: 10.5px; color: var(--text-muted); }
   .workload-count b { font-weight: 700; color: var(--text-primary); }
-  /* SLA compliance por reclutador (ver renderGanttInsights()) — mismo .dot que el resto de la
-     app, mismos 3 colores/umbrales que el donut de SLA Compliance, solo que aqui puntual por
-     persona en vez de agregado para todo el equipo. */
-  /* BUG REAL 2026-09-26 (Nicolas, con captura: "lo de SLA no esta alineado" entre 2 tarjetas
-     lado a lado con el MISMO texto "100% on SLA"): esta fila era display:flex mientras que
-     .workload-name/.workload-count (que si se veian bien alineadas) son texto normal centrado con
-     text-align:center. Un flex row centrado por el padre redondea el ancho de sus items (dot +
-     gap + texto) a pixeles de dispositivo de forma independiente por tarjeta, y como cada tarjeta
-     arranca en una posicion X absoluta distinta en la pagina, ese redondeo por-flex-item se
-     acumula distinto en cada una — con el zoom:0.9 global (ver [[project_global_zoom_90]]) mas un
-     devicePixelRatio no entero (comprobado 1.1 en la maquina real de Nicolas), el error de
-     redondeo se magnifica lo suficiente para verse a simple vista. Sacado de flex, mismo patron
-     que .workload-count: texto normal + text-align:center, con el dot como inline-block (igual
-     que .recruiter-dot) en vez de flex item — sin distribucion flex que redondear, se alinea
-     identico a las demas filas. */
-  .workload-sla { font-size: 10.5px; font-weight: 600; text-align: center; }
-  .workload-sla .dot { margin-right: 4px; vertical-align: middle; }
+  /* 2026-12-02: aqui vivia .workload-sla (el "% on SLA" por reclutador), sin uso desde que la tarjeta de Active Workload dejo de mostrar el SLA %. Borrada con su comentario. */
   /* Nicolas, 2026-11-11: "si hay algunas reqs que tengamos on hold cada uno, solo las de on hold
      solito" -- SOLO el status "On Hold" exacto, nunca "On Hold — Internal Candidates" (ese ya
      cuenta aparte, es una historia distinta: una decision pendiente del cliente sobre un interno,
@@ -1383,7 +1288,7 @@
      esperada, no una alerta urgente). Nunca se renderiza si el conteo es 0: no tiene sentido
      mostrarle "0 on hold" a alguien sin ninguna, eso es ruido, no informacion. */
   .workload-onhold { font-size: 10.5px; color: var(--warning); text-align: center; }
-  /* Version compacta de workload-card/barlist, solo para los mini-charts dentro del Gantt (ver
+  /* Version compacta de workload-card, solo para los mini-charts dentro del Gantt (ver
      renderGanttInsights()) — Nicolas, 2026-09-26: "estan muy grandes en pixeles" sobre el tamaño
      que tenian como tarjeta de Insights aparte; mas chico aca porque comparten espacio con 2
      graficos mas, uno al lado del otro, en vez de tener todo el ancho del panel para si solas. */
@@ -1397,11 +1302,7 @@
   .workload-card.compact .workload-name { font-size: 10px; }
   .workload-card.compact .workload-title { font-size: 9px; margin-top: 0; }
   .workload-card.compact .workload-count { font-size: 9.5px; }
-  .workload-card.compact .workload-sla { font-size: 9.5px; }
   .workload-card.compact .workload-onhold { font-size: 9.5px; }
-  .barlist.compact { gap: 6px; }
-  .barlist.compact .barlist-row { grid-template-columns: 78px 1fr 26px; gap: 6px; }
-  .barlist.compact .barlist-label, .barlist.compact .barlist-value { font-size: 11px; }
   /* Los 3 mini-charts que antes vivian en la tarjeta "Insights" aparte (Active Workload By
      Recruiter, Submitted Vs Expected, Position By Location/Work Arrangement) — Nicolas, 2026-09-26:
      "esto entonces para que los insights no sean como una tarjeta aparte sino que hagan parte de
@@ -1417,41 +1318,12 @@
      claro que el surface-1 plano que usan esos otros paneles, notorio en pantalla aunque seguia
      la convencion tecnica del resto de la app. Cambiado a surface-1 para que se vean identicos. */
   .gantt-mini-chart { flex: 1 1 260px; min-width: 0; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
-  .gantt-mini-title { font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
-  .gantt-mini-sub { font-size: 10.5px; color: var(--text-muted); margin-bottom: 8px; }
 
-  .stackbar-wrap { margin-bottom: 6px; }
-  .stackbar-title { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
   .tag { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; }
   .tag.official { background: var(--brand-wash); color: var(--brand-dark); }
   .tag.internal { background: var(--surface-2); color: var(--text-secondary); }
-  .stackbar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--grid); gap: 2px; }
-  .stackbar > div { height: 100%; }
-  .stackbar-legend { display: flex; gap: 14px; margin-top: 8px; font-size: 11px; color: var(--text-secondary); }
-  .stackbar-legend span { display: inline-flex; align-items: center; gap: 5px; }
-  .stackbar-counts { font-size: 10.5px; font-weight: 600 !important; color: var(--text-muted); margin-top: 5px; }
 
-  .meter-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 10px 0 4px; }
-  .meter-value { font-size: 24px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-  .meter-track { width: 100%; height: 16px; border-radius: 8px; background: var(--grid); overflow: hidden; }
-  .meter-fill { height: 100%; border-radius: 8px 0 0 8px; background: var(--good); transition: width .3s ease; }
-  .meter-caption { font-size: 11px; color: var(--text-muted); text-align: center; }
   .dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
-
-  /* ---------- Donut chart ---------- */
-  .donut-wrap { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
-  .donut-svg-wrap { position: relative; width: 140px; height: 140px; flex: none; }
-  .donut-svg-wrap svg { width: 100%; height: 100%; }
-  .donut-center {
-    position: absolute; inset: 0; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; pointer-events: none;
-  }
-  .donut-center-value { font-size: 22px; line-height: 1; font-weight: 600; }
-  .donut-center-label { font-size: 10px; color: var(--text-muted); margin-top: 3px; }
-  .donut-legend { display: flex; flex-direction: column; gap: 9px; min-width: 140px; }
-  .donut-legend-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-  .donut-legend-label { flex: 1; color: var(--text-secondary); white-space: normal; word-break: break-word; }
-  .donut-legend-value { font-variant-numeric: tabular-nums; }
 
   .pending-offer-row {
     display: flex; justify-content: space-between; align-items: center;
@@ -1798,13 +1670,6 @@
      cambia de color con un fundido corto en vez de saltar de golpe de gris a verde/rojo. */
   [id$="Msg"] { transition: color 0.2s ease; }
   .clickable-stat:hover { opacity: 0.72; }
-  .stackbar-counts .clickable-stat:hover { text-decoration: underline; opacity: 1; }
-  .quick-list-row {
-    display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    padding: 10px 0; border-bottom: 1px solid var(--grid); cursor: pointer;
-  }
-  .quick-list-row:last-child { border-bottom: none; }
-  .quick-list-row:hover .pos-title { color: var(--brand); }
   .sla-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
   /* Requisition Completion nunca tiene mas de 2 tarjetas (Accept & Request Intake / Intake
      Meeting Held, o solo Handoff Context Confirmed) — reusar el grid de 3 columnas de SLA
@@ -2180,7 +2045,6 @@
   .invite-control .invite-btn:disabled { background: var(--surface-2); color: var(--text-muted); cursor: not-allowed; }
   .invite-help { font-size: 10.5px; color: var(--text-muted); margin-top: 5px; line-height: 1.4; }
   /* 4. "Edit People, Compensation & Location" entre los recuadros Compensation & Location y Links. */
-  .req-info-action-row { display: flex; justify-content: flex-end; margin: -2px 0 12px; }
   /* Dropdown desplegable con checkboxes adentro (Country/Market en New Position y Edit Basic
      Info) — mismo mecanismo de abrir/cerrar que .status-dropdown de arriba, pero el trigger se
      ve como un input/select normal (no un chip de color), y clickear un checkbox adentro NUNCA
@@ -2214,8 +2078,6 @@
      resaltar una fila (background+radius) ya no desalinea nada. */
   .timeline li { display: flex; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--grid); font-size: 12.5px; }
   .timeline li:last-child { border-bottom: none; }
-  .timeline .tl-date { flex: none; width: 76px; color: var(--text-muted); font-size: 11px; padding-top: 1px; }
-  .timeline .tl-time { font-size: 9.5px; opacity: 0.75; }
   .timeline .tl-badge {
     /* Ancho fijo (no solo flex:none) — sin esto cada tag ocupaba su ancho natural de texto
        ("Status Change" vs "Action" son anchos muy distintos), asi que tl-text arrancaba en una
@@ -2288,7 +2150,7 @@
   .link-danger:hover { color: var(--critical); opacity: 1; text-decoration: underline; }
 
   @media (max-width: 1080px) {
-    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    .grid-2 { grid-template-columns: 1fr; }
     .facts-grid, .sla-grid { grid-template-columns: 1fr 1fr; }
   }
 
@@ -2738,23 +2600,9 @@
 </div>
 </div>
 
-<!-- ======================= QUICK LIST PREVIEW MODAL (drill-down from charts/stats) ======================= -->
-<div class="modal-overlay" id="quickListModal">
-  <div class="modal-card" style="max-width:560px;">
-    <div class="modal-head">
-      <div>
-        <h2 id="quickListTitle" style="margin:0; font-size:16px;"></h2>
-        <div class="modal-sub" id="quickListSub"></div>
-      </div>
-      <button class="modal-close" id="quickListClose" type="button">&times;</button>
-    </div>
-    <div class="modal-body" id="quickListBody" style="padding:8px 24px 24px;"></div>
-  </div>
-</div>
-
 <!-- Notas por candidato (Nicolas, 2026-10-08: "los remarks tambien deberian ir por cada
      candidato... pero que sea como un modal pequeño... siento que podria saturar mucho la info").
-     Mismo patron chico que quickListModal — nunca una ventana nueva mas grande de lo necesario. -->
+     Modal chico a proposito — nunca una ventana nueva mas grande de lo necesario. -->
 <div class="modal-overlay" id="candidateNoteModal">
   <div class="modal-card" style="max-width:480px;">
     <div class="modal-head">
@@ -3289,8 +3137,8 @@
 /* ============================================================
    SAMPLE DATA (replace with the real Excel export)
    ============================================================ */
-// Los primeros 3 statuses cubren el tramo previo a que arranque el sourcing real (regla no
-// negociable del master prompt: nada de sourcing antes del intake meeting). El motor de SLA
+// Los primeros statuses cubren el tramo previo a que arranque el sourcing real (03-intake.md: "Sin
+// intake meeting no empieza el sourcing, ni siquiera si el rol parece obvio"). El motor de SLA
 // no necesita cambios para esto: computeSla() ya devuelve "Not started" en TTS/TTF/TTH
 // mientras el campo Intake Date siga vacio, que es justo el caso en estos 3 statuses.
 // "Submitted" agregado 2026-09-19 (Nicolas: "despues del estado screening, deberia haber un
@@ -4065,7 +3913,7 @@ function renderPendingAssignments(){
           <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
             <span>${posLabel(p)} <span style="color:var(--text-muted);">— assigned to you on ${escapeHtml(assignedOn)}.${rej ? "" : windowNote}${rejNote}</span></span>
             <span style="display:flex; gap:6px;">
-              ${canReject ? `<button class="btn ghost small" type="button" data-reject-id="${escapeHtml(p.id)}" title="Rejecting sends this requisition back to the Lead Talent Partner (${escapeHtml(LEAD_TALENT_PARTNER)}) to reassign it. It stays in Assigned.">Reject</button>` : ""}
+              ${canReject ? `<button class="btn ghost small" type="button" data-reject-id="${escapeHtml(p.id)}" title="Rejecting sends this requisition back to the Lead Talent Partner to reassign it. It stays in Assigned.">Reject</button>` : ""}
               <button class="btn primary small" type="button" data-accept-id="${escapeHtml(p.id)}" title="Accepting moves this requisition from Assigned to Kickoff.">Accept</button>
             </span>
           </div>`;}).join("")}
@@ -4204,13 +4052,16 @@ async function acceptAssignment(positionId){
 //     se reasigna como asignacion nueva, no como handoff (ver el save de #reassignModal).
 // Solo quien lo tiene asignado ve el boton (el banner de pendientes solo lista lo tuyo), y nunca el Lead
 // sobre si mismo.
+// 2026-12-02 (SKILL.md regla 7, sin nombres de personas en texto de guia): el aviso de este modal y el
+// title del boton Reject ya no dicen el nombre del Lead, solo el rol. El remark de Activity si lo guarda
+// (es el registro de a quien se le devolvio el req, no una guia).
 function openRejectAssignmentModal(positionId){
   const p = POSITIONS.find(x=>x.id===positionId);
   if(!p || p.recruiterAcceptedDate || p.status !== "Assigned") return;
   openEditFieldModal({
     title: "Reject This Assignment",
     label: "Why are you rejecting it? (optional, the Lead Talent Partner will see it in Activity)",
-    noteHtml: `${posLabel(p)} goes back to the Lead Talent Partner (${escapeHtml(LEAD_TALENT_PARTNER)}) to reassign it to someone else. It stays in Assigned, and it leaves your pending assignments.`,
+    noteHtml: `${posLabel(p)} goes back to the Lead Talent Partner to reassign it to someone else. It stays in Assigned, and it leaves your pending assignments.`,
     placeholder: "e.g. I'm at full capacity this week with 12 active requisitions.",
     value: "",
     onSave: async (reason)=>{ await rejectAssignment(p.id, reason); },
@@ -4543,7 +4394,6 @@ function displayAuthorName(author){
   return author === MY_RECRUITER_NAME ? "You" : author;
 }
 let LOCATIONS = ["Canada","Australia","United States"];
-const CLIENT = "Irth Solutions";
 
 // Antes esto traia 11 posiciones de ejemplo con nombres/remarks realistas — Nicolas pidio
 // quitarlas: esto es literalmente lo que ve cualquiera cuyo fetch (proxy publico o Graph)
@@ -4551,37 +4401,37 @@ const CLIENT = "Irth Solutions";
 // falsos es peor que una vacia (puede pasar por real; una vacia no se confunde con nada).
 let POSITIONS = [];
 
-// TODO cada diciembre: son los feriados de 2026 unicamente (afectan bizDaysBetween, o sea TTS
-// y el escalamiento de intake) — hay que agregar los de 2027 antes de que arranque el año, esta
-// lista no se genera sola.
-let HOLIDAYS_SET = new Set(["2026-01-01","2026-01-12","2026-03-23","2026-04-02","2026-04-03","2026-05-01","2026-05-18","2026-06-08","2026-06-15","2026-06-29","2026-07-20","2026-08-07","2026-08-17","2026-10-12","2026-11-02","2026-11-16","2026-12-08","2026-12-25"]);
-let RISK_THRESHOLD = 0.85;
-// TTS se mide en dias habiles (target = techo del rango de 7-9 dias habiles del master prompt).
-// TTF y TTH se miden en dias CALENDARIO (no habiles) desde el mismo punto de partida que TTS.
-// Targets = techo de cada rango del master prompt: TTF 30-40 dias calendario, TTH 40-50 dias calendario
-// (historico: desde 2026-12-01 los targets son 35/45, ver SLA_TARGETS justo abajo).
-// RECALIBRADO 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0): el TTS ya no es "dias hasta
-// el primer envio, meta 9". 18-slas.md fila 6: "Empieza el sourcing | ... Objetivo: al menos 3 a 5
-// enviados dentro de 8 dias habiles"; 02-kickoff-plazos.md punto 5: "al menos 3 a 5 enviados dentro de
-// 8 dias habiles desde que empieza el sourcing (el dia habil siguiente al intake)"; 06-tracker.md: "La
-// meta de 9 en el TTS ya no es la vigente". Ahora TTS = un CONTEO (enviados vs la meta de 3 a 5) dentro
-// de una VENTANA fija de 8 dias habiles; target 8 es el largo de esa ventana, no un techo de dias hasta
-// el primer envio. El calculo vive en slaFor() (rama TTS) y la presentacion en slaChip()/slaFlags().
-// TTF y TTH no cambian (siguen terminando en Fill Date = Offer Request y en Hire Date = contrato).
-// CORREGIDO 2026-12-01 (Nicolas: "estoy seguro que ya te habia dado esos numeros y nunca se
-// actualizaron"): TTF 40 -> 35 y TTH 50 -> 45 dias calendario. Los 40/50 de arriba (techo del rango
-// del master prompt) eran los viejos. Todo lo que muestra o compara estos targets (slaFor(), los
-// chips, el Progress Chart, las proyecciones) lee SLA_TARGETS, ninguno tiene el numero escrito a
-// mano, asi que este es el unico lugar que habia que cambiar.
+// Festivos de Colombia, los unicos dias no habiles (SKILL.md, "Dias habiles y plazos": "Solo los festivos
+// de Colombia cuentan como dias no habiles"; los de EE.UU. y Canada no afectan ningun SLA). Afectan
+// bizDaysBetween(), o sea el TTS y los plazos de Kickoff / Intake Meeting.
+// 2026-12-02: se agrega 2027 (06-tracker.md, "Festivos en el tracker": "Lo que queda de 2026 y todo 2027";
+// "en 2027 hay 19, porque una ley nueva agrego Nuestra Senora del Rosario de Chiquinquira (lunes 12 de
+// julio)"). Calculados con la Ley Emiliani (Pascua 2027 = 28 de marzo). Sin ellos, cualquier ventana que
+// cruzara el 1 o el 11 de enero de 2027 contaba esos festivos como dias habiles. Cada diciembre hay que
+// agregar el año siguiente (verificado en la web, cambia por ley): esta lista no se genera sola.
+let HOLIDAYS_SET = new Set([
+  "2026-01-01","2026-01-12","2026-03-23","2026-04-02","2026-04-03","2026-05-01","2026-05-18","2026-06-08","2026-06-15","2026-06-29","2026-07-20","2026-08-07","2026-08-17","2026-10-12","2026-11-02","2026-11-16","2026-12-08","2026-12-25",
+  "2027-01-01","2027-01-11","2027-03-22","2027-03-25","2027-03-26","2027-05-01","2027-05-10","2027-05-31","2027-06-07","2027-07-05","2027-07-12","2027-07-20","2027-08-07","2027-08-16","2027-10-18","2027-11-01","2027-11-15","2027-12-08","2027-12-25",
+]);
+// Targets de SLA. REESCRITO 2026-12-02: aqui se justificaban con los rangos del master prompt viejo
+// (TTS 7-9 dias, TTF 30-40, TTH 40-50), que ya no son la fuente. Lo vigente:
+//   - TTS (Official SLA): 18-slas.md fila 6, "Empieza el sourcing | ... Objetivo: al menos 3 a 5 enviados
+//     dentro de 8 dias habiles"; 02-kickoff-plazos.md punto 5. Es un CONTEO (enviados vs la meta de 3 a 5,
+//     SUBMISSION_GOAL) dentro de una VENTANA de 8 dias habiles; 8 es el largo de esa ventana. El calculo
+//     vive en slaFor() (rama TTS) y la presentacion en slaChip()/slaFlags().
+//   - TTF 35 y TTH 45 dias calendario (Internal Goal), confirmados por Nicolas el 2026-12-01. El skill no
+//     les fija numero (18-slas.md, "Metricas del tracker por recalibrar"); terminan en la Fill Date (Offer
+//     Request) y en la Hire Date (contrato firmado), 18-slas.md "Fechas que guarda el tracker".
+// Todo lo que muestra o compara estos targets lee SLA_TARGETS; ninguno tiene el numero escrito a mano.
+// (Aqui vivia tambien RISK_THRESHOLD = 0.85, sin ningun lector; borrada 2026-12-02.)
 let SLA_TARGETS = { TTS: 8, TTF: 35, TTH: 45 };
-// Metas del tramo previo al sourcing (Kickoff -> Intake), en dias habiles, confirmadas por
-// Nicolas (no vienen del master prompt, ese solo cubre TTS/TTF/TTH desde el intake en
-// adelante). Solo "acceptRequest" es 100% responsabilidad del reclutador (aceptar + pedir el
-// intake); intakeHeld depende del hiring manager, asi que no cuenta como falla del reclutador,
-// solo genera un recordatorio para que le haga push o escale con el POC de Irth. Antes habia un
-// paso aparte ("hmResponse", 3 dias) y otro para la reunion en si (5 dias) — Nicolas confirmo
-// que en la practica son el mismo evento (si el HM responde con fecha, esa fecha ES la reunion),
-// asi que se fusionaron en un solo target de 3 dias.
+// Plazos del tramo previo al sourcing, en dias habiles (18-slas.md filas 1 a 3).
+// 2026-12-02: el comentario de aqui decia que el Intake Meeting "depende del hiring manager, asi que no
+// cuenta como falla del reclutador". Eso era del modelo viejo (pedir el intake y esperar que el HM
+// respondiera). En el skill el reclutador entra al calendario del hiring manager y reserva los 30 minutos
+// ("El hiring manager no tiene que responder nada", 02-kickoff-plazos.md punto 2), y la fila 3 de
+// 18-slas.md lo marca "obligatorio", sin la salvedad que si tiene el feedback del hiring manager (fila 7).
+// Por eso las tarjetas de Intake Meeting y del cuestionario escrito ahora son "Recruiter Owned".
 // 2026-12-01: aqui vivia tambien calibrationCallHeld (3 dias habiles desde que se pedia el Pivot
 // SLA hasta la calibration call, el "step3" de computeCompletion()). Eliminado con el Pivot SLA.
 // 2026-12-01 (modelo del skill, 18-slas.md filas 1 a 3): acceptRequest (1) ahora es SOLO aceptar,
@@ -4617,16 +4467,20 @@ const REMARK_CADENCE_TARGET_DAYS = 3;
 // Approve Pivot SLA. Las columnas del Excel (Pivot SLA Approved?, Pivot Justification, Pivot
 // Requested/Approved By Lead/Confirmed By [POC de Irth] Date) siguen existiendo, pero el tracker ya no las
 // lee, no las escribe y no las muestra.
-// Margen (en dias, sobre el target ya con allowance incluido) que separa "At risk" de "Out of
-// SLA" para TTF/TTH, tomado de los buckets de salud del master prompt (ej. target 35: 36-40 en
-// riesgo, 41+ fuera de rango; 2026-12-01, antes el ejemplo decia target 40, ver SLA_TARGETS).
+// Margen (en dias) que separa "At risk" de "Out of SLA" para TTF/TTH (ej. target 35: 36-40 en
+// riesgo, 41+ fuera de rango). 2026-12-02: el skill no define este margen (TTF/TTH son Internal
+// Goal, ver SLA_TARGETS); se conserva el valor que el tracker ya usaba, sin citar el master prompt.
 const CALENDAR_RISK_MARGIN_DAYS = 5;
 // Fila (indice, 0-based dentro de la Tabla de Excel) donde vive cada posicion, para poder
 // hacer PATCH directo cuando esta conectado a Microsoft Graph. Se llena en loadFromGraph().
 let POSITIONS_ROW_INDEX = {};
 
 function parseD(s){ return s ? new Date(s+"T00:00:00") : null; }
-function isBizDay(d){ const w=d.getDay(); if(w===0||w===6) return false; const s=d.toISOString().slice(0,10); return !HOLIDAYS_SET.has(s); }
+// 2026-12-02 (BUG REAL de zona horaria): isBizDay()/holidaysBetween() leian el dia con toISOString(), que
+// es UTC. Con una fecha que trae hora (new Date(), o nextBizDay() sobre "ahora"), despues de las 7 pm en
+// Bogota (UTC-5) eso ya es el dia siguiente, y el festivo se buscaba en la fecha equivocada. localDateStr()
+// usa el dia local, el mismo que localTodayStr() y que las fechas guardadas.
+function isBizDay(d){ const w=d.getDay(); if(w===0||w===6) return false; return !HOLIDAYS_SET.has(localDateStr(d)); }
 function bizDaysBetween(start,end){
   if(!start||!end) return null;
   if(end<start) return 0;
@@ -4643,15 +4497,15 @@ function holidaysBetween(start,end){
   let c=0; const d=new Date(start); d.setDate(d.getDate()+1);
   while(d<=end){
     const w=d.getDay();
-    if(w!==0 && w!==6 && HOLIDAYS_SET.has(d.toISOString().slice(0,10))) c++;
+    if(w!==0 && w!==6 && HOLIDAYS_SET.has(localDateStr(d))) c++;
     d.setDate(d.getDate()+1);
   }
   return c;
 }
 // Equivalente a WORKDAY(d, 1, holidays) en Excel: el siguiente dia habil despues de d.
-// Este es el punto de partida real y comun para TTS, TTF, y TTH (el master prompt es
-// explicito: los tres arrancan "el dia habil siguiente al intake meeting", nunca el intake
-// meeting mismo ni el kickoff).
+// Este es el punto de partida real y comun para TTS, TTF, y TTH (SKILL.md: "El conteo de cualquier
+// plazo arranca el dia habil siguiente al evento; el dia del evento nunca cuenta"; 18-slas.md fila 5:
+// "El sourcing empieza el dia habil siguiente al Intake Meeting").
 function nextBizDay(d){
   const r = new Date(d);
   do { r.setDate(r.getDate()+1); } while(!isBizDay(r));
@@ -4764,6 +4618,24 @@ function computeSlaPauseInfo(p){
     pausedSinceDate = new Date();
   }
   return {pausedSinceDate, totalPausedCalendarDays, totalPausedBizDays, periods};
+}
+// NUEVO 2026-12-02 (BUG REAL de fechas, mismo error que ya se arreglo para el TTS en ttsClock() con CE-034):
+// TTF/TTH, "Remarks Logged" y el seguimiento del feedback por candidato restaban TODAS las pausas del req
+// (totalPaused*Days), tambien las que pasaron ANTES de la ventana que miden. Ejemplo: un req On Hold 15 dias
+// habiles en octubre, con su ultimo remark hace 5 dias habiles: 5 - 15 = 0, y "Remarks Logged" no se
+// marcaba nunca. Y el TTF/TTH no restaba ninguna pausa una vez cerrado (close), asi que el numero saltaba
+// hacia arriba justo el dia de la Fill/Hire Date. Esta funcion cuenta solo los dias de pausa DENTRO de
+// [from, to] (una pausa abierta llega hasta `to`), en dias habiles (biz) o calendario.
+function pausedDaysWithin(pauseInfo, from, to, biz){
+  if(!from || !to || to <= from) return 0;
+  let n = 0;
+  (pauseInfo.periods || []).forEach(per=>{
+    const s = per.start > from ? per.start : from;
+    const endRaw = per.end || to;
+    const e = endRaw < to ? endRaw : to;
+    if(e > s) n += (biz ? bizDaysBetween(s, e) : calendarDaysBetween(s, e)) || 0;
+  });
+  return n;
 }
 // remarksHistory (lo ya guardado, releido en cada carga) + extra (lo agregado ESTA sesion, antes
 // de que un reload lo funda en remarksHistory) pueden solaparse un instante — justo despues de una
@@ -4980,11 +4852,13 @@ function slaFor(p, key, closeDateStr){
       daysLeft, windowOpen, windowEndStr, enteredStr: clock.enteredStr, holidaysInWindow, handoffInfo};
   }
 
-  // TTF / TTH: dias calendario desde el mismo start, y estatus por margen fijo de dias (buckets
-  // de salud del master prompt). 2026-12-01: ya no se suma ningun allowance de Pivot SLA al target
+  // TTF / TTH: dias calendario desde el mismo start, y estatus por margen fijo de dias
+  // (CALENDAR_RISK_MARGIN_DAYS). 2026-12-01: ya no se suma ningun allowance de Pivot SLA al target
   // (el Pivot SLA ya no existe, ver donde vivia PIVOT_SLA_ALLOWANCE_DAYS).
+  // 2026-12-02 (ver pausedDaysWithin()): solo se descuentan los dias de pausa entre start y ref, y
+  // tambien con el req ya cerrado (antes `close ? 0 : ...` dejaba de descontarlos al cerrar).
   const target = baseTarget;
-  const elapsed = Math.max(0, calendarDaysBetween(start, ref) - (close ? 0 : pauseInfo.totalPausedCalendarDays));
+  const elapsed = Math.max(0, calendarDaysBetween(start, ref) - pausedDaysWithin(pauseInfo, start, ref, false));
   let status;
   if(elapsed <= target) status = "within";
   else if(elapsed <= target + CALENDAR_RISK_MARGIN_DAYS) status = "risk";
@@ -5173,7 +5047,8 @@ function computeCompletion(p){
     if(lastReal){
       const pauseInfo = computeSlaPauseInfo(p);
       const ref = pauseInfo.pausedSinceDate || today;
-      const elapsed = Math.max(0, bizDaysBetween(lastReal, ref) - pauseInfo.totalPausedBizDays);
+      // 2026-12-02: solo las pausas desde el ultimo remark (ver pausedDaysWithin()).
+      const elapsed = Math.max(0, bizDaysBetween(lastReal, ref) - pausedDaysWithin(pauseInfo, lastReal, ref, true));
       const overdue = elapsed > REMARK_CADENCE_TARGET_DAYS;
       stepRemarkCadence = {status: overdue ? "out" : "within", elapsed, target: REMARK_CADENCE_TARGET_DAYS, overdue};
     }
@@ -5227,11 +5102,14 @@ const STATUS_META = {
 // 2026-12-01: TTS es "Official SLA" (lo unico que depende solo del reclutador); TTF/TTH son
 // "Internal Goal" (dependen del hiring manager, no es justo exigirlos como compromiso contractual
 // del reclutador) — ver slaCards en renderDetailModal() para el razonamiento completo.
+// REESCRITO 2026-12-02 contra el skill: "Official SLA" decia "A real, contractual KPI agreed with Irth",
+// que el skill no dice en ningun lado (18-slas.md: los SLA vigentes se recalibraron con el usuario y el
+// del TTS es un objetivo de envios). Los 4 textos ahora dicen que mide cada uno, sin em dash.
 const TAG_EXPLANATIONS = {
-  "Official SLA": "A real, contractual KPI agreed with Irth.",
-  "Internal Goal": "An internal health metric Cornerstone tracks, not a contractual KPI with the client.",
-  "Recruiter Owned": "Counted as a real recruiter miss if it goes out of target.",
-  "Follow-Up Only": "Never counted against the recruiter — it only surfaces as a reminder to follow up or escalate.",
+  "Official SLA": `A Talent Partner SLA from the recruiting workflow: at least 3 to 5 candidates submitted within ${SLA_TARGETS.TTS} business days, counted from the day sourcing starts (the business day after the Intake Meeting).`,
+  "Internal Goal": `An internal Cornerstone goal (Time To Fill ${SLA_TARGETS.TTF} and Time To Hire ${SLA_TARGETS.TTH} calendar days from the day sourcing starts). It depends on the hiring manager too, so it is tracked as a health metric, not as a Talent Partner SLA.`,
+  "Recruiter Owned": "A Talent Partner deadline: counted as a real miss if it goes past its target.",
+  "Follow-Up Only": "Never counted against the Talent Partner: it only shows up as a reminder to follow up.",
 };
 const STATUS_WORD = {within:"Within SLA", risk:"At Risk", out:"Out Of SLA", none:"Not Started"};
 const SLA_FULL_NAME = {TTS:"Time To Submit", TTF:"Time To Fill", TTH:"Time To Hire"};
@@ -5368,14 +5246,6 @@ function editableFactCell(label, valueHtml, editBtnId){
       <div class="fact-value">${display} <button class="fact-edit-link" type="button" id="${editBtnId}">${valueHtml ? "Edit" : "Add"}</button></div>
     </div>`;
 }
-function formatLocation(p){
-  const arr = p.workArrangement || "Remote";
-  if(p.city) return `${escapeHtml(p.city)}, ${escapeHtml(p.country)} (${arr})`;
-  return `${escapeHtml(p.country)} (${arr})`;
-}
-function locationOnly(p){
-  return p.city ? `${escapeHtml(p.city)}, ${escapeHtml(p.country)}` : (escapeHtml(p.country) || "-");
-}
 // Investigado por Nicolas (INR/Lakh): India NO agrupa los digitos del sueldo como occidente
 // (1,500,000) — usa el sistema Lakh/Crore (1 Lakh = 100,000, agrupado 15,00,000), y ahi casi
 // todo el mundo habla de sueldo en "LPA" (Lakhs Per Annum). No es una moneda aparte, es solo
@@ -5480,7 +5350,9 @@ function canStartSourcing(p){
 // 18-slas.md: "fillDate (Offer Request)"), que se pide candidato por candidato en el arbol de estados
 // (ver enterCandidateOfferStage()). Un cambio masivo no tiene como pedir esa fecha, asi que Filled no se
 // ofrece aqui, igual que Hired/Placed nunca se ofrecieron.
-const BATCH_CANDIDATE_STATUSES = ["Hiring Manager Review","Technical Interview","Hiring Manager Interview","Executive Review","HR Review","Rejected","Withdrawn","Keep Warm / Hold"];
+// 2026-12-02: la constante BATCH_CANDIDATE_STATUSES que documentaba este bloque ya no la leia nadie (las
+// opciones salen de batchCandidateStatusOptions(), con las rondas de cada req); se borro, las reglas de
+// arriba siguen valiendo para esa funcion.
 // ============================================================
 // RONDAS DE ENTREVISTA CONFIGURABLES POR REQ (NUEVO 2026-12-01)
 // Nicolas: definir, por rol, cuantas rondas de entrevista hay y en que orden. DECISION FINAL (reconciliada
@@ -5604,23 +5476,26 @@ const CANDIDATE_STATUS_TO_POSITION_STATUS = {
   "Executive Review": "Client Interview",
   "HR Review": "Client Interview",
 };
-// SLA de feedback por candidato (Nicolas, 2026-10-08: reusar el mismo texto ya escrito en
-// STATUS_GUIDANCE/Process & SLA Guide — "Feedback SLA: 1-3 dias habiles, logueado en la pestaña
-// Review de Workable"). PROXY, no el dato real: el tracker no esta conectado a Workable, no puede
-// saber si Irth ya logueo el feedback ahi. Lo unico que puede medir es si EL RECLUTADOR escribio
-// una nota de candidato (ver candidateNoteEntries) desde que el candidato entro a esta ronda de
-// Client Interview — una aproximacion util, nunca el dato real de Workable (ver el tooltip de
-// candidateFeedbackChipHtml, que es explicito sobre esto). Target = el limite superior del rango
-// documentado (3 dias), igual que otras SLAs de este archivo que colapsan un rango en un solo
-// numero de alerta.
-const CLIENT_INTERVIEW_CANDIDATE_STATUSES = ["Technical Interview","Hiring Manager Interview","Executive Review","HR Review"];
+// Seguimiento del feedback por candidato. REESCRITO 2026-12-02 contra el skill (antes citaba el texto
+// del master prompt, "Feedback SLA: 1-3 dias habiles, pestaña Review de Workable"). 18-slas.md punto 7:
+// feedback y decision del hiring manager en 3 dias habiles, en la pestaña Evaluation; NO es un SLA del
+// reclutador, lo suyo es el seguimiento en el grupo de Teams, repetido cada 3 dias habiles. 06-tracker.md,
+// avisos: "Un candidato lleva 3 dias habiles en Hiring Manager Review o en Pending [entrevista] Feedback".
+// PROXY, no el dato real: el tracker no esta conectado a Workable. Lo unico que puede medir es si EL
+// RECLUTADOR escribio una nota de candidato (ver candidateNoteEntries) desde que el candidato entro a su
+// estado actual (ver el tooltip de candidateFeedbackChipHtml, que es explicito sobre esto).
+// 2026-12-02: aqui vivia tambien CLIENT_INTERVIEW_CANDIDATE_STATUSES, sin ningun lector desde las rondas
+// configurables (isInterviewCandidateStatus() decide). Borrada.
 const CANDIDATE_FEEDBACK_SLA_TARGET_DAYS = 3;
 function candidateFeedbackCadence(p, c){
   const none = {status:"none", elapsed:null, target:CANDIDATE_FEEDBACK_SLA_TARGET_DAYS, overdue:false};
-  // 2026-12-01 (rondas configurables por req, ver DEFAULT_INTERVIEW_ROUNDS): cualquier ronda, no solo las
-  // 4 de CLIENT_INTERVIEW_CANDIDATE_STATUSES; y el texto se lee sin la frase de la ronda
-  // (candidateStatusChangeCore()).
-  if(!isInterviewCandidateStatus(c.status)) return none;
+  // 2026-12-01 (rondas configurables por req, ver DEFAULT_INTERVIEW_ROUNDS): cualquier ronda, y el texto
+  // se lee sin la frase de la ronda (candidateStatusChangeCore()).
+  // 2026-12-02 (06-tracker.md, avisos; 18-slas.md punto 7, "Se envia un candidato, o pasa la fecha de una
+  // entrevista"): tambien Hiring Manager Review, el candidato recien enviado. Antes solo las rondas, asi
+  // que un candidato enviado y sin respuesta nunca generaba el aviso de seguimiento.
+  const inReview = c.status === "Hiring Manager Review";
+  if(!inReview && !isInterviewCandidateStatus(c.status)) return none;
   // Fecha real en que este candidato entro a esta ronda (la ULTIMA vez que su status cambio A lo
   // que es ahora — mismo texto exacto que updateCandidateStatus() ya escribe, ver
   // candStatusRemark). Nunca la fecha en que se creo el candidato: si se creo directo ya en este
@@ -5630,7 +5505,10 @@ function candidateFeedbackCadence(p, c){
   const transitions = positionActivityEntries(p)
     .filter(e => e.type==="action" && typeof e.text === "string" && e.text.startsWith(marker) && candidateStatusChangeCore(e.text, c.name).endsWith(`to ${c.status}.`))
     .sort((a,b)=> a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
-  const entered = transitions.length ? parseD(transitions[transitions.length-1].date) : null;
+  // En Hiring Manager Review sin cambio logueado (el estado con el que nace un candidato enviado), la fecha
+  // real es la del envio (candidateSubmittedDate()): ahi si hay un evento real que medir.
+  const entered = transitions.length ? parseD(transitions[transitions.length-1].date)
+    : (inReview ? parseD(candidateSubmittedDate(c)) : null);
   if(!entered) return none;
   // Cualquier nota de candidato escrita DESDE que entro a esta ronda ya cuenta como "feedback
   // registrado" para efectos de este proxy — una nota de la ronda ANTERIOR no cuenta (el feedback
@@ -5639,7 +5517,8 @@ function candidateFeedbackCadence(p, c){
   if(hasNote) return {status:"within", elapsed:0, target:CANDIDATE_FEEDBACK_SLA_TARGET_DAYS, overdue:false};
   const pauseInfo = computeSlaPauseInfo(p);
   const ref = pauseInfo.pausedSinceDate || new Date();
-  const elapsed = Math.max(0, bizDaysBetween(entered, ref) - pauseInfo.totalPausedBizDays);
+  // 2026-12-02: solo las pausas desde que entro a este estado (ver pausedDaysWithin()).
+  const elapsed = Math.max(0, bizDaysBetween(entered, ref) - pausedDaysWithin(pauseInfo, entered, ref, true));
   const overdue = elapsed > CANDIDATE_FEEDBACK_SLA_TARGET_DAYS;
   return {status: overdue ? "out" : "within", elapsed, target:CANDIDATE_FEEDBACK_SLA_TARGET_DAYS, overdue};
 }
@@ -5655,7 +5534,7 @@ function candidateFeedbackChipHtml(p, c){
   // lo del reclutador es el seguimiento en el grupo de Teams, repetido cada 3 dias habiles (18-slas.md
   // punto 7 y "Seguimiento cuando falta el feedback"; SKILL.md, "Lo que ya no existe": la distincion
   // feedback 3 / decision 5).
-  return `<span class="status-chip" style="background:rgba(var(--critical-rgb),0.16); color:var(--critical);" title="The hiring manager is expected to leave feedback and a decision in the Evaluation tab of Workable within 3 business days (not a recruiter SLA). When that doesn't happen, follow up in the role's Teams group, and again every 3 business days while nothing changes. This tracker isn't connected to Workable, so it uses your own candidate remarks (above) as a stand-in signal: no remark has been logged for this candidate in ${f.elapsed} business days since they entered ${statusLabel(c.status)} (target ${f.target}). This may not reflect the real Workable status.">⏳ No feedback note in ${f.elapsed}d</span>`;
+  return `<span class="status-chip" style="background:rgba(var(--critical-rgb),0.16); color:var(--critical);" title="The hiring manager is expected to leave feedback and a decision in the Evaluation tab of Workable within 3 business days (not a recruiter SLA). When that doesn't happen, follow up in the role's Teams group, and again every 3 business days while nothing changes. This tracker isn't connected to Workable, so it uses your own candidate remarks (above) as a stand-in signal: no remark has been logged for this candidate in ${f.elapsed} business days since ${c.status === "Hiring Manager Review" ? "they were submitted or moved back to Hiring Manager Review" : `they entered ${escapeHtml(statusLabel(c.status))}`} (target ${f.target}). This may not reflect the real Workable status.">⏳ No feedback note in ${f.elapsed}d</span>`;
 }
 // Fill Date/Start Date por candidato — Nicolas, 2026-09-23/24: "el fill date es cuando [el POC de Irth] nos
 // confirma que ya le envio el offer letter al candidato y que el candidato acepto... una vez que
@@ -5923,10 +5802,8 @@ function candidatesGridHtml(p, isView){
 //   - "Offer Request" como valor guardado de candidato ya no se escribe nunca; los que ya existen se
 //     leen como "Filled" (ver normalizeLegacyOfferStage()).
 // ============================================================
-// 2026-12-01: las 4 rondas fijas de antes. Ya nadie arma opciones con esta lista (las rondas son las de
-// cada req, interviewRoundsFor()); se deja como referencia de los nombres viejos que pueden traer los
-// candidatos guardados antes de hoy (todos siguen contando como ronda, isInterviewCandidateStatus()).
-const CANDIDATE_INTERVIEW_TYPES = ["Technical Interview","Hiring Manager Interview","Executive Review","HR Review"];
+// 2026-12-02: aqui vivia CANDIDATE_INTERVIEW_TYPES (las 4 rondas fijas), que nada leia: los 4 tipos
+// viven en INTERVIEW_ROUND_TYPES y cualquier status de ronda se reconoce con isInterviewCandidateStatus().
 const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Keep Warm / Hold"];
 // El valor guardado que vive dentro de la etapa Filled del skill (ver arriba). Era ["Offer Request",
 // "Filled"]; queda solo "Filled".
@@ -7282,229 +7159,20 @@ function ganttRowHtml(p, cal){
     </div>`;
   }).join("");
 
-  // segs COMPLETO, no segs.slice(1) — antes se excluia el primer tramo asumiendo que siempre era
-  // Kickoff y que el inicio visual de la barra ya lo decia por si solo. Eso deja de ser cierto en
-  // cuanto el tramo de Kickoff tiene ancho casi-cero (cae el mismo dia que la siguiente etapa, el
-  // caso NORMAL en los datos reales) — ahi el color no alcanza a verse y sin su propio milestone
-  // Kickoff queda totalmente invisible. Bug real, Nicolas: "en ninguna vista hay kickoff, la unica
-  // que tiene es la de engineering manager" (la unica req real donde Kickoff cae un dia distinto
-  // al siguiente evento).
-  // Nicolas, 2026-09-26, round 4, con captura real: SE-035/036 solo mostraban 1 diamante donde
-  // SE-010/011 (mismo status, mismo dia de kickoff) mostraban 3 — "por que en algunos reqs SI
-  // salen todos los milestones y en otros no???" La causa real, encontrada con datos en vivo: en
-  // SE-035/036, kickoff Y accepted caen el MISMO DIA (2026-09-23) — su leftPct matematico sale
-  // IDENTICO, asi que un hito se dibuja exactamente encima del otro, fusionados en un solo
-  // diamante visible. En SE-010/011 esas mismas 2 fechas caen en dias distintos, asi que se ven
-  // separados. No era un bug de datos faltantes (los 4 reqs SI tienen su fecha de accepted) ni
-  // del fix anterior de compresion movil (esto pasa en escritorio, ancho de sobra) — es que 2+
-  // hitos con la MISMA fecha real siempre se van a pintar en el mismo pixel sin importar cuanto
-  // espacio haya. Fix real: en vez de pintar cada hito con su leftPct crudo, se agrupan por
-  // fecha real (no por leftPct redondeado — evita fusionar 2 reqs con fechas MUY cercanas pero
-  // no iguales) y cualquier grupo con mas de un hito se abre en abanico +/-Npx para que cada uno
-  // quede su propio diamante, siempre visible y hoverable por separado, sin importar cuantos
-  // eventos reales hayan caido ese mismo dia.
-  // BUG REAL 2026-10-08 (Nicolas, con captura real: "no entiendo por que assignment accepted
-  // aparece despues de sourcing started y de intake meeting requested"): el sort de abajo solo
-  // ordenaba por fecha — un empate real (varios hitos el mismo dia, el caso normal cuando todo un
-  // intake se resuelve en una sola sesion) se resolvia por orden de INSERCION en el array (Array.
-  // sort es estable), nunca por el orden logico real de la etapa. "Accepted" se empuja DESPUES de
-  // todos los segmentos de etapa (Kickoff, Intake, Job Creation, Sourcing...), asi que en un
-  // empate quedaba a la derecha de etapas que en realidad pasaron despues de aceptar la
-  // asignacion. `rank` (el indice real de la etapa en `segs`, o 0.5 para Accepted — entre Kickoff
-  // y la siguiente etapa real — o Infinity para el desenlace final, que siempre va de ultimo) se
-  // sodea como criterio de desempate explicito, independiente de en que orden se haya insertado
-  // cada uno en el array.
-  // BUG REAL 2026-12-01 (Nicolas: todavia ve puntos en las barras, activas Y cerradas, por cosas
-  // como "Intake Meeting Held"/"Intake Meeting Waived"): cada tramo de ganttSegments() dibujaba su
-  // propio diamante, incluidos los SUB-pasos que comparten etapa padre — Intake Meeting Requested
-  // -> Intake Held (o Waived) ponia 2 diamantes dentro de la misma etapa "Intake Meeting" de la
-  // leyenda, uno de ellos solo diciendo por cual de los 2 caminos llego a Job Creation. Ahora un
-  // diamante SOLO marca la entrada a una etapa padre NUEVA (ganttParentStageLabel(), la misma
-  // agrupacion de la leyenda/filtro, ver ganttParentStages()); un tramo cuya etapa padre es la
-  // misma que la del tramo anterior no dibuja nada. El color de cada tramo y su tooltip al pasar
-  // el mouse no cambian: el detalle de Requested/Held/Waived sigue ahi, solo deja de ser un punto.
-  const milestoneEntries = [];
-  let prevParentLabel = null;
-  segs.forEach((seg, segIdx)=>{
-    const parentLabel = ganttParentStageLabel(seg.key) || seg.boundaryLabel;
-    const isNewParent = parentLabel !== prevParentLabel;
-    prevParentLabel = parentLabel;
-    if(!isNewParent) return;
-    if(seg.start < visStart || seg.start > visEnd) return;
-    const leftPct = (cal.pctOf(seg.start) - trackLeftPct) / trackWidthPct * 100;
-    // 2026-11-30 (split Filled -> Hired -> Placed): el limite de Hired ES el primer "real,
-    // confirmado" del par TTH, la fecha del contrato firmado (p.hire), siempre en el pasado, asi
-    // que vive aqui en el track solido con los demas hitos reales, no en la proyeccion punteada de
-    // mas abajo (esa queda para el Start Date futuro). Se nombra explicito para que no se confunda
-    // con el primer dia del candidato, que es lo que p.hire significaba antes de hoy.
-    // Comparado por fecha exacta: un tramo re-etiquetado a "Hired" sin fecha propia (ver la
-    // correccion del ultimo tramo en ganttSegments()) arranca en OTRA fecha y no debe decir esto.
-    const hireD = parseD(p.hire);
-    const isHireConfirmed = seg.key === "Hired" && !!hireD && seg.start.toDateString() === hireD.toDateString();
-    // Nicolas, 2026-11-30: la leyenda de arriba quedo SOLO con los status reales (ver
-    // renderGanttGroup()) — la explicacion de "que es un diamante solido" que antes vivia ahi como
-    // entrada aparte ("Real date — marks exactly when...") se muda a este tooltip, que es justo
-    // donde el reclutador la necesita (encima del diamante mismo). Por eso pasa a .wide: con la
-    // frase extra ya no cabe en una sola linea nowrap.
-    const tipHtml = isHireConfirmed
-      ? `<b>Hire Date Confirmed (Contract Signed)</b><br><span class="muted">${ganttFmtDate(seg.start)} · real date, ends Time To Hire. Not the candidate's first day.</span>`
-      : `<b>${escapeHtml(parentLabel)} started</b><br><span class="muted">${ganttFmtDate(seg.start)} · solid diamond = the real date this stage actually started, not a projection</span>`;
-    milestoneEntries.push({date: seg.start, rank: segIdx, size: 7, html: offsetPx => `<div class="gantt-milestone" style="left:calc(${leftPct.toFixed(3)}% + ${offsetPx}px);">
-      <span class="gantt-milestone-shape"></span>
-      <div class="gantt-tooltip wide" style="bottom:14px;">${tipHtml}</div>
-    </div>`});
-  });
-
-  // 2026-12-01 (Nicolas: solo deben quedar puntos en las transiciones de etapa padre REALES, ver
-  // el comentario grande de milestoneEntries arriba): aqui se dibujaba tambien un diamante suelto
-  // de "Assignment accepted" / "Handoff accepted from X" (recruiterAcceptedDate /
-  // handoffAcceptedDate, agregado 2026-09 porque "el status de accepted no esta en el gantt").
-  // Quitado: no es una etapa de STATUS_ORDER (su propio tooltip decia "Not a pipeline stage"), asi
-  // que era exactamente el tipo de punto extra que Nicolas pidio sacar. La fecha sigue visible en
-  // el modal de detalle (Activity: "Accepted the assignment.", y el aviso de Handoff).
-  // El desenlace terminal (Placed/Cancelled/Filled) tambien es un hito con fecha real (`end`) —
-  // se agrega a la MISMA lista antes de agrupar, no despues, para que si algun dia coincide con
-  // el mismo dia real que Kickoff/Accepted (caso raro pero posible: cancelado el mismo dia que
-  // se creo el req) tambien se abra en abanico en vez de fusionarse.
-  if(terminal && end >= visStart && end <= visEnd){
-    // 3 desenlaces reales, 3 colores distintos — Filled (Internal Hire) NO es una perdida como
-    // Cancelled (el cliente si cubrio la vacante, solo que no fue una colocacion de Irth), asi
-    // que no puede compartir el rojo de "critical" con Cancelled (bug real senalado por Nicolas:
-    // "por que le pones closed - placed y closed - cancelled... no deberia ser solo placed y
-    // cancelled" llevo a revisar el resto de la leyenda y encontrar este tambien).
-    const outcomeClass = p.status==="Placed" ? "outcome-good" : (p.status==="Cancelled" ? "outcome-critical" : "outcome-neutral");
-    // Nicolas, 2026-11-30: la aclaracion "client filled it internally, not a Cornerstone placement"
-    // vivia en la leyenda como texto inline; la leyenda ahora es solo pills de status, asi que se
-    // repite aqui (y en el title de su pill) para que el diamante se explique solo al pasar el mouse.
-    const outcomeNote = p.status==="Filled (Internal Hire)" ? " · the client filled it internally, not a Cornerstone placement" : "";
-    milestoneEntries.push({date: end, rank: Infinity, size: 9, html: offsetPx => `<div class="gantt-milestone ${outcomeClass}" style="left:calc(100% + ${offsetPx}px);">
-      <span class="gantt-milestone-shape"></span>
-      <div class="gantt-tooltip${outcomeNote ? " wide" : ""}" style="bottom:16px;"><b>${escapeHtml(statusLabel(p.status))}</b><br><span class="muted">${ganttFmtDate(end)}${outcomeNote}</span></div>
-    </div>`});
-  }
-
-  milestoneEntries.sort((a,b)=> (a.date - b.date) || (a.rank - b.rank));
-  const milestoneGroups = [];
-  milestoneEntries.forEach(entry=>{
-    const key = entry.date.toDateString();
-    let group = milestoneGroups.find(g=>g.key===key);
-    if(!group){ group = {key, items: []}; milestoneGroups.push(group); }
-    group.items.push(entry);
-  });
-  // Nicolas, 2026-10-08, con captura real: "mira como quedo. no lo arreglaste" — el abanico de
-  // 6px (round anterior) de verdad separaba los hitos del MISMO dia para que no cayeran en el
-  // pixel exacto, pero nunca comparo esa distancia contra el tamano real dibujado del diamante.
-  // .gantt-milestone-shape es un cuadrado de `size`px rotado 45 grados — su caja visible despues
-  // de rotar mide size*sqrt(2), no size (7px de cuadrado = ~9.9px de diamante en pantalla). Con un
-  // paso fijo de 6px entre centros, 2+ diamantes de ~10px de ancho se seguian encimando casi por
-  // completo — visualmente identico a no tener abanico, aunque matematicamente ya no compartieran
-  // el mismo pixel. El paso ahora se calcula del tamano REAL del hito mas grande del grupo (el
-  // desenlace terminal es 9px, un poco mas grande que los demas en 7px) mas un margen visible, asi
-  // que el abanico siempre deja un hueco real entre diamantes sin importar cuantos caigan el mismo dia.
-  const MILESTONE_MARKER_GAP_PX = 2;
-  let milestonesHtml = milestoneGroups.map(group=>{
-    const n = group.items.length;
-    if(n===1) return group.items[0].html(0);
-    const maxSize = Math.max(...group.items.map(it=>it.size));
-    const step = maxSize*Math.SQRT2 + MILESTONE_MARKER_GAP_PX;
-    return group.items.map((entry,i)=> entry.html(((i-(n-1)/2)*step).toFixed(2))).join("");
-  }).join("");
-
-  // Misma base real que el resto del tracker usa para TTF/TTH (slaFor(), ver el modal de
-  // detalle) — nunca kickoff: el reloj arranca en el primer dia habil despues del intake
-  // meeting (2026-12-01: ya sin ningun allowance de Pivot SLA, eliminado). Antes esto usaba
-  // kickoff+40 a mano, desalineado del numero real que muestra el resto de la app (bug real
-  // reportado por Nicolas: "no entiendo en que se estan basando los TTF"). TTH tampoco se
-  // mostraba nunca — mismo motivo, se agrega ahora junto a TTF.
-  const now = new Date();
-  const effectiveIntakeDate = p.intake || (p.intakeWaivedReason ? p.intakeWaivedDate : null);
-  const intakeD = parseD(effectiveIntakeDate);
+  // TTF target de la fila de fechas (lo unico que la barra todavia usa de esta cuenta). 2026-12-02: aqui
+  // vivia ademas todo el calculo de los diamantes de hito (milestoneEntries/milestonesHtml) y de la
+  // proyeccion punteada de TTF/TTH (projectedHtml); desde 2026-12-01 ninguno de los dos se dibujaba (Nicolas:
+  // "solo deben aparecer los estados, con sus colorcitos", los tramos de color ya dicen la etapa), asi que se
+  // borraron con su CSS (.gantt-milestone*, .gantt-projected). Misma base que slaFor(): la
+  // entrada del intake de resolveEffectiveIntakeDate() (antes p.intake o intakeWaivedDate a mano, que no
+  // veia los respaldos de reqs viejos y dejaba la fila sin target mientras el modal si lo tenia), el dia
+  // habil siguiente como dia 0, y los dias calendario de pausa desde ese inicio sumados al target (slaFor()
+  // los descuenta del TTF, ver pausedDaysWithin(); sin sumarlos aqui, un req que estuvo On Hold mostraba un
+  // target adelantado).
+  const intakeD = parseD(resolveEffectiveIntakeDate(p));
   const slaStart = intakeD ? nextBizDay(intakeD) : null;
-  const ttfInfo = slaFor(p, "TTF", p.fill);
-  const tthInfo = slaFor(p, "TTH", tthCloseDate(p));
-  const targetDateTTF = (slaStart && ttfInfo.target) ? ganttAddDays(slaStart, ttfInfo.target) : null;
-  const targetDateTTH = (slaStart && tthInfo.target) ? ganttAddDays(slaStart, tthInfo.target) : null;
-  const targetDate = targetDateTTF; // se sigue usando para el chip/meta de la izquierda (TTF)
-
-  // Nicolas, 2026-10-02: "el card de Filled no muestra las proyecciones" — 2 causas reales
-  // encontradas en la data (CE-020/RD-011): (1) el Start Date YA estaba CONFIRMADO (p.hire, una
-  // fecha real que el POC de Irth ya dio, no una suposicion) pero el diamante de abajo solo sabia dibujar la
-  // version "si el ritmo se mantiene" (targetDateTTH, calculada desde el intake) — y esa cuenta
-  // calculada ya habia quedado en el pasado (el ritmo real NO se mantuvo), asi que showProjection
-  // la escondia por completo, aunque hubiera una fecha real y futura que SI vale la pena mostrar.
-  // (2) el diamante de TTF seguia calculandose igual despues de que Fill Date ya fuera un hecho
-  // real (p.fill) — redundante, ya no es una "proyeccion" de nada, el propio segmento de color ya
-  // marca ese hito real. drawTTF (nunca para un req ya Filled) y drawTTHReal/drawTTHProjected (el
-  // real manda si existe, sin importar si la meta calculada ya quedo atras) separan estos 2 casos.
-  // SPLIT 2026-11-30 (Recruiting Workflows v3.0, ver STATUS_ORDER/tthCloseDate()): antes habia UN
-  // solo marcador "real" (realHireDate = p.hire, etiquetado "Start Date Confirmed") porque p.hire
-  // era la fecha de inicio. Ahora p.hire es el CONTRATO FIRMADO (fin real del TTH) y la fecha de
-  // inicio vive aparte en p.startDate, son 2 fechas reales distintas:
-  //  - Contrato firmado (p.hire): siempre pasado (no se puede loguear a futuro), asi que se dibuja
-  //    en el track solido como un hito real mas ("Hire Date Confirmed", ver milestoneEntries
-  //    arriba), nunca en esta proyeccion. Una vez existe, el TTH proyectado deja de dibujarse ,
-  //    ya no es una proyeccion de nada, mismo criterio que drawTTF con p.fill.
-  //  - Fecha de inicio (p.startDate): normalmente futura mientras el req esta en Hired, es la que
-  //    ocupa el diamante solido al final de la proyeccion ("Start Date Confirmed"), el mismo lugar
-  //    que antes ocupaba realHireDate. Cuando llega, el req pasa a Placed (terminal) y el desenlace
-  //    final la marca en su lugar.
-  // targetDateTTH sigue siendo la proyeccion de "contrato firmado si el ritmo se mantiene".
-  const drawTTF = !p.fill && targetDateTTF;
-  const drawTTHProjected = !p.hire && targetDateTTH;
-  const realStartDate = p.startDate ? parseD(p.startDate) : null;
-  const tthMarkerDate = realStartDate || (drawTTHProjected ? targetDateTTH : null);
-  const tthIsConfirmed = !!realStartDate;
-  const dashEndReal = tthMarkerDate || (drawTTF ? targetDateTTF : null);
-  // El gate de "dashEndReal > now" solo tiene sentido para la version HIPOTETICA (no mostrar un
-  // "si el ritmo se mantiene" que ya quedo en el pasado) — una fecha REAL confirmada vale la pena
-  // mostrarla aunque el ritmo ya se haya perdido, por eso nunca aplica cuando tthIsConfirmed.
-  const showProjection = !terminal && !paused && dashEndReal && (tthIsConfirmed || dashEndReal > now) && end < cal.rangeEnd;
-  let projectedHtml = "";
-  if(showProjection){
-    // Mismo clamp: la barra punteada nunca dibuja mas alla del borde visible del calendario,
-    // aunque el target real caiga meses despues (se sigue viendo el diamante punteado justo en
-    // el borde, marcando "sigue mas alla de esta vista", no un numero de ancho inventado).
-    const clipEnd = dashEndReal > cal.rangeEnd ? cal.rangeEnd : dashEndReal;
-    const projLeftPct = cal.pctOf(end);
-    const projWidthPct = Math.max(0, cal.pctOf(clipEnd) - projLeftPct);
-    let innerMilestones = "";
-    // CORREGIDO 2026-12-01 (Nicolas: "el unico official SLA es el TTS"): estos tooltips de TTF/TTH
-    // habian quedado diciendo "Official SLA" por el mismo error invertido que slaCards en
-    // renderDetailModal() — ver el comentario grande ahi. TTF/TTH vuelven a "Internal Goal".
-    if(drawTTF){
-      const clipTTF = targetDateTTF > cal.rangeEnd ? cal.rangeEnd : targetDateTTF;
-      const ttfLeftPct = projWidthPct>0 ? Math.min(100, (cal.pctOf(clipTTF)-projLeftPct)/projWidthPct*100) : 100;
-      innerMilestones += `<div class="gantt-milestone target-ttf" style="left:${ttfLeftPct.toFixed(3)}%;">
-        <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2,1.6"/></svg>
-        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Fill target</b><br><span class="muted">Internal Goal, ${ttfInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTF)} if pace holds${clipTTF<targetDateTTF ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
-      </div>`;
-    }
-    // Caso de borde (2026-11-30): Start Date ya conocido pero el contrato todavia sin loguear (dato
-    // capturado con el modelo viejo, ej. RD-014/RD-015), el diamante del final ya lo ocupa el
-    // Start Date real, asi que el TTH proyectado se dibuja adentro, en su propia posicion, igual
-    // que el de TTF.
-    if(tthIsConfirmed && drawTTHProjected){
-      const clipTTH = targetDateTTH > cal.rangeEnd ? cal.rangeEnd : targetDateTTH;
-      const tthLeftPct = projWidthPct>0 ? Math.max(0, Math.min(100, (cal.pctOf(clipTTH)-projLeftPct)/projWidthPct*100)) : 100;
-      innerMilestones += `<div class="gantt-milestone target-tth" style="left:${tthLeftPct.toFixed(3)}%;">
-        <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2,1.6"/></svg>
-        <div class="gantt-tooltip wide" style="bottom:16px;"><b>Projected Time To Hire target</b><br><span class="muted">Internal Goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(targetDateTTH)} if pace holds${clipTTH<targetDateTTH ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span></div>
-      </div>`;
-    }
-    if(tthMarkerDate){
-      // Nicolas, 2026-11-30: "Dashed diamond"/"Solid outlined diamond" antes solo se explicaban
-      // en la leyenda (entradas "Projected Time To Hire"/"Start Date Confirmed"); la leyenda ahora es
-      // solo de status, asi que la diferencia punteado vs solido se dice aqui, en el propio diamante.
-      const tthTooltip = tthIsConfirmed
-        ? `<b>Start Date Confirmed</b><br><span class="muted">${ganttFmtDate(tthMarkerDate)}${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. The candidate's real first day, from Irth, not a projection (solid outlined diamond). This requisition moves to Placed when it arrives.</span>`
-        : `<b>Projected Time To Hire target</b><br><span class="muted">Internal Goal (contract signed), ${tthInfo.target}d from the intake meeting (business-day start), ${ganttFmtDate(tthMarkerDate)} if pace holds${clipEnd<tthMarkerDate ? " · beyond this view" : ""}. Dashed diamond = a projection, not a real date.</span>`;
-      innerMilestones += `<div class="gantt-milestone target-tth${tthIsConfirmed ? " confirmed" : ""}" style="left:100%;">
-        <svg class="gantt-milestone-svg" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="none" stroke="currentColor" stroke-width="1.6" ${tthIsConfirmed ? "" : `stroke-dasharray="2.2,1.6"`}/></svg>
-        <div class="gantt-tooltip wide" style="bottom:16px;">${tthTooltip}</div>
-      </div>`;
-    }
-    projectedHtml = `<div class="gantt-projected" style="left:${projLeftPct}%; width:${projWidthPct}%;">${innerMilestones}</div>`;
-  }
+  const ttfTarget = SLA_TARGETS.TTF;
+  const targetDate = (slaStart && ttfTarget) ? ganttAddDays(slaStart, ttfTarget + pausedDaysWithin(computeSlaPauseInfo(p), slaStart, new Date(), false)) : null;
 
   let chipClass, chipLabel, chipTitle = "";
   if(paused){ chipClass = "paused"; chipLabel = `Paused — ${statusLabel(p.status)}`; }
@@ -7559,13 +7227,6 @@ function ganttRowHtml(p, cal){
       ${ganttRowDisclosureHtml(kickoff)}
     </div>
     <div class="gantt-row-canvas">
-      <!-- 2026-12-01 (Nicolas: "el punto de accepted, todos esos puntos, quítalos... solo deben
-           aparecer los estados, con sus colorcitos" -- ningun diamante/hito en la barra, ni
-           siquiera los de transicion de etapa real de mas arriba: los tramos de color (segsHtml)
-           ya dicen la etapa por si solos. milestonesHtml/projectedHtml (mas arriba en esta misma
-           funcion) se dejan sin usar a proposito en vez de borrar su calculo completo: targetDate/
-           targetDateTTF, calculado ahi mismo, todavia alimenta el texto "TTF target" de la fila de
-           fechas de arriba. -->
       <div class="gantt-track" style="left:${trackLeftPct}%; width:${trackWidthPct}%;">${segsHtml}</div>
     </div>
     <div class="gantt-row-end">
@@ -7663,7 +7324,7 @@ function ganttParentStages(){
     // 2026-12-01 (v3.12, ver STATUS_ORDER): Intake Meeting es UN estado (antes agrupaba Requested / Held /
     // Questionnaire); la pill de "Job Creation" sale (es sub-estado de Sourcing, va dentro de su pill).
     // "Submitted" se lee "Submission" via statusLabel() (Nicolas), sin tocar el valor.
-    {label: statusLabel("Intake Meeting"), color: "var(--seq-300)", statuses: ["Intake Meeting"], title: `${statusLabel("Intake Meeting")}: the Kickoff Note requested it; it moves to Sourcing once held and nothing mandatory is missing`},
+    {label: statusLabel("Intake Meeting"), color: "var(--seq-300)", statuses: ["Intake Meeting"], title: `${statusLabel("Intake Meeting")}: the Kickoff Note requested it; it moves to Sourcing on its own the business day after the Intake Meeting (put it On Hold by hand if something mandatory, like compensation, is missing)`},
     {label: statusLabel("Sourcing"), color: "var(--seq-400)", statuses: ["Sourcing"], title: `${statusLabel("Sourcing")}: ${SOURCING_SUB_STEPS.join(", then ")} (once the Spott Job is logged)`},
     {label: statusLabel("Submitted"), color: "var(--seq-500)", statuses: ["Submitted"], title: `${statusLabel("Submitted")}: at least one candidate submitted to the hiring manager, none approved for interviews yet`},
     {label: statusLabel("Client Interview"), color: "var(--seq-600)", statuses: ["Client Interview"]},
@@ -8569,91 +8230,15 @@ function renderKpis(){
   // "solo cuenta si ya tuvo intake" no se perdieron, solo se movieron adentro de esa funcion.
 }
 
-function renderBarlist(elId, rows, colorVar, onClickRow){
-  const max = Math.max(1, ...rows.map(r=>r.value));
-  document.getElementById(elId).innerHTML = rows.map((r,i)=>`
-    <div class="barlist-row${onClickRow?' clickable-stat':''}" data-idx="${i}">
-      <div class="barlist-label" title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</div>
-      <div class="barlist-track"><div class="barlist-fill" style="width:${(r.value/max*100).toFixed(1)}%; background:${gradientFill(colorVar)};"></div></div>
-      <div class="barlist-value">${r.value}</div>
-    </div>`).join("");
-  if(onClickRow){
-    document.querySelectorAll(`#${elId} .barlist-row`).forEach((el,i)=>{
-      el.addEventListener("click", ()=>onClickRow(rows[i]));
-    });
-  }
-}
-
 // Reemplaza un relleno plano de barra por un degradado sutil del MISMO color (nunca un hue
-// nuevo) — Nicolas señalo que los charts se veian "planos, opacos, poco profesionales"; esto es
-// la version en CSS del mismo tratamiento que ya se le dio a los anillos (renderDonut, ver
-// gradDefs mas abajo). color-mix() acepta cualquier expresion de color valida (var(), rgba(),
-// hex), asi que sirve igual para los ~8 lugares que pintan una barra sin importar como esta
-// escrito ese color ahi.
+// nuevo) — Nicolas señalo que los charts se veian "planos, opacos, poco profesionales".
+// color-mix() acepta cualquier expresion de color valida (var(), rgba(), hex), asi que sirve
+// igual para cualquier barra sin importar como esta escrito ese color ahi. 2026-12-02: aqui
+// tambien vivian renderBarlist(), renderDonut(), recruiterSlaRate() y slaRateColor(), sin ningun
+// llamador desde que se quitaron la pestaña SLA & Completion y los mini-charts viejos; borradas
+// junto con su CSS (.barlist*, .donut*).
 function gradientFill(color){
   return `linear-gradient(90deg, color-mix(in srgb, ${color} 75%, white), ${color})`;
-}
-function renderDonut(elId, rows, colors, totalLabel, size, centerOverride, onClickRow){
-  size = size || 140;
-  // realTotal es la suma de verdad (puede ser 0); arcTotal nunca es 0, solo para que la
-  // division de abajo no truene cuando se dibuja el placeholder gris de "sin datos".
-  const realTotal = rows.reduce((s,r)=>s+(r.realValue !== undefined ? r.realValue : r.value),0);
-  const arcTotal = rows.reduce((s,r)=>s+r.value,0) || 1;
-  const r = 45, cx = 60, cy = 60, sw = 11;
-  const circ = 2*Math.PI*r;
-  // Espacio real entre segmentos + puntas redondeadas (en vez de un anillo solido pegado) —
-  // mismo tratamiento que un anillo tipo Linear/GitHub, mas moderno que el borde a borde de
-  // antes. Solo tiene sentido con 2+ segmentos visibles; con 1 solo (o el placeholder gris de
-  // "sin datos") no hay vecino del cual separarse, asi que no se le resta nada.
-  const visibleCount = rows.filter(row=>row.value>0).length;
-  const segGap = visibleCount > 1 ? sw * 0.55 : 0;
-  // Antes cada segmento era un color plano solido — se sentia chato/opaco. Un gradiente sutil
-  // (mismo tono, mas claro en la punta que "entra" y a toda intensidad donde "sale") le da
-  // profundidad real sin inventar un color nuevo ni romper la regla de un solo hue por segmento
-  // (sigue siendo el mismo color, solo con un poco de brillo direccional).
-  const gradDefs = rows.map((row,i)=> row.value>0 ? `
-    <linearGradient id="${elId}-grad-${i}" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="${colors[i % colors.length]}" stop-opacity="0.72"/>
-      <stop offset="100%" stop-color="${colors[i % colors.length]}" stop-opacity="1"/>
-    </linearGradient>` : "").join("");
-  let offset = 0;
-  const arcs = rows.map((row,i)=>{
-    const frac = row.value/arcTotal;
-    const rawDash = frac*circ;
-    const dash = Math.max(0, rawDash - segGap);
-    const gap = circ-dash;
-    const el = row.value>0 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="url(#${elId}-grad-${i})" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${dash.toFixed(2)} ${gap.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" ${onClickRow?`class="clickable-stat" data-idx="${i}"`:""}></circle>` : "";
-    offset += rawDash;
-    return el;
-  }).join("");
-  const legend = rows.map((row,i)=>`
-    <div class="donut-legend-row${onClickRow?' clickable-stat':''}" data-idx="${i}">
-      <span class="dot" style="background:${colors[i % colors.length]}"></span>
-      <span class="donut-legend-label" title="${escapeHtml(row.label)}">${escapeHtml(row.label)}</span>
-      <span class="donut-legend-value">${row.realValue !== undefined ? row.realValue : row.value}</span>
-    </div>`).join("");
-  const centerValue = centerOverride ? centerOverride.value : realTotal;
-  const centerLabel = centerOverride ? centerOverride.label : (totalLabel || "Total");
-  // El texto del centro escala con el tamaño real del donut (antes era casi fijo), para que
-  // no quede apretado cuando el donut se dibuja chico (ej. 70px en Position By Location).
-  const valueFontSize = Math.max(12, Math.round(size * 0.18));
-  const labelFontSize = Math.max(8, Math.round(size * 0.10));
-  document.getElementById(elId).innerHTML = `
-    <div class="donut-wrap">
-      <div class="donut-svg-wrap" style="width:${size}px; height:${size}px;">
-        <svg viewBox="0 0 120 120"><defs>${gradDefs}</defs>${arcs}</svg>
-        <div class="donut-center">
-          <div class="donut-center-value" style="font-size:${valueFontSize}px;">${centerValue}</div>
-          <div class="donut-center-label" style="font-size:${labelFontSize}px;">${centerLabel}</div>
-        </div>
-      </div>
-      <div class="donut-legend">${legend}</div>
-    </div>`;
-  if(onClickRow){
-    document.querySelectorAll(`#${elId} .clickable-stat`).forEach(el=>{
-      el.addEventListener("click", ()=>onClickRow(rows[+el.dataset.idx]));
-    });
-  }
 }
 
 // Carga real ponderada por etapa: un req en Sourcing (esfuerzo maximo) no pesa lo mismo que uno
@@ -8706,34 +8291,6 @@ function workloadColor(v){
   if(v >= WORKLOAD_MAX) return "var(--critical)";
   if(v >= WORKLOAD_SWEET_SPOT) return "var(--brand)";
   if(v >= 7) return "var(--warning)";
-  return "var(--good)";
-}
-// SLA compliance por reclutador, mismo criterio "on time" que usaba el donut de SLA
-// Compliance (eliminado 2026-12-01 con la pestaña SLA & Completion): ninguna de TTS/TTF/TTH en "out" — solo se usa ya en las tarjetas Positions/Active
-// Positions (ver renderGanttInsights(): "a partir de On Hold" el resto de tarjetas usa el
-// desglose de SLA nuevo en su lugar, 2026-10-02). Sin posiciones activas no hay nada que medir.
-// BUG REAL (Nicolas, 2026-10-02: "no se si David y yo en verdad estamos en 100% de SLA como
-// muestra el active recruiter by workload"): esta funcion nunca tuvo el mismo fix que
-// renderSlaMeter() ya tiene (ver el comentario grande ahi, 2026-09-26 — "todos los reqs segun eso
-// estan en SLA, y no") — contaba cualquier req activo que no estuviera literalmente "out" como
-// "on SLA", INCLUIDO uno sin intake todavia (sin reloj corriendo, status "none" en los 3
-// targets). Mismo denominador correcto que esa funcion: solo las posiciones cuyo reloj ya
-// arranco.
-function recruiterSlaRate(assigned){
-  const started = assigned.filter(p=>{
-    const s = computeSla(p);
-    return s.TTS.status!=="none" || s.TTF.status!=="none" || s.TTH.status!=="none";
-  });
-  if(!started.length) return null;
-  const outOfSla = started.filter(p=>{
-    const s = computeSla(p);
-    return s.TTS.status==="out" || s.TTF.status==="out" || s.TTH.status==="out";
-  }).length;
-  return Math.round(((started.length - outOfSla) / started.length) * 100);
-}
-function slaRateColor(rate){
-  if(rate < 75) return "var(--critical)";
-  if(rate < 90) return "var(--warning)";
   return "var(--good)";
 }
 
@@ -9482,52 +9039,7 @@ function closeDetailModal(){
 }
 // 2026-11-30: aqui vivia renderDetailPlaceholder() (el estado vacio "Select A Requisition" del
 // panel acoplado de Tracking). El modal ya nunca se acopla, asi que no hay estado vacio que pintar.
-// Preview / drill-down: se abre desde un click en cualquier estadistica, segmento de grafica,
-// o fila de lista (SLA Health, Active Pipeline By Status, Active Workload By Recruiter,
-// Placements This Month, Positions By Location...). Muestra una lista corta de las
-// posiciones que cumplen ese criterio; cada fila abre el modal de detalle completo de esa posicion.
-// Nicolas, 2026-10-02: "aparece la lista de reqs pero no hay un chip ni nada que indique los SLAs
-// de cada req" — el unico chip que esto ya mostraba era el status GENERAL del req (Sourcing,
-// Client Interview...), nunca el numero real de la metrica especifica que se acaba de clickear
-// (ej. "5 at risk en TTF" abria la lista sin decir el elapsed/target de CADA uno, solo el status).
-// extraChipFn (opcional) deja que cada llamador agregue su propio chip con ese detalle — reusa
-// slaChip() tal cual, mismo chip que ya se ve en Tracking/Needs Attention, nunca uno inventado.
-function openQuickList(title, sub, positions, subLineFn, extraChipFn, opts = {}){
-  // Nicolas, 2026-11-30, regla general sin excepciones: "la requisicion mas nueva siempre arriba,
-  // la mas vieja abajo, en cualquier lista". Cada llamador de esto armaba su lista en el orden que
-  // le saliera (orden crudo de PositionsTable, por pais, por elapsed...), asi que el mismo popup se
-  // veia ordenado distinto segun desde donde se abriera. Se ordena aqui una sola vez, con el mismo
-  // criterio compartido del resto del tracker (sortByKickoffDesc(), Kickoff Date = cuando se asigno
-  // la req), en vez de parchear cada llamador por separado y arriesgar que uno nuevo se olvide.
-  // Nicolas, 2026-12-01: excepcion confirmada para listas de PRIORIDAD (ej. Active TTS Clocks) —
-  // ahi lo mas atrasado tiene que quedar arriba, no lo mas nuevo. opts.preSorted=true deja el
-  // orden que ya trae `positions` tal cual, sin pisarlo con sortByKickoffDesc().
-  if(!opts.preSorted) positions = sortByKickoffDesc(positions);
-  document.getElementById("quickListTitle").textContent = title;
-  document.getElementById("quickListSub").textContent = sub || `${positions.length} position${positions.length===1?"":"s"}`;
-  const body = document.getElementById("quickListBody");
-  const subLine = subLineFn || (p => `${escapeHtml(p.recruiter)} · ${marketLocation(p)}`);
-  body.innerHTML = positions.length ? positions.map(p => `
-    <div class="quick-list-row" data-id="${escapeHtml(p.id)}">
-      <div>${posLabel(p)}<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${subLine(p)}</div></div>
-      <div style="display:flex; align-items:center; gap:6px;">${extraChipFn ? extraChipFn(p) : ""}${statusChip(p.status)}</div>
-    </div>`).join("") : `<div class="panel-sub" style="margin:0;">Nothing matches this right now.</div>`;
-  body.querySelectorAll(".quick-list-row").forEach(row=>{
-    row.addEventListener("click", ()=>{
-      closeQuickList();
-      // 2026-11-30: mismo permiso por req que el resto de entradas al modal (ver detailModeFor()).
-      openRequisitionModal(row.dataset.id, false);
-    });
-  });
-  document.getElementById("quickListModal").classList.add("open");
-}
-function closeQuickList(){
-  document.getElementById("quickListModal").classList.remove("open");
-}
-document.getElementById("quickListClose").addEventListener("click", closeQuickList);
-document.getElementById("quickListModal").addEventListener("click", (e)=>{
-  if(e.target.id === "quickListModal") closeQuickList();
-});
+// 2026-12-02: aqui vivian openQuickList()/closeQuickList() y su modal #quickListModal (la lista corta que se abria desde una estadistica). Ningun click la abria desde que las tarjetas abren el Progress Chart en su lugar; borradas con su CSS (.quick-list-row).
 // title vacio/omitido salta el titulo de seccion por completo (ej. "Position", redundante
 // justo debajo del titulo del modal que ya dice cual posicion es), en vez de dejar un
 // <div> vacio que igual se come espacio vertical.
@@ -9832,7 +9344,9 @@ function buildFlowSteps(p){
     steps.push({key:"outcome", stage:p.status, label: statusLabel(p.status), date: closeStr, milestone:true, warn:true, color:STAGE_COLORS[p.status]});
   } else if(SLA_PAUSING_STATUSES.includes(p.status)){
     const pauseInfo = computeSlaPauseInfo(p);
-    const pausedStr = pauseInfo.pausedSinceDate ? pauseInfo.pausedSinceDate.toISOString().slice(0,10) : null;
+    // 2026-12-02: localDateStr() en vez de toISOString() (UTC): con el respaldo "pausado desde hoy" (new
+    // Date(), con hora) despues de las 7 pm en Bogota salia la fecha de manana.
+    const pausedStr = pauseInfo.pausedSinceDate ? localDateStr(pauseInfo.pausedSinceDate) : null;
     // 2026-12-01: "Paused — clock frozen" -> sin raya larga (regla de estilo de Nicolas y del skill).
     steps.push({key:"outcome", stage:p.status, label: statusLabel(p.status), date: pausedStr, milestone:true, square:true, warn:true, subNote:"Paused, SLA clock frozen", color:STAGE_COLORS[p.status]});
   }
@@ -10178,8 +9692,8 @@ function renderDetailModal(){
   // 2026-12-01 (Nicolas): el subtitulo decia "<cliente> · <pais> (<modalidad>)" (ej. "Irth Solutions ·
   // United States (Remote)"); el cliente casi siempre es el mismo y no dice nada. Ahora: "<Hiring
   // Manager> (<pais>)", lo que de verdad identifica el req de un vistazo. Mismo lugar y mismo estilo
-  // (.modal-sub). textContent con los valores crudos (formatLocation() devuelve HTML ya escapado, que
-  // aqui se veia como "&amp;" literal si el dato traia un "&").
+  // (.modal-sub). textContent con los valores crudos (el formatLocation() de antes devolvia HTML ya
+  // escapado, que aqui se veia como "&amp;" literal si el dato traia un "&"; borrado 2026-12-02, sin uso).
   document.getElementById("modalSub").textContent = `${p.hiringManager || "Hiring manager not set"} (${p.country || "Country not set"})`;
   const isView = activeDetailMode === "view";
 
@@ -11062,13 +10576,16 @@ function renderDetailModal(){
         // 2026-12-01 (v3.12, 18-slas.md fila 3: el cuestionario escrito tiene el MISMO plazo que el Intake
         // Meeting): antes, con el cuestionario esta tarjeta desaparecia (no habia nada que medir). Ahora es
         // "Written Questionnaire Answered", con el mismo reloj, el mismo chip y el mismo boton de extension.
-        : c.step2.questionnaire ? {label:"Written Questionnaire Answered", tag:"Follow-Up Only", chip: followUpChip({...c.step2, waived:false}),
+        // 2026-12-02 (ver el comentario de COMPLETION_TARGETS): "Recruiter Owned", ya no "Follow-Up Only".
+        // 18-slas.md fila 3 es un SLA obligatorio del Talent Partner (reserva el hueco en el calendario del
+        // hiring manager), con el mismo plazo para el cuestionario escrito.
+        : c.step2.questionnaire ? {label:"Written Questionnaire Answered", tag:"Recruiter Owned", chip: followUpChip({...c.step2, waived:false}),
             note: c.step2.status==="done" ? `The hiring manager's written answers were logged on ${c.step2.answeredDate}.`
               : c.step2.extended ? `Extended to 5 business days from the Kickoff Email. Reason: ${p.intakeExtensionReason}`
               : c.step2.needsExtensionReason ? "The written questionnaire is not complete and 3 business days have passed since the Kickoff Email. Why? A reason is required to extend to 5 business days."
               : (c.step2.status==="waiting" ? "Same deadline as a live Intake Meeting: answered, with the screenshots logged, within 3 business days of the Kickoff Email (extendable to 5 only with a logged reason)." : null),
             extensionButton: !isView && c.step2.status !== "done" && c.step2.status !== "none"}
-        : (c.step2.waived ? null : {label:"Intake Meeting Date", tag:"Follow-Up Only", chip: followUpChip(c.step2),
+        : (c.step2.waived ? null : {label:"Intake Meeting Date", tag:"Recruiter Owned", chip: followUpChip(c.step2),
             note: c.step2.status==="done" ? `Held on ${p.intake}.`
               : c.step2.extended ? `Extended to 5 business days from the Kickoff Email. Reason: ${p.intakeExtensionReason}`
               : c.step2.needsExtensionReason ? "The Intake Meeting has not been held yet and 3 business days have passed since the Kickoff Email. Why could it not be held? A reason is required to extend to 5 business days. If the hiring manager's calendar has no slot, flag it in the role's Teams group."
@@ -11221,7 +10738,6 @@ function renderModalAccessZone(p, isView){
   const owner = p.recruiter || "the assigned recruiter";
   const invitees = positionInvitees(p);
   const canEdit = canEditPosition(p);
-  const canManage = canManagePositionAccess(p);
   const notYetAccepted = (p.handoffFrom && !p.handoffAcceptedDate) || (!p.handoffFrom && !p.recruiterAcceptedDate);
   let accessLine;
   if(!isView){
@@ -11531,14 +11047,12 @@ document.addEventListener("click", (e)=>{
   }
 });
 // Click en una opcion del dropdown de status. Si el status elegido no exige fecha, se guarda de
-// una; si la exige (Kickoff, Intake Meeting Requested, Intake Pending), aparece #editStatusModal
+// una; si la exige (STATUS_DATE_FIELD: Kickoff, Intake Meeting, Submitted), aparece #editStatusModal
 // solo por esa fecha.
-// Regla no negociable del Playbook/Master Prompt: el sourcing (y todo lo que viene despues) no
-// puede arrancar hasta que el intake meeting realmente paso — ni siquiera si el rol "parece
-// obvio". Estos son los statuses que representan trabajo activo con candidatos. Un intake
-// legitimamente waived (ver p.intakeWaivedReason, "Waive This Intake Meeting") cuenta
-// igual que uno realmente sostenido para este bloqueo — la regla es "tenemos contexto real para
-// empezar a buscar", y un intake waived documentado ya demuestra eso tanto como uno en vivo.
+// 03-intake.md: "Sin intake meeting no empieza el sourcing, ni siquiera si el rol parece obvio" (antes
+// citaba el Playbook/Master Prompt). Estos son los statuses que representan trabajo activo con
+// candidatos. El cuestionario escrito con las respuestas ya logueadas (resolveEffectiveIntakeDate())
+// cuenta igual que una reunion sostenida: 03-intake.md, "al subirlas, el rol pasa a Sourcing".
 // 2026-11-30: "Placed" (nuevo valor real, ver STATUS_ORDER) se suma a estas 3 listas junto a
 // "Hired", sin el, el gate se saltaba para el estado terminal recien creado.
 // 2026-12-01: "Offer Request" sale de las 3 listas (ya no es un estado, se fundio en Filled).
@@ -15734,8 +15248,10 @@ function daysAgoStr(n){
 }
 function buildDemoPositions(){
   return [
-    // DEMO-001: recien asignado, todavia en Kickoff — para probar "Confirm Kickoff Note Sent" y
-    // el Kickoff Note (deliverable) desde cero.
+    // DEMO-001: aceptado y en Kickoff, Kickoff Email de hoy — para probar los 2 sub-estados de Kickoff
+    // (Kickoff Note sent -> Intake Meeting, o el cuestionario escrito -> Sourcing con las respuestas).
+    // 2026-12-02: antes decia "Confirm Kickoff Note Sent" y el Kickoff Note como entregable, ambos ya
+    // eliminados (el skill genera el Kickoff Note en el chat del rol).
     {
       id:"DEMO-001", title:"Backend Engineer (Demo)", client:"Irth Solutions", hiringManager:"Jordan Ellis",
       recruiter:DEMO_RECRUITER_NAME, status:"Kickoff", country:"United States", workArrangement:"Remote", city:null,
@@ -15765,9 +15281,10 @@ function buildDemoPositions(){
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:null,
       extra:[], batches:[], batchCandidates:[], remarksHistory:[],
     },
-    // DEMO-003: intake ya sostenido, compensacion ya confirmada (para no bloquear Log Batch de
-    // entrada) — para probar Log Batch con nombres + CV, el gate de "no interview sin batch", y
-    // avanzar por el resto del pipeline (Technical Interview -> ... -> Hired).
+    // DEMO-003: Intake Meeting ya sostenido, compensacion ya confirmada, en Sourcing (Job creation, sin
+    // Spott Job) — para probar "+ Add Submitted Candidate" (envios de a uno, con CV), el gate de "sin
+    // candidato enviado no hay Client Review" y el resto del pipeline (rondas -> Filled -> Hired -> Placed).
+    // 2026-12-02: antes hablaba de "Log Batch" y del gate "no interview sin batch"; los batches ya no existen.
     {
       id:"DEMO-003", title:"Data Analyst (Demo)", client:"Irth Solutions", hiringManager:"Marcus Webb",
       recruiter:DEMO_RECRUITER_NAME, status:"Sourcing", country:"United States", workArrangement:"Remote", city:null,
@@ -15948,13 +15465,6 @@ async function trysilentConnect(){
   }
 }
 
-function rowsToObjects(headerRow, rows){
-  return rows.map(r => {
-    const o = {};
-    headerRow.forEach((h, i) => { o[h] = r[i]; });
-    return o;
-  });
-}
 function excelValToDateStr(v){
   if(v === null || v === undefined || v === "") return null;
   if(typeof v === "string") return v.slice(0,10);
@@ -17191,7 +16701,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.2";
+const APP_VERSION = "2026-12-02.3";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
@@ -17930,7 +17440,6 @@ document.addEventListener("keydown", (e)=>{
   if(document.getElementById("editRecruiterModal")?.classList.contains("open")){ closeEditRecruiterModal(); return; }
   if(document.getElementById("editFieldModal")?.classList.contains("open")){ closeEditFieldModal(); return; }
   if(document.getElementById("pinLoginModal")?.classList.contains("open")){ closePinLoginModal(); return; }
-  if(document.getElementById("quickListModal")?.classList.contains("open")){ closeQuickList(); return; }
   if(document.getElementById("candidateNoteModal")?.classList.contains("open")){ closeCandidateNoteModal(); return; }
   if(document.getElementById("detailModal")?.classList.contains("open")){ closeDetailModal(); return; }
 });
