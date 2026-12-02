@@ -8471,7 +8471,7 @@ function renderKpis(){
   // esas requisitions, como cualquier otra tarjeta.
   // Un candidato "llego a la oferta" si tiene Fill Date / offerSubStatus, o si en su historial aparece
   // pasando por Offer Request o Filled (muchos registros viejos no tienen Fill Date, solo el historial).
-  const reachedOffer = (p, c)=> !!(c.fillDate || c.offerSubStatus) || [...(p.remarksHistory||[]), ...(p.extra||[])].some(e=> typeof e.text === "string" && e.text.includes(c.name) && /offer request|to filled|moved to offer request/i.test(e.text));
+  const reachedOffer = (p, c)=> !!(c.fillDate || c.offerSubStatus) || [...(p.remarksHistory||[]), ...(p.extra||[])].some(e=> typeof e.text === "string" && e.text.includes(c.name) && /offer|to filled/i.test(e.text));
   const postOfferWithdrawnOf = (p)=> (p.batchCandidates||[]).filter(c=> c.status === "Withdrawn" && reachedOffer(p, c));
   const postOfferWithdrawals = basePositions.filter(p=> postOfferWithdrawnOf(p).length > 0 && (!scopeWin || positionAssignedInWindow(p, scopeWin.start, scopeWin.end)));
   const withdrawalsDesc = postOfferWithdrawals.flatMap(p=> postOfferWithdrawnOf(p).map(c=>{
@@ -17190,7 +17190,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.1";
+const APP_VERSION = "2026-12-02.2";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
