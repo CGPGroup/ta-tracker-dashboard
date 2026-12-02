@@ -9519,7 +9519,10 @@ function renderDetailModal(){
   // STAGE_COLORS de siempre) y al lado lo que dice de el: su aclaracion (STATUS_SUBTITLE), cuantos
   // dias lleva en esta etapa (daysInCurrentStage(), el mismo numero del chip del Progress Chart) y, en
   // Filled, el sub-estado actual de la oferta (positionOfferStep(); antes la celda "Offer Step").
-  const heroSubtitle = STATUS_SUBTITLE[p.status]
+  const holdInfo = onHoldInfo(p);
+  const heroSubtitle = holdInfo
+    ? `On hold${holdInfo.since ? " since " + holdInfo.since : ""}${holdInfo.reason ? ": " + holdInfo.reason : " (no reason logged)"}`
+    : STATUS_SUBTITLE[p.status]
     ? (STATUS_SUBTITLE_IS_ALIAS.has(p.status) ? `Also Known As: ${STATUS_SUBTITLE[p.status]}` : STATUS_SUBTITLE[p.status])
     : "";
   const heroDays = TERMINAL.includes(p.status) ? null : daysInCurrentStage(p);
@@ -13171,9 +13174,31 @@ document.getElementById("acceptHandoffSave").addEventListener("click", async ()=
 // que si la exigen (despues de confirmar en #editStatusModal). El tag "status" en Activity es
 // distinto de "auto" (calculado por el sistema) y "manual" (remarks escritos a mano) — este es
 // un cambio de status real, hecho por alguien, pero no un remark libre.
+// 2026-12-02 (Nicolas): "desde cuando y por que" esta en pausa. Lee la ultima entrada de Activity que
+// pasó el req a On Hold: la fecha del remark es el "desde cuando"; el motivo es el "Reason:" del
+// cambio manual, o el aviso automatico de falta de compensacion. Devuelve null si no hay nada que mostrar.
+function onHoldInfo(p){
+  if(p.status !== "On Hold") return null;
+  const entries = (p.extra || []).filter(e => e.type === "status" && typeof e.text === "string" && /Status changed from .+ to On Hold(\.|\s\(|$)/.test(e.text));
+  const last = entries[entries.length - 1];
+  if(!last) return {since: null, reason: null};
+  const m = last.text.match(/Reason: (.+?)\.?$/);
+  let reason = m ? m[1] : null;
+  if(!reason && last.text.includes(AUTO_HOLD_NO_COMP_MARKER)) reason = "Compensation still missing (automatic hold)";
+  return {since: last.date || null, reason};
+}
 async function commitStatusChange(p, newStatus, dateField, dateVal){
   const oldStatus = p.status;
-  const remarkText = dateField
+  // 2026-12-02 (Nicolas): al pasar a On Hold hay que decir por que. El motivo queda en el Activity
+  // (ver onHoldInfo(), que lo muestra en el estatus del req). Cancelar aborta el cambio.
+  let holdReason = null;
+  if(newStatus === "On Hold" && oldStatus !== "On Hold"){
+    holdReason = (window.prompt("Why is this requisition going On Hold? (required, it is logged in Activity with today's date)", "") || "").trim();
+    if(!holdReason) return;
+  }
+  const remarkText = holdReason
+    ? `Status changed from ${statusLabel(oldStatus)} to ${statusLabel(newStatus)}. Reason: ${holdReason}`
+    : dateField
     ? `Status changed from ${statusLabel(oldStatus)} to ${statusLabel(newStatus)} (${dateField.label}: ${dateVal}).`
     : `Status changed from ${statusLabel(oldStatus)} to ${statusLabel(newStatus)}.`;
   const today = localTodayStr();
