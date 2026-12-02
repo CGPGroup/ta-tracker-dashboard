@@ -7835,8 +7835,8 @@ function renderGanttGroup(key){
   renderDashboardAttentionBanner();
 }
 
-function toggleGanttPanel(key, label, positions){
-  GANTT_DATA[key] = {label, positions};
+function toggleGanttPanel(key, label, positions, candidates){
+  GANTT_DATA[key] = {label, positions, candidates: candidates || null};
   const panelEl = document.getElementById("ganttPanel");
   if(ganttOpenKey === key){
     ganttOpenKey = null;
@@ -7850,8 +7850,11 @@ function toggleGanttPanel(key, label, positions){
   ganttOpenKey = key;
   // 2026-11-30: antes null ("All") — ahora arranca en el nombre de quien esta viendo (ver
   // viewerDefaultGanttRecruiter()), mismo reset en cada tarjeta que se abre, igual que antes.
-  ganttRecruiterFilter = viewerDefaultGanttRecruiter();
-  ganttDefaultAppliedFor = ganttRecruiterFilter;
+  // 2026-12-02 (Nicolas): solo la tarjeta Active arranca en tu nombre. Las demas (Positions, On Hold,
+  // Withdrawals, Filled, Hired, Placements) arrancan en All, sin importar quien las abra. Se marca
+  // ganttDefaultAppliedFor con tu nombre para que applyViewerGanttDefault() no lo vuelva a poner.
+  ganttRecruiterFilter = key === "active" ? viewerDefaultGanttRecruiter() : null;
+  ganttDefaultAppliedFor = viewerDefaultGanttRecruiter();
   ganttRoleFilter = null;
   ganttStageFilter = null;
   resetGanttExtraFilters();
@@ -8217,12 +8220,12 @@ function renderKpis(){
   document.getElementById("positionsSummaryStrip").innerHTML = funnelHtml + outcomeHtml;
   document.querySelectorAll("#positionsSummaryStrip .ps-stat").forEach(el=>{
     const s = allStats[+el.dataset.i];
-    el.addEventListener("click", ()=> toggleGanttPanel(s.key, s.label, s.positions));
+    el.addEventListener("click", ()=> toggleGanttPanel(s.key, s.label, s.positions, s.candidates));
   });
   document.querySelectorAll("#positionsSummaryStrip [data-hint-key]").forEach(btn=>{
     btn.addEventListener("click", ()=>{
       const s = allStats.find(x=>x.key===btn.dataset.hintKey);
-      if(s) toggleGanttPanel(s.key, s.label, s.positions);
+      if(s) toggleGanttPanel(s.key, s.label, s.positions, s.candidates);
     });
   });
   // Mantiene el Gantt abierto sincronizado con datos frescos (mismo patron que el resto del
@@ -15834,6 +15837,9 @@ function parseRecruitersTable(recRows){
 // (nunca fue opcional).
 async function loadFromGraph(){
   const base = await workbookBase();
+  // 2026-12-02 (performance): momento y generacion ANTES de leer, para sembrar el cache de filas de
+  // PositionsTable (ver resolveRowIndex()) solo si ningun borrado paso mientras esta lectura viajaba.
+  const rowCacheStartedAt = Date.now(), rowCacheGen = POSITION_ROW_CACHE_GEN;
   const [posResp, posHeaderResp, histResp, histHeaderResp, batchResp, batchHeaderResp, bcResp, bcHeaderResp, recResp] = await Promise.allSettled([
     graphFetch(`${base}/tables('PositionsTable')/rows?$select=values`),
     graphFetch(`${base}/tables('PositionsTable')/headerRowRange`),
@@ -15851,6 +15857,14 @@ async function loadFromGraph(){
   const posHeaders = posHeaderResp.value.values[0];
   const posRows = posResp.value.value.map(r => r.values[0]);
   const newPositions = parsePositionsTable(posHeaders, posRows);
+  // 2026-12-02 (performance): esta carga ya trae los encabezados y el orden real de las filas; se
+  // dejan en los caches de escritura (ver getTableHeaders()/resolveRowIndex()) para que los guardados
+  // que siguen no tengan que volver a pedirlos a Graph.
+  seedTableHeaders("PositionsTable", posHeaders);
+  const posIdCol = posHeaders.indexOf("Position ID");
+  if(posIdCol >= 0) seedPositionRowCache(posRows.map(r => r[posIdCol]), rowCacheStartedAt, rowCacheGen);
+  if(histHeaderResp.status === "fulfilled" && histHeaderResp.value && histHeaderResp.value.values) seedTableHeaders("HistorialTable", histHeaderResp.value.values[0]);
+  if(bcHeaderResp.status === "fulfilled" && bcHeaderResp.value && bcHeaderResp.value.values) seedTableHeaders("BatchCandidatesTable", bcHeaderResp.value.values[0]);
 
   try {
     if(histResp.status === "rejected") throw histResp.reason;
@@ -16009,9 +16023,42 @@ async function tryLoadPublicSnapshotAndRender(){
 // arriba; sin esta busqueda en vivo, un guardado tardio podria escribir sobre la fila
 // equivocada. Con ella, cada guardado siempre apunta a la fila correcta en ese momento, sin
 // necesidad de que nadie recargue la pagina antes de guardar.
-async function resolveRowIndex(positionId){
+// 2026-12-02 (performance, Nicolas: "las acciones se demoran"): cada guardado de un campo hacia 2
+// viajes a Graph (leer la columna Position ID entera + el PATCH), y un cambio de status con fecha y
+// su Activity llegaba a 9 viajes en fila. La busqueda en vivo sigue existiendo, pero su resultado se
+// reusa por POSITION_ROW_CACHE_MAX_AGE_MS: dentro de una misma accion de varios pasos (status + fecha
+// + Activity, o un req y sus hermanas de Headcount Group) la columna ya no se vuelve a leer por cada
+// campo. Por que es seguro con una ventana corta: las filas de PositionsTable solo se CORREN cuando
+// alguien borra una posicion (rows/add siempre agrega al final, nunca mueve las de arriba), y borrar
+// solo se hace desde la sesion de administrador (graphDeletePosition(), que siempre resuelve en vivo
+// y vacia este cache; el Worker de PIN mode no tiene accion para borrar posiciones). Si el id no esta
+// en el cache (posicion recien creada, o cache viejo) se cae a la lectura en vivo de siempre.
+// POSITION_ROW_CACHE_GEN evita que una lectura que salio ANTES de un borrado (ej. el auto-refresh)
+// vuelva a llenar el cache con el orden viejo cuando responde DESPUES del borrado.
+const POSITION_ROW_CACHE_MAX_AGE_MS = 30000;
+let POSITION_ID_COLUMN_CACHE = null; // { ids: [Position ID en orden de la tabla], at: ms }
+let POSITION_ROW_CACHE_GEN = 0;
+function invalidatePositionRowCache(){
+  POSITION_ID_COLUMN_CACHE = null;
+  POSITION_ROW_CACHE_GEN++;
+}
+function seedPositionRowCache(ids, startedAt, genAtStart){
+  if(genAtStart !== POSITION_ROW_CACHE_GEN) return;
+  POSITION_ID_COLUMN_CACHE = { ids, at: startedAt };
+}
+async function resolveRowIndex(positionId, opts){
+  const cached = POSITION_ID_COLUMN_CACHE;
+  if(!(opts && opts.fresh) && cached && (Date.now() - cached.at) < POSITION_ROW_CACHE_MAX_AGE_MS){
+    const idx = cached.ids.indexOf(positionId);
+    if(idx >= 0){
+      POSITIONS_ROW_INDEX[positionId] = idx;
+      return idx;
+    }
+  }
+  const startedAt = Date.now(), genAtStart = POSITION_ROW_CACHE_GEN;
   const resp = await graphFetch(`${await workbookBase()}/tables('PositionsTable')/columns('Position ID')/range?$select=values`);
   const values = resp.values || [];
+  seedPositionRowCache(values.slice(1).map(r => r[0]), startedAt, genAtStart);
   for(let i = 1; i < values.length; i++){
     if(values[i][0] === positionId){
       POSITIONS_ROW_INDEX[positionId] = i - 1; // refresca el cache local de paso
@@ -16019,6 +16066,52 @@ async function resolveRowIndex(positionId){
     }
   }
   return undefined;
+}
+
+// 2026-12-02 (performance): encabezados de cada Tabla, cacheados por sesion. Antes cada campo por
+// nombre de columna, cada Activity (graphAppendHistorial) y cada candidato (alta, edicion, borrado)
+// volvia a pedir headerRowRange antes de escribir: un viaje extra a Graph por paso. loadFromGraph()
+// ya lee los encabezados de las 4 tablas en cada carga (login y auto-refresh de 2 min) y los deja
+// aqui, asi que el cache nunca tiene mas de unos minutos. Los encabezados solo cambian cuando Nicolas
+// agrega una columna a mano en el Excel; por eso: si falta el encabezado que se busca se relee en
+// vivo antes de rendirse, y los rows/add que dependen del ANCHO de la tabla (ver
+// addRowWithTableWidth()) reintentan una vez con el ancho real si Graph responde 400.
+const TABLE_HEADERS_MAX_AGE_MS = 5 * 60 * 1000;
+const TABLE_HEADERS_CACHE = {}; // tableName -> { headers, at }
+function seedTableHeaders(tableName, headers){
+  if(Array.isArray(headers)) TABLE_HEADERS_CACHE[tableName] = { headers, at: Date.now() };
+}
+async function getTableHeaders(tableName, opts){
+  const mustHave = (opts && opts.mustHave) || [];
+  const cached = TABLE_HEADERS_CACHE[tableName];
+  if(!(opts && opts.fresh) && cached && (Date.now() - cached.at) < TABLE_HEADERS_MAX_AGE_MS
+     && mustHave.every(h => cached.headers.includes(h))){
+    return { headers: cached.headers, fromCache: true };
+  }
+  const resp = await graphFetch(`${await workbookBase()}/tables('${tableName}')/headerRowRange`);
+  const headers = (resp.values && resp.values[0]) || [];
+  seedTableHeaders(tableName, headers);
+  return { headers, fromCache: false };
+}
+// rows/add con el ancho de la Tabla tomado del cache de encabezados. Un ancho viejo hace que Graph
+// responda 400 ("doesn't match the size or dimensions of the range") SIN escribir nada, asi que
+// repetir una vez con el ancho real releido es seguro: nunca puede duplicar la fila (el caso de
+// 502/503/504, donde la escritura si pudo haber quedado, lo sigue cubriendo checkAlreadyApplied
+// dentro de graphFetch(), igual que antes).
+async function addRowWithTableWidth(tableName, buildRow, fetchOptions){
+  const attempt = async (headers) => graphFetch(`${await workbookBase()}/tables('${tableName}')/rows/add`, {
+    ...(fetchOptions || {}),
+    method: "POST",
+    body: JSON.stringify({ values: [buildRow(headers)] }),
+  });
+  const { headers, fromCache } = await getTableHeaders(tableName);
+  try {
+    return await attempt(headers);
+  } catch(err){
+    if(!fromCache || !/\(400\)/.test(String(err && err.message))) throw err;
+    const fresh = await getTableHeaders(tableName, { fresh: true });
+    return attempt(fresh.headers);
+  }
 }
 
 async function graphUpdatePositionField(positionId, columnLetter, value){
@@ -16053,8 +16146,9 @@ async function graphUpdatePositionFieldByHeader(positionId, headerName, value){
   // En modo PIN el Worker resuelve el header a columna el mismo, del lado del servidor — no
   // hay token propio aqui para leer headerRowRange directamente.
   if(pinModeActive) return workerRecruiterWrite("updateField", {positionId, header: headerName, value});
-  const headerResp = await graphFetch(`${await workbookBase()}/tables('PositionsTable')/headerRowRange`);
-  const headers = (headerResp.values && headerResp.values[0]) || [];
+  // 2026-12-02 (performance): encabezados del cache (ver getTableHeaders()); si este no esta ahi, se
+  // releen en vivo antes de tirar el error de abajo, igual que antes.
+  const { headers } = await getTableHeaders("PositionsTable", { mustHave: [headerName] });
   const i = headers.indexOf(headerName);
   if(i < 0) throw new Error(`Column "${headerName}" was not found in the shared file. Add a column with exactly that header text, then try again.`);
   await graphUpdatePositionField(positionId, excelColumnLetter(i), value);
@@ -16113,14 +16207,10 @@ async function graphAppendHistorial(positionId, positionTitle, remark, author, t
   // PIN, nunca lo que mande el cliente) — se sigue pasando aqui solo por si el llamador lo usa
   // para otra cosa, no porque el Worker lo necesite.
   if(pinModeActive) return workerRecruiterWrite("appendHistorial", {positionId, positionTitle, text: remark, type: type || "manual", date: today, time});
-  const headerResp = await graphFetch(`${await workbookBase()}/tables('HistorialTable')/headerRowRange`);
-  const colCount = (headerResp.values && headerResp.values[0] && headerResp.values[0].length) || 6;
   const fullRow = [positionId, `${positionTitle} ${positionId}`, today, type || "manual", remark, author, time];
-  await graphFetch(`${await workbookBase()}/tables('HistorialTable')/rows/add`, {
-    method: "POST",
-    body: JSON.stringify({
-      values: [fullRow.slice(0, colCount)],
-    }),
+  // 2026-12-02 (performance): el ancho real sale del cache de encabezados (un viaje menos por cada
+  // entrada de Activity); addRowWithTableWidth() lo relee en vivo si Graph rechaza el ancho con 400.
+  await addRowWithTableWidth("HistorialTable", (headers) => fullRow.slice(0, (headers && headers.length) || 6), {
     // Ver el comentario de "BUG REAL" en graphFetch() (auditoria 2026-10-12) — este check evita que
     // un reintento por 502/503/504 duplique esta misma entrada de Activity si Graph ya la habia
     // guardado antes de que la respuesta se perdiera. positionId+fecha+remark exacto es suficiente:
@@ -16168,12 +16258,15 @@ async function graphAppendHistorial(positionId, positionTitle, remark, author, t
 async function graphAppendBatchCandidate(positionId, batchDate, name, email, status, cvLink, author){
   if(pinModeActive) return (await workerRecruiterWrite("appendBatchCandidate", {positionId, batchDate, name, email: email || "", status, cvLink: cvLink || ""})).id;
   const id = `${positionId}-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
-  const headerResp = await graphFetch(`${await workbookBase()}/tables('BatchCandidatesTable')/headerRowRange`);
   const fullRow = [id, positionId, batchDate, name, status, cvLink || "", author, localTodayStr(), email || ""];
-  const colCount = (headerResp.values[0] || []).length || fullRow.length;
-  const row = colCount >= fullRow.length
-    ? fullRow.concat(Array(colCount - fullRow.length).fill(""))
-    : fullRow.slice(0, colCount);
+  // 2026-12-02 (performance): el ancho sale del cache de encabezados (ver addRowWithTableWidth(), que
+  // lo relee en vivo y reintenta una vez si Graph rechaza el ancho con 400, sin escribir nada).
+  const buildRow = (headers) => {
+    const colCount = (headers || []).length || fullRow.length;
+    return colCount >= fullRow.length
+      ? fullRow.concat(Array(colCount - fullRow.length).fill(""))
+      : fullRow.slice(0, colCount);
+  };
   // Ver el comentario de "BUG REAL" en graphFetch() (auditoria 2026-10-12) — si un 502/503/504
   // ocurre aqui, Graph pudo haber guardado la fila igual (con el `id` generado arriba YA escrito en
   // su primera columna). Reintentar a ciegas no solo duplicaria la fila: tambien devolveria un `id`
@@ -16181,11 +16274,7 @@ async function graphAppendBatchCandidate(positionId, batchDate, name, email, sta
   // apuntando a una fila que no existe (rompe cualquier edicion posterior de status/CV/Fill Date,
   // ver resolveTableRowIndexByColumn() arriba). Por eso, si ya esta, se devuelve el id REAL ya
   // guardado en vez del recien generado.
-  const already = await graphFetch(`${await workbookBase()}/tables('BatchCandidatesTable')/rows/add`, {
-    method: "POST",
-    body: JSON.stringify({
-      values: [row],
-    }),
+  const already = await addRowWithTableWidth("BatchCandidatesTable", buildRow, {
     checkAlreadyApplied: async () => {
       const resp = await graphFetch(`${await workbookBase()}/tables('BatchCandidatesTable')/rows?$select=values`);
       const match = (resp.value||[]).find(r => r.values[0][1]===positionId && excelValToDateStr(r.values[0][2])===batchDate && r.values[0][3]===name);
@@ -16197,9 +16286,17 @@ async function graphAppendBatchCandidate(positionId, batchDate, name, email, sta
 // Igual que graphUpdatePositionField(), pero busca la fila por Candidate Row ID en vez de
 // Position ID (una posicion tiene muchos candidatos, Position ID no identifica una fila unica
 // aqui). resolveTableRowIndexByColumn es generico para no repetir esta busqueda dos veces.
-async function resolveTableRowIndexByColumn(tableName, columnHeader, value){
-  const headerResp = await graphFetch(`${await workbookBase()}/tables('${tableName}')/headerRowRange`);
-  const headers = headerResp.values[0] || [];
+// 2026-12-02 (performance): los encabezados salen del cache (ver getTableHeaders()), un viaje menos
+// por cada edicion o borrado de candidato. La columna de ids SIGUE leyendose en vivo siempre: en
+// BatchCandidatesTable los reclutadores en PIN mode borran filas a diario (el Worker), asi que un
+// indice de fila cacheado podria apuntar al candidato equivocado. opts.fresh (el reintento de
+// graphUpdateBatchCandidateField()) relee tambien los encabezados; opts.alsoNeed son otros
+// encabezados que quien llama va a usar, para releer en vivo si el cache no los tiene.
+async function resolveTableRowIndexByColumn(tableName, columnHeader, value, opts){
+  const { headers } = await getTableHeaders(tableName, {
+    fresh: !!(opts && opts.fresh),
+    mustHave: [columnHeader].concat((opts && opts.alsoNeed) || []),
+  });
   const col = headers.indexOf(columnHeader);
   if(col < 0) return undefined;
   const colResp = await graphFetch(`${await workbookBase()}/tables('${tableName}')/columns('${columnHeader}')/range?$select=values`);
@@ -16231,7 +16328,7 @@ async function resolveTableRowIndexByColumn(tableName, columnHeader, value){
 async function graphUpdateBatchCandidateField(candidateRowId, headerName, value, _isRetry){
   try {
     if(pinModeActive) return await workerRecruiterWrite("updateBatchCandidateField", {candidateRowId, header: headerName, value});
-    const found = await resolveTableRowIndexByColumn("BatchCandidatesTable", "Candidate Row ID", candidateRowId);
+    const found = await resolveTableRowIndexByColumn("BatchCandidatesTable", "Candidate Row ID", candidateRowId, { fresh: !!_isRetry, alsoNeed: [headerName] });
     if(!found) throw new Error("This candidate row no longer exists in the shared file. Reload the data before trying again.");
     const colIdx = found.headers.indexOf(headerName);
     if(colIdx < 0) throw new Error(`Column "${headerName}" was not found in BatchCandidatesTable.`);
@@ -16359,13 +16456,12 @@ async function graphAppendPosition(row){
   // Mismo motivo que graphAppendRecruiter(): si una columna reciente (ej. Irth Careers Page,
   // columna AQ) todavia no se agrego a mano en el Excel real, la Tabla ahi tiene menos
   // columnas de las que `row` trae, y Graph tira "InvalidArgument" si no coinciden exacto.
-  const headerResp = await graphFetch(`${await workbookBase()}/tables('PositionsTable')/headerRowRange`);
-  const colCount = (headerResp.values[0] || []).length || row.length;
-  const trimmedRow = row.slice(0, colCount);
-  const result = await graphFetch(`${await workbookBase()}/tables('PositionsTable')/rows/add`, {
-    method: "POST",
-    body: JSON.stringify({ values: [trimmedRow] }),
-  });
+  // 2026-12-02 (performance): ancho desde el cache de encabezados, con reintento en vivo si Graph
+  // responde 400 (ver addRowWithTableWidth()). Solo envuelve el rows/add: el PATCH de formulas de
+  // abajo nunca se repite. La fila nueva queda al final de la tabla (no corre ninguna otra), pero se
+  // vacia el cache de filas de todas formas para que su primer guardado la busque en vivo.
+  const result = await addRowWithTableWidth("PositionsTable", (headers) => row.slice(0, (headers || []).length || row.length));
+  invalidatePositionRowCache();
   // La fila nueva llega sin las formulas de SLA (la API solo escribe valores literales).
   // Las copiamos aqui mismo, en las columnas L a W, usando el mismo patron de build_tracker.py.
   const rowIndex = result.index; // 0-based dentro de la tabla
@@ -16426,18 +16522,37 @@ async function graphDeleteRecruiter(name){
 }
 
 async function graphDeletePosition(positionId){
-  const rowIndex = await resolveRowIndex(positionId);
+  // 2026-12-02 (performance): borrar es destructivo, asi que aqui la fila se resuelve SIEMPRE en vivo
+  // (fresh, nunca el cache de resolveRowIndex()), y el cache se vacia antes y despues del DELETE:
+  // todas las filas de abajo se corren una hacia arriba.
+  invalidatePositionRowCache();
+  const rowIndex = await resolveRowIndex(positionId, { fresh: true });
   if(rowIndex === undefined) throw new Error("This position no longer exists in the shared file (someone may have already deleted it).");
-  await graphFetch(`${await workbookBase()}/tables('PositionsTable')/rows/itemAt(index=${rowIndex})`, {
-    method: "DELETE",
-  });
+  invalidatePositionRowCache();
+  try {
+    await graphFetch(`${await workbookBase()}/tables('PositionsTable')/rows/itemAt(index=${rowIndex})`, {
+      method: "DELETE",
+    });
+  } finally {
+    invalidatePositionRowCache();
+  }
   // Sin esto, el historial y los batches de esta posicion quedaban huerfanos para siempre —
   // si alguien despues crea una req nueva reusando el mismo Job Code (bastante comun: el mismo
   // codigo de Irth que se habia borrado por error), se "re-enganchaba" a comentarios/batches
   // viejos que ya no aplicaban. Encontrado 2026-09-05 con un caso real (3 headcounts borradas y
   // vueltas a crear, el "Next Step" seguia duplicado porque nunca se habia limpiado esto).
-  await graphDeleteRowsForPosition("HistorialTable", positionId);
-  await graphDeleteRowsForPosition("BatchesTable", positionId);
+  // 2026-12-02 (performance): las dos limpiezas son de tablas distintas, asi que sus lecturas salen a
+  // la vez en vez de una despues de la otra. Los DELETE siguen pasando de a uno por la cola de
+  // escrituras (queueIfWrite()), y cada tabla sigue borrando de atras hacia adelante con sus propios
+  // indices, asi que intercalarlos entre tablas no corre ninguna fila de la otra. allSettled espera a
+  // que ambas terminen antes de devolver el primer error (si lo hubo), para que quien llama nunca
+  // recargue con una limpieza todavia a medias.
+  const cleanups = await Promise.allSettled([
+    graphDeleteRowsForPosition("HistorialTable", positionId),
+    graphDeleteRowsForPosition("BatchesTable", positionId),
+  ]);
+  const failed = cleanups.find(r => r.status === "rejected");
+  if(failed) throw failed.reason;
 }
 // Borra todas las filas de una tabla cuya primera columna (Position ID) coincida con positionId
 // — de atras hacia adelante, para que los indices de las filas que faltan por borrar nunca se
@@ -16457,12 +16572,19 @@ async function graphDeleteRowsForPosition(tableName, positionId){
 // Borra todas las filas de una tabla, de la ultima a la primera: borrando de atras hacia
 // adelante, los indices de las filas que faltan por borrar nunca se corren.
 async function graphClearTable(tableName){
-  const resp = await graphFetch(`${await workbookBase()}/tables('${tableName}')/rows?$select=values`);
-  const count = (resp.value || []).length;
-  for(let i = count - 1; i >= 0; i--){
-    await graphFetch(`${await workbookBase()}/tables('${tableName}')/rows/itemAt(index=${i})`, {
-      method: "DELETE",
-    });
+  // 2026-12-02 (performance): borrar filas de PositionsTable deja invalido el cache de filas de
+  // resolveRowIndex(); se vacia antes y despues para que nada lo use con el orden viejo.
+  if(tableName === "PositionsTable") invalidatePositionRowCache();
+  try {
+    const resp = await graphFetch(`${await workbookBase()}/tables('${tableName}')/rows?$select=values`);
+    const count = (resp.value || []).length;
+    for(let i = count - 1; i >= 0; i--){
+      await graphFetch(`${await workbookBase()}/tables('${tableName}')/rows/itemAt(index=${i})`, {
+        method: "DELETE",
+      });
+    }
+  } finally {
+    if(tableName === "PositionsTable") invalidatePositionRowCache();
   }
 }
 
@@ -16709,7 +16831,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.5";
+const APP_VERSION = "2026-12-02.6";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
@@ -16763,7 +16885,10 @@ setTimeout(hideAppLoadingOverlay, 12000);
 // asignacion preliminar llega ANTES del kickoff email). Assigned no pide fecha: el momento de la
 // asignacion se guarda solo ("Assigned At", ver el submit de abajo), y la fecha del Kickoff Email se
 // loguea en el Timeline cuando llegue.
-fillSelectOnce(document.getElementById("newPosStatus"), STATUS_ORDER, statusLabel);
+// 2026-12-02 (Nicolas): un rol nuevo solo puede entrar en una etapa anterior a la oferta (todo antes de
+// Filled). Las etapas de oferta o cierre no se eligen al crear, para no saltarse las validaciones.
+const NEW_POSITION_STATUSES = ["Assigned","Kickoff","Intake Meeting","Sourcing","Submitted","Client Interview"];
+fillSelectOnce(document.getElementById("newPosStatus"), NEW_POSITION_STATUSES, statusLabel);
 document.getElementById("newPosStatus").value = "Assigned";
 updateStatusDateUI("newPos", "Assigned", null);
 document.getElementById("newPosStatus").addEventListener("change", (e)=>{
