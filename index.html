@@ -8139,11 +8139,11 @@ function slaChip(s, metricKey){
   // 2026-12-01 (TTS por conteo, ver slaFor()): el chip de TTS ya no es "Nd/9d". Muestra enviados contra
   // la meta del skill ("3-5") y, mientras la ventana de 8 dias habiles siga abierta, cuantos dias
   // habiles le quedan; ya cerrada, "in 8d". El title lo explica completo (regla de texto autoexplicativo).
+  // 2026-12-02 (Nicolas): el chip muestra los dias de sourcing transcurridos contra la ventana
+  // (ej. "2d/8d"). La meta de candidatos (3 a 5) y cuantos llevan enviados van debajo, en la tarjeta
+  // del modal (ver slaCards en renderDetailModal()).
   if(s.metric === "TTS" && s.status !== "none"){
-    const goal = `${s.goalMin}-${s.goalMax}`;
-    const text = s.windowOpen
-      ? `${s.submitted}/${goal} · ${s.daysLeft}d left`
-      : `${s.submitted}/${goal} in ${s.target}d`;
+    const text = `${s.elapsed}d/${s.target}d`;
     const title = `Time To Submit: ${s.submitted} candidate${s.submitted===1?"":"s"} submitted within the first ${s.target} business days of sourcing (sourcing starts the business day after the Intake Meeting). The goal is at least ${s.goalMin} to ${s.goalMax}, and more is better. ${s.windowOpen ? `Today is sourcing day ${s.dayNow} of ${s.target}, ${s.daysLeft} business day${s.daysLeft===1?"":"s"} left (the window closes on ${s.windowEndStr}).` : `The window closed on ${s.windowEndStr}.`}`;
     return `<span class="sla-chip ${s.status}" title="${escapeHtml(title)}"><span class="dot" style="background:${m.color}"></span>${metricPrefix}${text}${holidayNote}${handoffNote}</span>`;
   }
@@ -9858,6 +9858,7 @@ function renderDetailModal(){
     <div class="sla-card">
       <div class="sla-name"><span>${c.label}</span><span class="tag ${c.tag==="Official SLA"?"official":"internal"}" title="${TAG_EXPLANATIONS[c.tag] || ""}">${c.tag}</span></div>
       ${slaChip(s[c.key])}
+      ${c.key==="TTS" && s.TTS.status!=="none" ? `<div style="font-size:12px; color:var(--text-muted); margin-top:6px;" title="The goal is at least ${s.TTS.goalMin} candidates submitted within the first ${s.TTS.target} business days of sourcing, and more is better.">Goal: ${s.TTS.goalMin} to ${s.TTS.goalMax} candidates · ${s.TTS.submitted} submitted so far</div>` : ""}
     </div>`).join("");
 
   // 2026-12-01 (Assigned): visible tambien sin kickoff email, en cuanto hay fecha de asignacion, porque
