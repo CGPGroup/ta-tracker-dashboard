@@ -16269,7 +16269,21 @@ function excelColumnLetter(index){
 // (Hiring Manager, Country, City, Work Arrangement, LinkedIn Recruiter URL) cuya columna exacta
 // en el archivo real de Nicolas no vale la pena asumir de antemano - solo hace falta que el
 // encabezado en Excel diga exactamente ese texto, sin importar en que columna quede.
+// 2026-12-02 (Nicolas): hermanas de Headcount Group = un solo proceso. Estos campos del rol son compartidos
+// (mismo hiring manager, compensacion, ubicacion, intake y proceso de entrevista); cada cambio se escribe en
+// todas las hermanas. Los campos propios de cada opening (recruiter, kickoff, fechas, handover) no estan aqui.
+const SHARED_POSITION_HEADERS = ["Hiring Manager","Client","Country","Product Line","Salary Range","Salary Currency","Salary Min","Salary Max","Salary Period","Final Compensation","Work Arrangement","City","Interview Rounds","Intake Requested Date","Intake Waived Reason","Intake Waived Evidence","Intake Summary Sent Date"];
 async function graphUpdatePositionFieldByHeader(positionId, headerName, value){
+  await graphUpdatePositionFieldByHeaderOne(positionId, headerName, value);
+  if(!SHARED_POSITION_HEADERS.includes(headerName)) return;
+  const p = POSITIONS.find(x => x.id === positionId);
+  if(!p || !p.headcountGroup) return;
+  for(const s of POSITIONS.filter(x => x.id !== p.id && x.headcountGroup === p.headcountGroup && !x.handoffFrom)){
+    try { await graphUpdatePositionFieldByHeaderOne(s.id, headerName, value); }
+    catch(err){ console.error(`Could not sync "${headerName}" to a sibling opening (non-fatal):`, err); }
+  }
+}
+async function graphUpdatePositionFieldByHeaderOne(positionId, headerName, value){
   // En modo PIN el Worker resuelve el header a columna el mismo, del lado del servidor - no
   // hay token propio aqui para leer headerRowRange directamente.
   if(pinModeActive) return workerRecruiterWrite("updateField", {positionId, header: headerName, value});
@@ -16958,7 +16972,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.15";
+const APP_VERSION = "2026-12-02.16";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
