@@ -5488,13 +5488,10 @@ function interviewRoundFor(p, type, idx){
 // Todo lo demas guardado en c.status es una ronda (uno de los 4 tipos).
 const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Offer Declined","Keep Warm / Hold"];
 function isInterviewCandidateStatus(status){
-  return !!status && !NON_INTERVIEW_CANDIDATE_STATUSES.includes(status) && !isPendingFeedbackStatus(status);
+  return !!status && !NON_INTERVIEW_CANDIDATE_STATUSES.includes(status);
 }
-// 2026-12-02 (skill, 06-tracker.md): tras una entrevista cuya fecha ya paso, el candidato pasa solo a
-// "Pending [tipo] Feedback" (el unico cambio automatico de estado de candidato, aparte de Placed).
-const PENDING_FEEDBACK_INTERVIEW_TYPES = ["Technical Interview","Hiring Manager Interview","Executive Review","HR Review"];
-function pendingFeedbackStatusFor(status){ return PENDING_FEEDBACK_INTERVIEW_TYPES.includes(status) ? `Pending ${status} Feedback` : null; }
-function isPendingFeedbackStatus(status){ return typeof status === "string" && /^Pending (.+) Feedback$/.test(status); }
+// 2026-12-02 (Nicolas): "Pending [tipo] Feedback" se quita. El seguimiento del feedback es trabajo del reclutador,
+// no un cambio automatico de estado del tracker.
 // Opciones del cambio masivo de status (#candBulkStatusSelect): las de siempre, con una opcion por ronda
 // elegida de ESTE req ("Round 2 · Hiring Manager Interview · Kyle Murphy"), cuyo valor lleva el numero de
 // ronda ("__round__:<idx>") para que el remark use su entrevistador (ver el apply de .applyBulkBtn).
@@ -5507,13 +5504,12 @@ function batchCandidateStatusOptions(p){
 }
 // Tono del punto de color de un status de candidato: cualquier ronda es "within", igual que antes.
 function candidateStatusTone(status){
-  if(isPendingFeedbackStatus(status)) return "risk";
   return BATCH_CANDIDATE_STATUS_TONE[status] || (isInterviewCandidateStatus(status) ? "within" : "none");
 }
 // A que status del REQ empuja un status de candidato (reemplaza las lecturas directas de
 // CANDIDATE_STATUS_TO_POSITION_STATUS): cualquier ronda de entrevista -> Client Interview (Client Review).
 function candidateStatusToPositionStatus(status){
-  return CANDIDATE_STATUS_TO_POSITION_STATUS[status] || ((isInterviewCandidateStatus(status) || isPendingFeedbackStatus(status)) ? "Client Review" : null);
+  return CANDIDATE_STATUS_TO_POSITION_STATUS[status] || ((isInterviewCandidateStatus(status)) ? "Client Review" : null);
 }
 // El remark de Activity de un cambio de status de candidato es "<nombre>'s status changed from X to Y."
 // y, si Y es una ronda, una segunda frase "<nombre> goes to Y[ with Z]." (ver updateCandidateStatus()).
@@ -5550,7 +5546,7 @@ const CANDIDATE_STATUS_TO_POSITION_STATUS = {
 // del master prompt, "Feedback SLA: 1-3 dias habiles, pestaña Review de Workable"). 18-slas.md punto 7:
 // feedback y decision del hiring manager en 3 dias habiles, en la pestaña Evaluation; NO es un SLA del
 // reclutador, lo suyo es el seguimiento en el grupo de Teams, repetido cada 3 dias habiles. 06-tracker.md,
-// avisos: "Un candidato lleva 3 dias habiles en Hiring Manager Review o en Pending [entrevista] Feedback".
+// avisos: "Un candidato lleva 3 dias habiles en Hiring Manager Review".
 // PROXY, no el dato real: el tracker no esta conectado a Workable. Lo unico que puede medir es si EL
 // RECLUTADOR escribio una nota de candidato (ver candidateNoteEntries) desde que el candidato entro a su
 // estado actual (ver el tooltip de candidateFeedbackChipHtml, que es explicito sobre esto).
@@ -5850,10 +5846,6 @@ function candidatesGridHtml(p, isView){
 //   Declined (queda fuera)... tambien existen Withdrawn y Keep Warm / Hold" (06-tracker.md). Una
 //   oferta declinada se marca Withdrawn (el candidato se retira), que es justo lo que el fallback de
 //   oferta declinada ya entiende (ver fallbackStatusFromOwnCandidates()/updateCandidateStatus()).
-// "Pending [entrevista] Feedback" (el cambio automatico de 06-tracker.md cuando pasa la fecha de una
-// entrevista) TODAVIA NO existe en este archivo (no hay fecha de entrevista guardada por
-// candidato), asi que no se agrega aqui: cuando exista, es un estado que pone el tracker solo, nunca
-// algo para elegir en este menu.
 // SOLO cambia la SELECCION. Cada eleccion termina en las MISMAS funciones de guardado de siempre:
 // updateCandidateStatus() (gate de Placed, picker de headcount, avance del req, Activity, Graph),
 // saveCandidateFillDate() / saveCandidateHireDate() (fechas obligatorias, avance a Filled/Hired).
@@ -5888,9 +5880,9 @@ const CANDIDATE_OFFER_STEPS = ["Offer request","Offer letter sent","Offer accept
 // sin tener que saber de antemano que es cada etapa. Sale del skill, no de memoria.
 const CANDIDATE_TREE_HINTS = {
   "Hiring Manager Review": "Submitted: in Workable's Introduction/First Screen stage, waiting for the hiring manager to confirm (in Workable or by email) that this candidate moves on.",
-  "Technical Interview": "A technical round with the team's interviewer.",
+  "Technical Interview": "A technical interview with the team's interviewer, to check the hands-on skills the role needs.",
   "Hiring Manager Interview": "A conversation with the hiring manager, focused on team fit.",
-  "Executive Review": "Only when it applies, for senior-level roles.",
+  "Executive Review": "A review with an executive, for senior-level roles, when this role's process includes one.",
   "HR Review": "An HR conversation, when this role's process includes one.",
   // 2026-12-01 (Fill Date = Offer Request): "Filled" y "Offer request" ahora dicen que piden la Fill
   // Date; "Offer accepted" ya no (era el significado viejo).
@@ -5901,16 +5893,12 @@ const CANDIDATE_TREE_HINTS = {
   "Pre-employment screening": "Pre-employment checks are in progress.",
   "Pre-employment cleared": "Pre-employment checks came back clear.",
   "Hired": "The candidate signed the contract. Asks for the date it was signed.",
-  "Placed": "Set automatically once the candidate's Start Date arrives, never by hand. Log the Start Date on the candidate's row.",
+  "Placed": "The candidate has started: set automatically when the Start Date arrives, never by hand.",
   "Rejected": "The client passed on this candidate (thumbs down in Workable).",
   // 2026-12-02 (Nicolas): Withdrawn es el candidato que se retira del proceso, y su significado depende de la
   // etapa en la que estaba (candidateHint() lo agrega). Declinar una oferta NO es Withdrawn: es Offer Declined.
   "Withdrawn": "The candidate pulled out of the selection process during the stage they were in.",
-  "Pending Technical Interview Feedback": "The Technical Interview date has passed. The interviewer's feedback is due in Workable's Evaluation tab within 3 business days.",
-  "Pending Hiring Manager Interview Feedback": "The Hiring Manager Interview date has passed. The hiring manager's feedback is due in Workable's Evaluation tab within 3 business days.",
-  "Pending Executive Review Feedback": "The Executive Review date has passed. The executive's feedback is due in Workable's Evaluation tab within 3 business days.",
-  "Pending HR Review Feedback": "The HR Review date has passed. The HR feedback is due in Workable's Evaluation tab within 3 business days.",
-  "Offer Declined": "The candidate declined the offer. Only possible from the offer stage (Filled). The headcount leaves Filled if no other candidate is still in the offer.",
+  "Offer Declined": "The candidate declined the offer. Available once the offer has been requested (Filled).",
   "Keep Warm / Hold": "Paused: not moving forward right now, but not closed either.",
 };
 const CANDIDATE_OFFER_STEP_PREFIX = (name) => `${name}'s offer step changed from `;
@@ -6034,36 +6022,24 @@ function candidateTreePath(p, c){
 // pasos, Hired, Placed (automatico) y las salidas en todos los niveles. Si el candidato esta en un tipo
 // que este req ya no usa, se agrega al final para que su camino actual siga visible.
 function candidateStatusTreeNodes(p, c, levelKey){
-  const tone = (s)=> STATUS_META[candidateStatusTone(s)].color;
-  const rounds = interviewRoundSlots(p);
-  if(isInterviewCandidateStatus(c.status) && !rounds.some(r=> r.type === c.status)) rounds.push({type:c.status, interviewer:"", idx:null});
-  const roundLabel = (r)=> r.idx != null ? `Round ${r.idx+1} · ${statusLabel(r.type)}` : statusLabel(r.type);
-  const roundHint = (r)=> interviewRoundHint(p, r.type, r.idx);
-  // Id del nodo: el tipo para la primera ronda de ese tipo (asi el camino actual del candidato, que solo
-  // guarda el tipo, se resalta ahi) y "tipo#n" para las repetidas.
-  const roundId = (prefix, r)=> prefix + r.type + ((r.idx != null && rounds.find(x=> x.type === r.type) !== r) ? "#" + r.idx : "");
-  // 2026-12-01 (Fill Date = Offer Request): el texto del candidato en Filled decia "already accepted
-  // the offer (Fill Date logged)"; con el modelo del skill, Filled = el hiring manager ya pidio la
-  // oferta. Mismo candado: con la oferta pedida ya no se vuelve a una ronda de entrevistas, si se cae
-  // se usa una salida (18-slas.md: "Si el candidato rechaza la oferta (Offer Declined), queda fuera").
-  const inOfferOrLater = c.status === "Filled" || c.status === "Hired";
-  const pastOfferLock = inOfferOrLater
-    ? (c.status === "Hired"
-        ? "Not available: this candidate already signed the contract (Hired). If it fell through, use an exit below."
-        : "Not available: the hiring manager already requested this candidate's offer (Filled, Fill Date logged). If it fell through, use an exit below.")
-    : null;
-  const exits = ()=> [
+  // 2026-12-02 (Nicolas): el arbol es una cadena lineal, en el orden de las rondas del rol:
+  // Hiring Manager Review -> Ronda 1 -> Ronda 2 -> ... -> Filled (Offers) -> pasos de la oferta -> Hired -> Placed.
+  // Cada paso abre SOLO el paso siguiente, y sus salidas son "Exit the process from this step": solo las que
+  // aplican en ESE paso. Offer Declined solo se puede declarar desde Filled (con la oferta pedida).
+  const stepExits = ()=> [
     {kind:"sep"},
-    {kind:"label", label:"Exit the process (from any step)"},
-    // Offer Declined solo existe en la etapa de oferta (Filled): no se ofrece desde una etapa anterior.
-    ...CANDIDATE_EXIT_STATUSES.filter(s=> s !== "Offer Declined" || c.status === "Filled").map(s=>({id:"exit:"+s, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s})),
+    {kind:"label", label:"Exit the process from this step"},
+    ...["Rejected","Withdrawn","Keep Warm / Hold"].map(s=>({id:"exit:"+s, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s})),
   ];
-  const statusNode = (id, s, extra={})=> ({id, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s,
-    disabled: !!pastOfferLock, disabledHint: pastOfferLock, ...extra});
-  // 2026-12-01: antes los pasos ANTERIORES a "Offer accepted" se bloqueaban en cuanto habia Fill Date
-  // ("Already past this step: the Fill Date (offer accepted) is logged"). Con Fill Date = Offer Request
-  // (el PRIMER paso), la Fill Date no deja ningun paso atras: los 5 quedan disponibles mientras el
-  // candidato este en Filled ("se pueden saltar pasos", 18-slas.md).
+  const offerExits = ()=> [
+    {kind:"sep"},
+    {kind:"label", label:"Exit the process from this step"},
+    {id:"exit:Rejected", label:statusLabel("Rejected"), hint:CANDIDATE_TREE_HINTS["Rejected"], color:tone("Rejected"), kind:"status", value:"Rejected"},
+    {id:"exit:Offer Declined", label:statusLabel("Offer Declined"), hint:CANDIDATE_TREE_HINTS["Offer Declined"], color:tone("Offer Declined"), kind:"status", value:"Offer Declined",
+      disabled: c.status !== "Filled" && c.status !== "Offer Declined",
+      disabledHint: (c.status === "Filled" || c.status === "Offer Declined") ? null : "Available only once the offer has been requested (Filled). Before that, the candidate is still in the interview rounds."},
+    {id:"exit:Keep Warm / Hold", label:statusLabel("Keep Warm / Hold"), hint:CANDIDATE_TREE_HINTS["Keep Warm / Hold"], color:tone("Keep Warm / Hold"), kind:"status", value:"Keep Warm / Hold"},
+  ];
   const offerLevel = ()=>{
     return {head: "Filled: offer stage (steps can be skipped)", nodes: [
       ...CANDIDATE_OFFER_STEPS.map((s)=>{
@@ -6076,47 +6052,51 @@ function candidateStatusTreeNodes(p, c, levelKey){
       }),
       {kind:"sep"},
       {id:"hired", label:statusLabel("Hired"), hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"hired",
-        // Solo desde la etapa de oferta (el contrato siempre viene despues de pedir la oferta),
-        // mismo espiritu que el gate de Placed en updateCandidateStatus(): nunca saltar desde una
-        // entrevista directo a un hito de cierre.
+        // Solo desde la etapa de oferta (el contrato siempre viene despues de pedir la oferta).
         disabled: !(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired"),
         disabledHint: (CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired") ? null : "Move this candidate to Filled (the offer stage) first.",
         children: ()=>({head: "After the contract is signed", nodes: [
           {id:"placed", label:statusLabel("Placed"), hint:CANDIDATE_TREE_HINTS["Placed"], color:STATUS_META.within.color, kind:"auto", disabled:true, disabledHint:CANDIDATE_TREE_HINTS["Placed"]},
-          ...exits(),
         ]})},
-      // 2026-12-02 (Nicolas: "sigo sin ver offer declined en el arbol"): dentro de la etapa de oferta
-      // (Filled) siempre se ofrece Offer Declined, aunque el candidato todavia no este en Filled al abrir
-      // el menu desde una entrevista (el filtro de exits() miraba el status actual y lo ocultaba).
-      { kind:"sep" },
-      { kind:"label", label:"Exit the process (from any step)" },
-      ...CANDIDATE_EXIT_STATUSES.map(s=>({id:"exit:"+s, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s})),
+      ...offerExits(),
     ]};
   };
-  const afterInterviewLevel = (t)=>({head: `After ${statusLabel(t)}`, nodes: [
-    {kind:"label", label:"Another round (any of this role's rounds, in any order)"},
-    ...rounds.map(u=> statusNode(roundId("round:", u), u.type, {label: roundLabel(u), roundIdx: u.idx, hint: roundHint(u), ...(u.type===t ? {tag:"again"} : {})})),
-    {kind:"sep"},
-    {kind:"label", label:"Selected"},
-    // 2026-12-01: kind "enterOffer" (antes "offerStep" con value "Offer request", que pasaba por el
-    // estado viejo "Offer Request"): entra a Filled pidiendo la Fill Date, ver enterCandidateOfferStage().
-    // 2026-12-02: statusLabel("Filled") ("Filled (Offers)"), mismo nombre que el estado del rol.
-    {id:"filled", label:statusLabel("Filled"), hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"enterOffer", value:"Offer request",
-      disabled: c.status === "Hired", disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : null,
-      children: offerLevel},
-    ...exits(),
-  ]});
+  const tone = (s)=> STATUS_META[candidateStatusTone(s)].color;
+  const rounds = interviewRoundSlots(p);
+  if(isInterviewCandidateStatus(c.status) && !rounds.some(r=> r.type === c.status)) rounds.push({type:c.status, interviewer:"", idx:null});
+  const treeRounds = rounds.filter(r=> r.type);
+  const roundLabel = (r)=> r.idx != null ? `Round ${r.idx+1} · ${statusLabel(r.type)}` : statusLabel(r.type);
+  const roundHint = (r)=> interviewRoundHint(p, r.type, r.idx);
+  // Id del nodo: el tipo para la primera ronda de ese tipo (asi el camino actual del candidato, que solo
+  // guarda el tipo, se resalta ahi) y "tipo#n" para las repetidas.
+  const roundId = (prefix, r)=> prefix + r.type + ((r.idx != null && rounds.find(x=> x.type === r.type) !== r) ? "#" + r.idx : "");
+  // Candado de Filled/Hired: con la oferta pedida ya no se vuelve a una ronda de entrevistas.
+  const inOfferOrLater = c.status === "Filled" || c.status === "Hired";
+  const pastOfferLock = inOfferOrLater
+    ? (c.status === "Hired"
+        ? "Not available: this candidate already signed the contract (Hired). If it fell through, use an exit below."
+        : "Not available: the hiring manager already requested this candidate's offer (Filled, Fill Date logged). If it fell through, use an exit below.")
+    : null;
+  const statusNode = (id, s, extra={})=> ({id, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s,
+    disabled: !!pastOfferLock, disabledHint: pastOfferLock, ...extra});
+  const filledNode = {id:"filled", label:statusLabel("Filled"), hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"enterOffer", value:"Offer request",
+    disabled: c.status === "Hired", disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : null,
+    children: offerLevel};
+  // Paso k de la cadena: la ronda k (en orden); despues de la ultima ronda viene Filled (Offers).
+  const nodeFor = (k)=>{
+    if(k >= treeRounds.length) return filledNode;
+    const r = treeRounds[k];
+    return statusNode(roundId("iv:", r), r.type, {label: roundLabel(r), roundIdx: r.idx, hint: roundHint(r),
+      children: ()=>({head: `After ${roundLabel(r)}`, nodes: [nodeFor(k+1), ...stepExits()]})});
+  };
   if(levelKey === "root"){
-    return {head: `Current: ${candidateStatusDisplay(p, c)}`, nodes: [
-      statusNode("hmr", "Hiring Manager Review", {children: ()=>({head: "After Hiring Manager Review: this role's interview rounds, in order", nodes: [
-        ...rounds.map(r=> statusNode(roundId("iv:", r), r.type, {label: roundLabel(r), roundIdx: r.idx, hint: roundHint(r), children: ()=> afterInterviewLevel(r.type)})),
-        ...exits(),
-      ]})}),
-      ...exits(),
-    ]};
+    const hmrNode = statusNode("hmr", "Hiring Manager Review", {
+      children: ()=>({head: "After Hiring Manager Review", nodes: [nodeFor(0), ...stepExits()]})});
+    return {head: `Current: ${candidateStatusDisplay(p, c)}`, nodes: [hmrNode]};
   }
   return {head:"", nodes:[]};
 }
+
 // --- Comportamiento del menu (paneles flotantes, hover + click + teclado) ---
 // Hover-only habria dejado fuera a touch y teclado (Nicolas lo usa con mouse, pero la regla del
 // archivo es que nada dependa de un solo tipo de input): cada nivel tambien se abre con click en
@@ -13248,36 +13228,7 @@ async function saveCandidateStartDate(p, candidateId){
 // salta solo a Placed: le falta el contrato firmado (ver saveCandidateHireDate(), que llama esto
 // de nuevo apenas se loguea, para que ese caso se resuelva en el mismo clic).
 let justPlacedNotifications = [];
-// 2026-12-02 (skill, 06-tracker.md): el unico cambio de estado de candidato que hace el tracker solo. Cuando la
-// fecha de una entrevista ya paso, el candidato pasa de "<tipo>" a "Pending <tipo> Feedback". Se escribe en la
-// hoja (mismo camino que cualquier cambio de status) y queda una entrada en Activity con autor "Tracker (automatic)".
-const pendingTransitionDone = new Set();
-async function applyPendingFeedbackTransitions(){
-  if(publicAccessMode || !isConnected()) return;
-  const today = localTodayStr();
-  for(const p of POSITIONS){
-    for(const c of (p.batchCandidates||[])){
-      const pending = pendingFeedbackStatusFor(c.status);
-      if(!pending || !c.interviewDate || c.interviewDate >= today || pendingTransitionDone.has(c.id)) continue;
-      pendingTransitionDone.add(c.id);
-      const prev = c.status;
-      c.status = pending;
-      try {
-        await graphUpdateBatchCandidateField(c.id, "Status", pending);
-      } catch(err){
-        c.status = prev;
-        pendingTransitionDone.delete(c.id);
-        console.error("Could not move the candidate to pending feedback (will retry on next load):", err);
-        continue;
-      }
-      try { await graphAppendHistorial(p.id, p.title, `${c.name}'s status changed from ${prev} to ${pending}.`, "Tracker (automatic)", "action"); }
-      catch(err){ console.error("Pending feedback status saved, but its Activity entry failed (non-fatal):", err); }
-    }
-  }
-  if(typeof renderPositions === "function") renderPositions();
-}
 async function checkArrivedStartDates(){
-  await applyPendingFeedbackTransitions();
   const today = localTodayStr();
   for(const p of POSITIONS){
     if(p.status !== "Hired" || AUTO_STATUS_LOCKED.includes(p.status)) continue;
@@ -16075,10 +16026,6 @@ function mergeBatchCandidates(positions, bcHeaders, bcRows){
       cvLink: row[bIdx("CV Link")] || null,
       addedBy: row[bIdx("Added By")] || null,
       addedDate: excelValToDateStr(row[bIdx("Added Date")]),
-      // Entrevista agendada (columnas Interview Type / Interview Date de BatchCandidatesTable). Cuando la
-      // fecha ya paso, applyPendingFeedbackTransitions() pasa el candidato a "Pending [tipo] Feedback".
-      interviewType: row[bIdx("Interview Type")] || null,
-      interviewDate: excelValToDateStr(row[bIdx("Interview Date")]) || null,
       // Columna nueva/opcional (ver applyPlacedCandidate()) - que headcount REAL cerro este
       // candidato, cuando difiere del req donde se logueo el batch (Headcount Group). idx() da
       // -1 si el Excel real todavia no tiene la columna, degrada a null.
@@ -17167,7 +17114,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.32";
+const APP_VERSION = "2026-12-02.33";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
