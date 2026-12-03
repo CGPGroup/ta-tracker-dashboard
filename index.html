@@ -1934,6 +1934,14 @@
   }
   .cand-tree-item:hover, .cand-tree-item.active, .cand-tree-item:focus { background: var(--surface-2); }
   .cand-tree-item.on-path { background: rgba(var(--brand-rgb),0.08); }
+  /* 2026-12-02 (Nicolas): opciones como chips, mismo lenguaje que las listas del arbol de estados. */
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .chip-btn { font: inherit; font-size: 12.5px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+  .chip-btn:hover { background: var(--surface-2); }
+  .chip-btn[aria-pressed="true"], .hg-chip:focus-visible { border-color: var(--brand); background: rgba(var(--brand-rgb),0.12); color: var(--brand); }
+  .chip-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .cand-tree-item .cti-date { margin-left: auto; font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); }
+  .cand-tree-item .cti-date:disabled { opacity: .5; }
   .cand-tree-item.current { box-shadow: inset 3px 0 0 var(--brand); }
   .cand-tree-item.disabled { cursor: not-allowed; color: var(--text-muted); }
   .cand-tree-item .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-top: 5px; }
@@ -3462,6 +3470,7 @@ const STATUS_SUBTITLE_IS_ALIAS = new Set([]);
 // "Hired": "Placed" se quito: "Hired" se muestra como "Hired", "Placed" como "Placed", ambos son
 // valores reales. statusLabel() sigue siendo la regla para cualquier lugar nuevo.
 const STATUS_DISPLAY = {
+  "Offer Rescinded": "Offer Rescinded (client)",
   // 2026-12-01 (v3.12, ver STATUS_ORDER): aqui vivia "Intake Pending": "Intake Held" (la reunion ya
   // sostenida). El estado ya no existe: se fundio en "Intake Meeting", que se muestra tal cual. Las
   // entradas viejas de Activity que dicen "to Intake Held" se siguen reconociendo como la entrada a
@@ -5486,7 +5495,7 @@ function interviewRoundFor(p, type, idx){
 }
 // Status de candidato que NO son una ronda de entrevista (el envio, la oferta, el cierre y las salidas).
 // Todo lo demas guardado en c.status es una ronda (uno de los 4 tipos).
-const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Offer Declined","Keep Warm / Hold"];
+const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Offer Declined","Offer Rescinded","Keep Warm / Hold"];
 function isInterviewCandidateStatus(status){
   return !!status && !NON_INTERVIEW_CANDIDATE_STATUSES.includes(status);
 }
@@ -5499,7 +5508,7 @@ function batchCandidateStatusOptions(p){
   return [
     {value:"Hiring Manager Review", label:"Hiring Manager Review"},
     ...interviewRoundSlots(p).map(r=>({value:`__round__:${r.idx}`, label:`Round ${r.idx+1} · ${r.type}${r.interviewer ? ` · ${r.interviewer}` : ""}`})),
-    ...["Rejected","Withdrawn","Offer Declined","Keep Warm / Hold"].map(s=>({value:s, label:statusLabel(s)})),
+    ...["Rejected","Withdrawn","Offer Declined","Offer Rescinded","Keep Warm / Hold"].map(s=>({value:s, label:statusLabel(s)})),
   ];
 }
 // Tono del punto de color de un status de candidato: cualquier ronda es "within", igual que antes.
@@ -5525,7 +5534,7 @@ const BATCH_CANDIDATE_STATUS_TONE = {
   "Hiring Manager Interview": "within", "Executive Review": "within", "HR Review": "within",
   // "Hired" (2026-11-30): valor automatico nuevo de candidato, contrato firmado (ver
   // saveCandidateHireDate()), mismo tono que Filled/Placed, nunca seleccionable a mano.
-  "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Offer Declined": "out", "Keep Warm / Hold": "risk",
+  "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Offer Declined": "out", "Offer Rescinded": "out", "Keep Warm / Hold": "risk",
 };
 // Mapea el status de un candidato individual al status del REQ que deberia empujar hacia adelante
 // (ver updateCandidateStatus()) - Technical/Hiring/Executive colapsan en un solo "Client Review"
@@ -5872,7 +5881,7 @@ function candidatesGridHtml(p, isView){
 // ============================================================
 // 2026-12-02: aqui vivia CANDIDATE_INTERVIEW_TYPES (las 4 rondas fijas), que nada leia: los 4 tipos
 // viven en INTERVIEW_ROUND_TYPES y cualquier status de ronda se reconoce con isInterviewCandidateStatus().
-const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Offer Declined","Keep Warm / Hold"];
+const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Offer Declined","Offer Rescinded","Keep Warm / Hold"];
 // Toda salida pide una razon (ver promptExitReason()).
 const CANDIDATE_EXIT_REASON_STATUSES = CANDIDATE_EXIT_STATUSES;
 // El valor guardado que vive dentro de la etapa Filled del skill (ver arriba). Era ["Offer Request",
@@ -5906,6 +5915,7 @@ const CANDIDATE_TREE_HINTS = {
   // etapa en la que estaba (candidateHint() lo agrega). Declinar una oferta NO es Withdrawn: es Offer Declined.
   "Withdrawn": "The candidate pulled out of the selection process during the stage they were in.",
   "Offer Declined": "The candidate declined the offer. Available once the offer has been requested (Filled).",
+  "Offer Rescinded": "The client decided not to make the offer to this candidate, for any reason. Available once the offer has been requested (Filled).",
   "Keep Warm / Hold": "Paused: not moving forward right now, but not closed either.",
 };
 const CANDIDATE_OFFER_STEP_PREFIX = (name) => `${name}'s offer step changed from `;
@@ -6046,6 +6056,10 @@ function candidateStatusTreeNodes(p, c, levelKey){
     ...(c.status === "Filled" || c.status === "Offer Declined"
       ? [{id:"exit:Offer Declined", label:statusLabel("Offer Declined"), hint:CANDIDATE_TREE_HINTS["Offer Declined"], color:tone("Offer Declined"), kind:"status", value:"Offer Declined"}]
       : []),
+    // Offer Rescinded (client): el cliente decide no hacer la oferta. Tambien solo desde Filled.
+    ...(c.status === "Filled" || c.status === "Offer Rescinded"
+      ? [{id:"exit:Offer Rescinded", label:statusLabel("Offer Rescinded"), hint:CANDIDATE_TREE_HINTS["Offer Rescinded"], color:tone("Offer Rescinded"), kind:"status", value:"Offer Rescinded"}]
+      : []),
     {id:"exit:Keep Warm / Hold", label:statusLabel("Keep Warm / Hold"), hint:CANDIDATE_TREE_HINTS["Keep Warm / Hold"], color:tone("Keep Warm / Hold"), kind:"status", value:"Keep Warm / Hold"},
   ];
   const offerLevel = ()=>{
@@ -6059,14 +6073,20 @@ function candidateStatusTreeNodes(p, c, levelKey){
         return {id:"step:"+s, label:s, hint, color:STATUS_META.within.color, kind:"offerStep", value:s, disabled:!!disabledHint, disabledHint};
       }),
       {kind:"sep"},
+      // Contract rejected: el candidato no firma. Sale de la etapa de oferta, igual que Hired (contrato firmado).
+      {id:"contractRejected", label:"Contract rejected", hint:"The candidate did not sign the contract. Logged as Offer Declined with a reason.", color:tone("Offer Declined"), kind:"status", value:"Offer Declined",
+        disabled: !CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status), disabledHint: "Available once the offer is at the offer stage (Filled)."},
       {id:"hired", label:statusLabel("Hired"), hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"hired",
+        dateKind:"hire", dateValue:c.hireDate || "", dateMin:c.fillDate || "", dateMax:localTodayStr(),
         // Solo desde la etapa de oferta (el contrato siempre viene despues de pedir la oferta).
         disabled: !(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired"),
         disabledHint: (CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired") ? null : "Move this candidate to Filled (the offer stage) first.",
         children: ()=>({head: "After the contract is signed", nodes: [
+          {id:"startDate", label:"Start Date", hint:"The candidate's first day. When it arrives, the candidate moves to Placed on their own.", color:STATUS_META.within.color, kind:"dateOnly",
+            dateKind:"start", dateValue:c.startDate || "", dateMin:c.hireDate || "", disabled: !(c.status === "Hired" || c.status === "Placed"), disabledHint:"Set the Hire Date (contract signed) first."},
           {id:"placed", label:statusLabel("Placed"), hint:CANDIDATE_TREE_HINTS["Placed"], color:STATUS_META.within.color, kind:"auto", disabled:true, disabledHint:CANDIDATE_TREE_HINTS["Placed"],
             children: ()=>({head: "After Placed", nodes: [
-              {id:"started", label:"Started", hint:"The candidate showed up and started the job, confirmed by the Start Date.", color:STATUS_META.within.color, kind:"auto", disabled:true, disabledHint:"Confirmed by the Start Date on the candidate's row. Nothing to choose here."},
+              {id:"started", label:"Started", hint:"The candidate showed up and started on the Start Date. Logged as a remark.", color:STATUS_META.within.color, kind:"started"},
               {id:"noshow", label:"Did not show up", hint:"The candidate did not show up on the Start Date. Logged as Withdrawn with a reason, and the requisition goes back to Client Review so another candidate can be picked.", color:tone("Withdrawn"), kind:"status", value:"Withdrawn"},
             ]})},
         ]})},
@@ -6092,6 +6112,7 @@ function candidateStatusTreeNodes(p, c, levelKey){
   const statusNode = (id, s, extra={})=> ({id, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s,
     disabled: !!pastOfferLock, disabledHint: pastOfferLock, ...extra});
   const filledNode = {id:"filled", label:statusLabel("Filled"), hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"enterOffer", value:"Offer request",
+    dateKind:"fill", dateValue:c.fillDate || "", dateMax:localTodayStr(),
     disabled: c.status === "Hired", disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : null,
     children: offerLevel};
   // Paso k de la cadena: la ronda k (en orden); despues de la ultima ronda viene Filled (Offers).
@@ -6151,6 +6172,7 @@ function candTreeItemHtml(n, idx, level){
   return `<div class="${cls}" role="menuitem" tabindex="-1" data-idx="${idx}"${n.disabled ? ` aria-disabled="true"` : ""}${n.children ? ` aria-haspopup="menu"` : ""}>
     <span class="dot" style="background:${n.color || "var(--neutral)"};"></span>
     <span class="cti-body"><span class="cti-label">${escapeHtml(n.label)}</span>${isCurrent ? `<span class="cti-tag">current</span>` : (n.tag ? `<span class="cti-tag">${escapeHtml(n.tag)}</span>` : "")}${hint ? `<span class="cti-hint">${escapeHtml(hint)}</span>` : ""}</span>
+    ${n.dateKind ? candTreeDateInputHtml(n) : ""}
     ${n.children ? `<button type="button" class="cti-caret" tabindex="-1" aria-label="Show what comes after ${escapeHtml(n.label)}">▸</button>` : ""}
   </div>`;
 }
@@ -6206,7 +6228,15 @@ function candTreeOpenPanel(level, def, anchorEl){
     const deeperOpen = candTree.panels.length > level + 1;
     candTree.hoverTimer = setTimeout(()=> candTreeActivate(level, idx, {openChild:true}), deeperOpen ? 170 : 60);
   });
+  // El calendario del nodo: elegir fecha guarda; clic en el campo no elige el paso.
+  el.addEventListener("change", (e)=>{
+    const inp = e.target.closest && e.target.closest(".cti-date");
+    if(!inp || !candTree) return;
+    const item = inp.closest(".cand-tree-item");
+    if(item) candTreePickDate(def.nodes[+item.dataset.idx], inp.value);
+  });
   el.addEventListener("click", (e)=>{
+    if(e.target.closest(".cti-date")) return;
     const item = e.target.closest(".cand-tree-item");
     if(!item) return;
     const idx = +item.dataset.idx;
@@ -6214,6 +6244,7 @@ function candTreeOpenPanel(level, def, anchorEl){
     clearTimeout(candTree.hoverTimer);
     // La flecha (o un item deshabilitado que igual tiene hijos) solo ABRE el siguiente nivel, nunca
     // elige: es el camino para touch, donde no hay hover.
+    if(n.kind === "dateOnly") return; // Start Date: solo el calendario, no elige un paso
     if(e.target.closest(".cti-caret") || (n.disabled && n.children)){
       candTreeActivate(level, idx, {openChild:true, focusChild:true});
       return;
@@ -6321,7 +6352,40 @@ async function candTreePick(n){
   } else if(n.kind === "hired"){
     if(c.status === "Hired") return;
     await promptCandidateMilestoneDate(p, c, "hire");
+  } else if(n.kind === "started"){
+    await logCandidateStarted(p, c);
   }
+}
+// 2026-12-02 (Nicolas): calendario dentro del arbol de estados. Elegir una fecha guarda directo:
+// Fill Date (pedir la oferta), Hire Date (contrato firmado), Start Date (llega y pasa a Placed solo).
+async function candTreePickDate(n, dateStr){
+  if(!candTree || !dateStr) return;
+  const {p, c} = candTree;
+  closeCandidateStatusTree();
+  if(n.dateKind === "fill") await enterCandidateOfferStage(p, c, dateStr);
+  else if(n.dateKind === "hire") await promptCandidateMilestoneDate(p, c, "hire", dateStr);
+  else if(n.dateKind === "start") await saveCandidateStartDate(p, c.id, dateStr);
+}
+function candTreeDateInputHtml(n){
+  const attrs = [
+    n.dateValue ? `value="${escapeHtml(n.dateValue)}"` : "",
+    n.dateMin ? `min="${escapeHtml(n.dateMin)}"` : "",
+    n.dateMax ? `max="${escapeHtml(n.dateMax)}"` : "",
+    n.disabled ? "disabled" : "",
+  ].filter(Boolean).join(" ");
+  return `<input type="date" class="cti-date" data-date-kind="${escapeHtml(n.dateKind)}" aria-label="${escapeHtml(n.label)} date" ${attrs}>`;
+}
+// 2026-12-02 (Nicolas): "Started" en Placed. No cambia el estado: queda como remark del candidato y en Activity.
+async function logCandidateStarted(p, c){
+  const author = currentAuthorName();
+  const text = `${CANDIDATE_NOTE_PREFIX(c.name)}Started on the Start Date (${c.startDate || localTodayStr()}).`;
+  p.extra = p.extra || [];
+  p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"candidateNote", author, text});
+  if(isConnected()){
+    try { await graphAppendHistorial(p.id, p.title, text, author, "candidateNote"); }
+    catch(err){ console.error("Could not save the started note (non-fatal):", err); }
+  }
+  renderDetailModal();
 }
 // ENTRAR A LA OFERTA (2026-12-01, fusion de Offer Request dentro de Filled + Fill Date = Offer
 // Request, ver STATUS_ORDER). 18-slas.md: "Filled | El hiring manager pide la oferta (Offer Request)"
@@ -6335,7 +6399,7 @@ async function candTreePick(n){
 //      Filled con esa fecha. Cancelar no cambia nada.
 // Antes esto era updateCandidateStatus(...,"Offer Request") (sin fecha) y la Fill Date se pedia recien
 // en "Offer accepted": el TTF terminaba en la aceptacion, no en el Offer Request como dice el skill.
-async function enterCandidateOfferStage(p, c){
+async function enterCandidateOfferStage(p, c, presetDate){
   if(c.status === "Hired" || c.status === "Placed") return false;
   if(!c.targetPositionId && p.headcountGroup){
     const groupKey = p.headcountGroup + "\u0000" + p.recruiter;
@@ -6352,7 +6416,7 @@ async function enterCandidateOfferStage(p, c){
       await waitForEditFieldModalClosed();
     }
   }
-  return await promptCandidateMilestoneDate(p, c, "fill");
+  return await promptCandidateMilestoneDate(p, c, "fill", presetDate);
 }
 function waitForEditFieldModalClosed(){
   return new Promise(resolve=>{
@@ -6404,8 +6468,16 @@ async function setCandidateOfferStep(p, c, step){
 // campo, y la guarda con la MISMA funcion que usa el input de la fila del candidato (mismas
 // validaciones: nunca futura, nunca antes de la fecha anterior, mismo avance del req). Resuelve
 // true solo si de verdad quedo guardada.
-function promptCandidateMilestoneDate(p, c, which){
+function promptCandidateMilestoneDate(p, c, which, presetDate){
   const isFill = which === "fill";
+  // 2026-12-02: con fecha ya elegida en el calendario del arbol de estados, se guarda directo (sin modal).
+  if(presetDate){
+    return (async ()=>{
+      if(isFill) await saveCandidateFillDate(p, c.id, presetDate);
+      else await saveCandidateHireDate(p, c.id, presetDate);
+      return isFill ? c.fillDate === presetDate : c.hireDate === presetDate;
+    })();
+  }
   return new Promise(resolve=>{
     let settled = false;
     // 2026-12-01 (Fill Date = Offer Request, 18-slas.md): antes "Offer Accepted: <nombre>" / "the day
@@ -8294,7 +8366,7 @@ function renderKpis(){
   const OFFER_STAGE_FOR_WITHDRAWAL = ["Filled", "Offer Request"];
   // Declinar la oferta (Offer Declined) solo existe en la etapa de oferta, asi que siempre entra al card.
   const postOfferWithdrawnOf = (p)=> (p.batchCandidates||[]).filter(c=>{
-    if(c.status === "Offer Declined") return true;
+    if(c.status === "Offer Declined" || c.status === "Offer Rescinded") return true;
     if(c.status !== "Withdrawn") return false;
     const stage = withdrawalStageOf(p, c);
     return stage ? OFFER_STAGE_FOR_WITHDRAWAL.includes(stage) : !!(c.fillDate || c.offerSubStatus);
@@ -9959,8 +10031,9 @@ function renderDetailModal(){
   const inviteBlockHtml = (canManageAccess && inviteOptions.length) ? `
     <div class="invite-block">
       <div class="fact-label" title="The person you invite can edit this requisition, and it counts toward their workload too. ${escapeHtml(peopleOwner)} stays the assigned recruiter.">Invite A Recruiter To Help</div>
+      <div class="chip-row invite-chips" role="group" aria-label="Recruiters you can invite">${inviteOptions.map(n=>`<button type="button" class="chip-btn invite-chip" data-name="${escapeHtml(n)}" aria-pressed="false">${escapeHtml(n)}</button>`).join("") || `<span class="panel-sub">Nobody left to invite.</span>`}</div>
       <div class="invite-control">
-        <select id="inviteRecruiterSelect" aria-label="Recruiter to invite to help on this requisition">
+        <select id="inviteRecruiterSelect" hidden aria-label="Recruiter to invite to help on this requisition">
           <option value="" selected disabled>${peopleInvitees.length ? "Choose another recruiter…" : "Nobody invited yet. Choose a recruiter…"}</option>
           ${inviteOptions.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
         </select>
@@ -10416,11 +10489,9 @@ function renderDetailModal(){
     : (isView ? "" : `
     <div class="hg-name is-empty">Not set</div>
     <p class="panel-sub hg-note">This requisition has no other headcount group. If you need to add it to one, use the controls below. Only for several headcounts of the same role (same hiring manager, one working job): give each of them the same label, and every candidate submitted on one of them is shared with all of them.</p>
-    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px;">
-      <select id="hgLinkSelect" class="fact-date-input" style="min-width:220px;"><option value="">Link to an existing headcount group…</option>${[...new Set(POSITIONS.map(x=>x.headcountGroup).filter(Boolean))].sort().map(g=>`<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("")}</select>
-      <button type="button" class="fact-edit-link" id="hgLinkBtn">Link</button>
-      ${hgEditBtnHtml}
-    </div>`);
+    <div class="fact-label" style="margin-top:8px;">Link to an existing group</div>
+    <div class="chip-row" role="group" aria-label="Link to an existing headcount group">${[...new Set(POSITIONS.map(x=>x.headcountGroup).filter(Boolean))].sort().map(g=>`<button type="button" class="chip-btn hg-chip" data-hg="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join("") || `<span class="panel-sub">No other headcount group exists yet.</span>`}</div>
+    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px;">${hgEditBtnHtml}</div>`);
   // CANDIDATES SUBMITTED (2026-12-01): reemplaza a "Submission Batches". Skill
   // irth-solutions-recruiting-workflows v3.0: los batches y follow-up batches ya no existen, "ahora se
   // envia de a uno" (SKILL.md, "Lo que ya no existe"; 18-slas.md, "Envios continuos"). Nombre de la
@@ -10546,6 +10617,16 @@ function renderDetailModal(){
   const inviteSelectEl = document.getElementById("inviteRecruiterSelect");
   const inviteBtnEl = document.getElementById("inviteRecruiterBtn");
   inviteSelectEl?.addEventListener("change", ()=>{ if(inviteBtnEl) inviteBtnEl.disabled = !inviteSelectEl.value; });
+  // Chips: el chip solo elige a la persona; el boton Invite es el que da acceso (confirmacion explicita).
+  document.querySelectorAll(".invite-chip").forEach(chip=> chip.addEventListener("click", ()=>{
+    const name = chip.dataset.name || "";
+    const already = chip.getAttribute("aria-pressed") === "true";
+    document.querySelectorAll(".invite-chip").forEach(ch=> ch.setAttribute("aria-pressed", "false"));
+    if(!inviteSelectEl) return;
+    inviteSelectEl.value = already ? "" : name;
+    if(!already) chip.setAttribute("aria-pressed", "true");
+    inviteSelectEl.dispatchEvent(new Event("change"));
+  }));
   inviteBtnEl?.addEventListener("click", ()=>{
     const name = inviteSelectEl ? inviteSelectEl.value : "";
     if(!name) return;
@@ -10580,8 +10661,9 @@ function renderDetailModal(){
     document.getElementById("heroLogAnswersBtn")?.addEventListener("click", ()=> openQuestionnaireAnswersModal(p));
     document.getElementById("logQuestionnaireAnswersBtn")?.addEventListener("click", ()=> openQuestionnaireAnswersModal(p));
     wireInterviewRoundsEditor(p);
-    document.getElementById("hgLinkBtn")?.addEventListener("click", async ()=>{
-      const val = document.getElementById("hgLinkSelect")?.value || "";
+    // 2026-12-02: cada grupo existente es un chip; un clic lo vincula (ver el bloque de chips en el recuadro).
+    document.querySelectorAll(".hg-chip").forEach(chip=> chip.addEventListener("click", async ()=>{
+      const val = chip.dataset.hg || "";
       if(!val) return;
       p.headcountGroup = val;
       if(isConnected()) await graphUpdatePositionFieldByHeader(p.id, "Headcount Group", val);
@@ -10589,7 +10671,7 @@ function renderDetailModal(){
       renderDetailModal();
       renderPositions();
       renderKpis();
-    });
+    }));
     document.getElementById("editHeadcountGroupBtn")?.addEventListener("click", ()=>{
       openEditFieldModal({
         title: "Edit Headcount Group",
@@ -12644,7 +12726,7 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     // chequeos previos) -> su headcount (el elegido, o este mismo req sin grupo) sale de Filled si ningun
     // OTRO candidato suyo sigue en la oferta, y su Fill Date se borra: era la del Offer Request de ESTE
     // candidato, y el TTF tiene que volver a terminar en el Offer Request que de verdad llene el req.
-    if((newStatus === "Rejected" || newStatus === "Withdrawn" || newStatus === "Offer Declined") && CANDIDATE_OFFER_STAGE_STATUSES.includes(prevStatus)){
+    if((newStatus === "Rejected" || newStatus === "Withdrawn" || newStatus === "Offer Declined" || newStatus === "Offer Rescinded") && CANDIDATE_OFFER_STAGE_STATUSES.includes(prevStatus)){
       const tp = c.targetPositionId ? POSITIONS.find(x=>x.id===c.targetPositionId) : p;
       const anotherInOffer = tp && (tp.batchCandidates||[]).some(x=> x.id!==c.id && !x.closedForPositionId && CANDIDATE_OFFER_STAGE_STATUSES.includes(x.status));
       if(tp && !AUTO_STATUS_LOCKED.includes(tp.status) && tp.status === "Filled" && !anotherInOffer){
@@ -13161,9 +13243,10 @@ async function saveCandidateHireDate(p, candidateId, dateOverride){
 // "Start Date" (BatchCandidatesTable, que ya existia y ya significaba esto; y PositionsTable, columna
 // NUEVA, por header en vez de letra fija) en lugar de c.hireDate/p.hire/columna K, que pasaron a
 // ser el contrato firmado (ver saveCandidateHireDate() arriba).
-async function saveCandidateStartDate(p, candidateId){
+async function saveCandidateStartDate(p, candidateId, dateOverride){
   const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
-  const input = document.querySelector(`.candidateStartDateInput[data-candidate-id="${cssEscape(candidateId)}"]`);
+  // 2026-12-02: dateOverride lo usa el calendario del arbol de estados (ver candTreePickDate()).
+  const input = dateOverride ? {value: dateOverride} : document.querySelector(`.candidateStartDateInput[data-candidate-id="${cssEscape(candidateId)}"]`);
   if(!c || !input) return;
   if(!input.value){
     // Mismo fix/razon que saveCandidateFillDate(), ver ese comentario (BUG REAL 2026-10-13).
@@ -17127,7 +17210,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.34";
+const APP_VERSION = "2026-12-02.35";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
