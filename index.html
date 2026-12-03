@@ -1949,6 +1949,8 @@
   .cand-tree-item .cti-date { flex-basis: 100%; margin-left: 0; }
   .cand-tree-item .cti-date { margin-left: auto; font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); }
   .cand-tree-item .cti-date:disabled { opacity: .5; }
+  /* Los nodos con calendario no muestran la flechita ▸ (el siguiente nivel se abre igual al pasar el cursor). */
+  .cand-tree-item .cti-date ~ .cti-caret { display: none; }
   .cand-tree-item.current { box-shadow: inset 3px 0 0 var(--brand); }
   .cand-tree-item.disabled { cursor: not-allowed; color: var(--text-muted); }
   .cand-tree-item .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-top: 5px; }
@@ -17316,7 +17318,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.47";
+const APP_VERSION = "2026-12-02.48";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
