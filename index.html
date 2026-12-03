@@ -1940,6 +1940,12 @@
   .chip-btn:hover { background: var(--surface-2); }
   .chip-btn[aria-pressed="true"], .hg-chip:focus-visible { border-color: var(--brand); background: rgba(var(--brand-rgb),0.12); color: var(--brand); }
   .chip-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .cand-tree-panel { min-width: 320px; }
+  .cand-tree-item { flex-wrap: wrap; }
+  .cand-tree-item .cti-body { flex: 1 1 200px; min-width: 0; }
+  /* Drop-downs con forma de chip (rondas y grupo de headcount). Siguen siendo listas desplegables. */
+  .ir-type, #hgLinkSelect { border-radius: 999px; padding: 4px 12px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: 12.5px; }
+  .cand-tree-item .cti-date { flex-basis: 100%; margin-left: 0; }
   .cand-tree-item .cti-date { margin-left: auto; font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); }
   .cand-tree-item .cti-date:disabled { opacity: .5; }
   .cand-tree-item.current { box-shadow: inset 3px 0 0 var(--brand); }
@@ -5605,6 +5611,8 @@ function candidateFeedbackCadence(p, c){
 // & SLA Guide debe poder entender esto solo con el tooltip, sin tener que ir a buscar que es
 // "Workable" o por que el tracker no lo sabe de verdad.
 function candidateFeedbackChipHtml(p, c){
+  // 2026-12-02 (Nicolas): quitado de la tarjeta ("No feedback note in Nd"). El seguimiento del feedback es trabajo del reclutador.
+  return "";
   const f = candidateFeedbackCadence(p, c);
   if(!f.overdue) return "";
   // 2026-12-01 (auditoria contra el skill): decia "Irth's Feedback SLA... Workable's Review tab within
@@ -5804,7 +5812,7 @@ function candidateCardHtml(c, p, isView){
       <div class="cand-card-meta">
         <span title="The day this candidate was submitted to the hiring manager in Workable.">Submitted ${submitted ? escapeHtml(submitted) : "(no date)"}</span>
         ${cvHtml}
-        <button type="button" class="fact-edit-link candidateNotesBtn" data-candidate-id="${escapeHtml(c.id)}" data-candidate-name="${escapeHtml(c.name)}" data-position-id="${escapeHtml(p.id)}" title="Remarks about this candidate specifically, grouped here, and also logged in this requisition's own Activity">💬${noteCount ? ` ${noteCount}` : " Remarks"}</button>
+        <button type="button" class="fact-edit-link ${CANDIDATE_EXIT_REASON_STATUSES.includes(c.status) ? "candidateReasonBtn" : "candidateNotesBtn"}" data-candidate-id="${escapeHtml(c.id)}" data-candidate-name="${escapeHtml(c.name)}" data-position-id="${escapeHtml(p.id)}" title="Remarks about this candidate specifically, grouped here, and also logged in this requisition's own Activity">${CANDIDATE_EXIT_REASON_STATUSES.includes(c.status) ? "Reason" : `💬${noteCount ? ` ${noteCount}` : " Remarks"}`}</button>
       </div>
       <div class="cand-card-status">
         ${statusControlHtml}${(()=>{ // 2026-12-02 (Nicolas): la razon de la salida, al lado del estado, para abrirla y leerla.
@@ -6055,6 +6063,7 @@ function candidateStatusTreeNodes(p, c, levelKey){
     {kind:"sep"},
     {kind:"label", label:"Exit the process from this step"},
     {id:"exit:Rejected", label:statusLabel("Rejected"), hint:CANDIDATE_TREE_HINTS["Rejected"], color:tone("Rejected"), kind:"status", value:"Rejected"},
+    {id:"exit:Withdrawn", label:statusLabel("Withdrawn"), hint:CANDIDATE_TREE_HINTS["Withdrawn"], color:tone("Withdrawn"), kind:"status", value:"Withdrawn"},
     // Offer Declined no aparece hasta que el candidato esta en Filled (la oferta fue pedida).
     ...(c.status === "Filled" || c.status === "Offer Declined"
       ? [{id:"exit:Offer Declined", label:statusLabel("Offer Declined"), hint:CANDIDATE_TREE_HINTS["Offer Declined"], color:tone("Offer Declined"), kind:"status", value:"Offer Declined"}]
@@ -6114,15 +6123,21 @@ function candidateStatusTreeNodes(p, c, levelKey){
     : null;
   const statusNode = (id, s, extra={})=> ({id, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s,
     disabled: !!pastOfferLock, disabledHint: pastOfferLock, ...extra});
+  // 2026-12-02 (Nicolas): el arbol no deja elegir pasos que todavia no pasaron. Solo el paso que sigue al
+  // actual (o el actual). Filled solo se abre despues de la ultima ronda (o si no hay rondas).
+  const curPos = c.status === "Hiring Manager Review" ? -1 : treeRounds.findIndex(r=> r.type === c.status);
+  const stepLock = (k)=> (k === curPos || k === curPos + 1) ? null : "Go through the earlier steps first. Each one opens after the step before it.";
+  const offerLock = (inOfferOrLater || treeRounds.length === 0 || curPos === treeRounds.length - 1) ? null : "Go through every interview round first.";
   const filledNode = {id:"filled", label:statusLabel("Filled"), hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"enterOffer", value:"Offer request",
     dateKind:"fill", dateValue:c.fillDate || "", dateMax:localTodayStr(),
-    disabled: c.status === "Hired", disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : null,
+    disabled: c.status === "Hired" || !!offerLock, disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : offerLock,
     children: offerLevel};
   // Paso k de la cadena: la ronda k (en orden); despues de la ultima ronda viene Filled (Offers).
   const nodeFor = (k)=>{
     if(k >= treeRounds.length) return filledNode;
     const r = treeRounds[k];
     return statusNode(roundId("iv:", r), r.type, {label: roundLabel(r), roundIdx: r.idx, hint: roundHint(r),
+      disabled: !!pastOfferLock || !!stepLock(k), disabledHint: pastOfferLock || stepLock(k),
       children: ()=>({head: `After ${roundLabel(r)}`, nodes: [nodeFor(k+1), ...stepExits()]})});
   };
   if(levelKey === "root"){
@@ -10034,9 +10049,8 @@ function renderDetailModal(){
   const inviteBlockHtml = (canManageAccess && inviteOptions.length) ? `
     <div class="invite-block">
       <div class="fact-label" title="The person you invite can edit this requisition, and it counts toward their workload too. ${escapeHtml(peopleOwner)} stays the assigned recruiter.">Invite A Recruiter To Help</div>
-      <div class="chip-row invite-chips" role="group" aria-label="Recruiters you can invite">${inviteOptions.map(n=>`<button type="button" class="chip-btn invite-chip" data-name="${escapeHtml(n)}" aria-pressed="false">${escapeHtml(n)}</button>`).join("") || `<span class="panel-sub">Nobody left to invite.</span>`}</div>
       <div class="invite-control">
-        <select id="inviteRecruiterSelect" hidden aria-label="Recruiter to invite to help on this requisition">
+        <select id="inviteRecruiterSelect" aria-label="Recruiter to invite to help on this requisition">
           <option value="" selected disabled>${peopleInvitees.length ? "Choose another recruiter…" : "Nobody invited yet. Choose a recruiter…"}</option>
           ${inviteOptions.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
         </select>
@@ -10492,9 +10506,10 @@ function renderDetailModal(){
     : (isView ? "" : `
     <div class="hg-name is-empty">Not set</div>
     <p class="panel-sub hg-note">This requisition has no other headcount group. If you need to add it to one, use the controls below. Only for several headcounts of the same role (same hiring manager, one working job): give each of them the same label, and every candidate submitted on one of them is shared with all of them.</p>
-    <div class="fact-label" style="margin-top:8px;">Link to an existing group</div>
-    <div class="chip-row" role="group" aria-label="Link to an existing headcount group">${[...new Set(POSITIONS.map(x=>x.headcountGroup).filter(Boolean))].sort().map(g=>`<button type="button" class="chip-btn hg-chip" data-hg="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join("") || `<span class="panel-sub">No other headcount group exists yet.</span>`}</div>
-    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px;">${hgEditBtnHtml}</div>`);
+    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px;">
+      <select id="hgLinkSelect" aria-label="Link to an existing headcount group"><option value="">Link to an existing group…</option>${[...new Set(POSITIONS.map(x=>x.headcountGroup).filter(Boolean))].sort().map(g=>`<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("")}</select>
+      ${hgEditBtnHtml}
+    </div>`);
   // CANDIDATES SUBMITTED (2026-12-01): reemplaza a "Submission Batches". Skill
   // irth-solutions-recruiting-workflows v3.0: los batches y follow-up batches ya no existen, "ahora se
   // envia de a uno" (SKILL.md, "Lo que ya no existe"; 18-slas.md, "Envios continuos"). Nombre de la
@@ -10620,16 +10635,6 @@ function renderDetailModal(){
   const inviteSelectEl = document.getElementById("inviteRecruiterSelect");
   const inviteBtnEl = document.getElementById("inviteRecruiterBtn");
   inviteSelectEl?.addEventListener("change", ()=>{ if(inviteBtnEl) inviteBtnEl.disabled = !inviteSelectEl.value; });
-  // Chips: el chip solo elige a la persona; el boton Invite es el que da acceso (confirmacion explicita).
-  document.querySelectorAll(".invite-chip").forEach(chip=> chip.addEventListener("click", ()=>{
-    const name = chip.dataset.name || "";
-    const already = chip.getAttribute("aria-pressed") === "true";
-    document.querySelectorAll(".invite-chip").forEach(ch=> ch.setAttribute("aria-pressed", "false"));
-    if(!inviteSelectEl) return;
-    inviteSelectEl.value = already ? "" : name;
-    if(!already) chip.setAttribute("aria-pressed", "true");
-    inviteSelectEl.dispatchEvent(new Event("change"));
-  }));
   inviteBtnEl?.addEventListener("click", ()=>{
     const name = inviteSelectEl ? inviteSelectEl.value : "";
     if(!name) return;
@@ -10664,9 +10669,9 @@ function renderDetailModal(){
     document.getElementById("heroLogAnswersBtn")?.addEventListener("click", ()=> openQuestionnaireAnswersModal(p));
     document.getElementById("logQuestionnaireAnswersBtn")?.addEventListener("click", ()=> openQuestionnaireAnswersModal(p));
     wireInterviewRoundsEditor(p);
-    // 2026-12-02: cada grupo existente es un chip; un clic lo vincula (ver el bloque de chips en el recuadro).
-    document.querySelectorAll(".hg-chip").forEach(chip=> chip.addEventListener("click", async ()=>{
-      const val = chip.dataset.hg || "";
+    // Drop-down de grupos: elegir uno lo vincula.
+    document.getElementById("hgLinkSelect")?.addEventListener("change", async (e)=>{
+      const val = e.target.value || "";
       if(!val) return;
       p.headcountGroup = val;
       if(isConnected()) await graphUpdatePositionFieldByHeader(p.id, "Headcount Group", val);
@@ -10674,7 +10679,7 @@ function renderDetailModal(){
       renderDetailModal();
       renderPositions();
       renderKpis();
-    }));
+    });
     document.getElementById("editHeadcountGroupBtn")?.addEventListener("click", ()=>{
       openEditFieldModal({
         title: "Edit Headcount Group",
@@ -12409,6 +12414,9 @@ function wireCandidateEvents(p){
   document.querySelectorAll(".candidateNotesBtn").forEach(btn=>{
     btn.addEventListener("click", ()=> openCandidateNoteModal(btn.dataset.positionId, btn.dataset.candidateName));
   });
+  document.querySelectorAll(".candidateReasonBtn").forEach(btn=>{
+    btn.addEventListener("click", ()=> editCandidateExitReason(p, btn.dataset.candidateId));
+  });
   document.querySelectorAll(".candidateSaveFillDateBtn").forEach(btn=>{
     btn.addEventListener("click", ()=> saveCandidateFillDate(p, btn.dataset.candidateId));
   });
@@ -12557,6 +12565,22 @@ function cssEscape(s){
 // campo que usan las fechas, y se guarda como una remark del candidato (la misma que dejaria el
 // boton Remarks), para que quede en Activity y en la caja Withdrawals. Si la persona cierra el
 // modal sin escribir nada, el status no cambia.
+// 2026-12-02 (Nicolas): leer o escribir la razon de un candidato que ya esta en una salida (boton "Reason" de la tarjeta).
+async function editCandidateExitReason(p, candidateId){
+  const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
+  if(!c) return;
+  const reason = await promptExitReason(p, c, c.status);
+  if(!reason) return;
+  const author = currentAuthorName();
+  const text = `${CANDIDATE_NOTE_PREFIX(c.name)}${reason}`;
+  p.extra = p.extra || [];
+  p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"candidateNote", author, text});
+  if(isConnected()){
+    try { await graphAppendHistorial(p.id, p.title, text, author, "candidateNote"); }
+    catch(err){ console.error("Could not save the reason (non-fatal, kept in this tab):", err); }
+  }
+  renderDetailModal();
+}
 // 2026-12-02 (Nicolas): toda salida del proceso lleva una razon obligatoria, que queda como remark del candidato.
 function promptExitReason(p, c, status){
   return new Promise(resolve=>{
@@ -17213,7 +17237,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.36";
+const APP_VERSION = "2026-12-02.37";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
