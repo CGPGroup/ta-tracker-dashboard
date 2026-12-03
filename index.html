@@ -3822,8 +3822,12 @@ function positionCreditHolders(p){
   if(!p.handoffFrom) return holders;
   (p.batchCandidates || []).forEach(c => {
     if(!(isInterviewCandidateStatus(c.status) || c.status === "Filled" || c.status === "Hired")) return;
+    // 2026-12-02 (Nicolas, regla del skill 18-slas.md): el crédito es de quien entregó solo si la PRIMERA
+    // entrevista del candidato ocurrió ANTES de la fecha de handover. Si el handover no tiene fecha, cuenta el registro.
+    // El receptor (cliente u otra entidad, o un reclutador del RPO) no cambia la regla.
     const first = firstInterviewEntry(p, c);
-    if(first && first.author === p.handoffFrom) holders.add(p.handoffFrom);
+    const beforeHandover = !p.handoffDate || !first || first.date < p.handoffDate;
+    if(first && first.author === p.handoffFrom && beforeHandover) holders.add(p.handoffFrom);
   });
   return holders;
 }
@@ -5205,7 +5209,9 @@ function positionDataIssues(p){
   if(p.status === "Submitted" && inInterview.length > 0) issues.push("A candidate is in an interview round, but the requisition is still Submitted.");
   if((p.status === "Filled" || p.status === "Placed") && !p.fill) issues.push("No Fill Date is recorded for a requisition that is Filled or Placed.");
   if(p.handoffFrom && !p.handoffDate) issues.push("Handover has no date.");
-  if(p.handoffFrom && !p.handoffAcceptedDate) issues.push("Handover is not confirmed yet.");
+  // 2026-12-02 (Nicolas): solo un reclutador del RPO acepta un handover. Si el receptor es el cliente u otra
+  // entidad (Recruiter vacio), no hay nadie del RPO que confirme y no se marca como pendiente.
+  if(p.handoffFrom && !p.handoffAcceptedDate && p.recruiter && RECRUITERS.includes(p.recruiter)) issues.push("Handover is not confirmed yet.");
   if(p.status === "Assigned" && !p.assignedAt) issues.push("Assigned status without an assignment date.");
   return issues;
 }
@@ -5243,10 +5249,10 @@ function posLabel(p, withCode){
   // que alguien conecte dos piezas de informacion en dos lugares distintos de la pantalla, cada
   // texto debe explicarse completo por si solo. El tooltip ahora nombra ambos lados explicitos.
   const pendingBadge = notYetAccepted
-    ? `<span class="pos-pending-badge" title="${p.handoffFrom ? `Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the new recruiter")} - context not confirmed yet` : "Not accepted yet"} - you can open it to view, but editing is locked until then.">${p.handoffFrom ? `Handoff Pending - From ${escapeHtml(p.handoffFrom)}` : "Pending Accept"}</span>`
+    ? `<span class="pos-pending-badge" title="${p.handoffFrom ? `Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the receiving party (client or other entity)")} - context not confirmed yet` : "Not accepted yet"} - you can open it to view, but editing is locked until then.">${p.handoffFrom ? `Handoff Pending - From ${escapeHtml(p.handoffFrom)}` : "Pending Accept"}</span>`
     : "";
   const handoffBadge = p.handoffFrom
-    ? `<span class="pos-handoff-badge" title="Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the new recruiter")}${p.handoffDate ? " on "+escapeHtml(p.handoffDate) : ""}, accepted ${escapeHtml(p.handoffAcceptedDate)}. The SLA clock is unaffected - it still counts from the original intake meeting.">Handover to ${escapeHtml(p.recruiter||"the new recruiter")}</span>`
+    ? `<span class="pos-handoff-badge" title="Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the receiving party (client or other entity)")}${p.handoffDate ? " on "+escapeHtml(p.handoffDate) : ""}, accepted ${escapeHtml(p.handoffAcceptedDate)}. The SLA clock is unaffected - it still counts from the original intake meeting.">Handover to ${escapeHtml(p.recruiter||"the new recruiter")}</span>`
     : "";
   // Recruiter de registro no esta en RECRUITERS (no es un reclutador de Cornerstone) - el dia a
   // dia de esta req quedo con el cliente directamente, no con nadie de nuestro equipo. Nicolas,
@@ -17064,7 +17070,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.22";
+const APP_VERSION = "2026-12-02.23";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
