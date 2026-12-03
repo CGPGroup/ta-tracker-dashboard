@@ -4131,7 +4131,7 @@ async function rejectAssignment(positionId, reason){
   if(activeDetailId === p.id) renderDetailModal();
   if(isConnected()){
     try {
-      await graphUpdatePositionFieldByHeader(p.id, "Recruiter", LEAD_TALENT_PARTNER);
+      await graphUpdatePositionFieldByHeader(p.id, await positionRecruiterHeader(), LEAD_TALENT_PARTNER);
       await graphUpdatePositionFieldByHeader(p.id, "Assigned At", now);
       await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "action");
     } catch(err){
@@ -14369,7 +14369,7 @@ document.getElementById("reassignSave").addEventListener("click", async ()=>{
       p.extra.push({date: today, time: nowTimeStr(), type:"action", author:currentAuthorName(), text: assignText});
       if(isConnected()){
         try {
-          await graphUpdatePositionFieldByHeader(p.id, "Recruiter", newRecruiter);
+          await graphUpdatePositionFieldByHeader(p.id, await positionRecruiterHeader(), newRecruiter);
           await graphUpdatePositionFieldByHeader(p.id, "Assigned At", nowStamp);
           await graphAppendHistorial(p.id, p.title, assignText, currentAuthorName(), "action");
         } catch(err){
@@ -14389,7 +14389,7 @@ document.getElementById("reassignSave").addEventListener("click", async ()=>{
     p.extra.push({date: today, time: nowTimeStr(), type:"action", author:currentAuthorName(), text: remarkText});
     if(isConnected()){
       try {
-        await graphUpdatePositionFieldByHeader(p.id, "Recruiter", newRecruiter);
+        await graphUpdatePositionFieldByHeader(p.id, await positionRecruiterHeader(), newRecruiter);
         await graphUpdatePositionFieldByHeader(p.id, "Handoff From", oldRecruiter);
         await graphUpdatePositionFieldByHeader(p.id, "Handoff Date", today);
         await graphUpdatePositionFieldByHeader(p.id, "Handoff Accepted Date", "");
@@ -15717,7 +15717,7 @@ function parsePositionsTable(posHeaders, posRows){
       title: r[idx("Position Title")],
       client: r[idx("Client")],
       hiringManager: r[idx("Hiring Manager")],
-      recruiter: r[idx("Recruiter")],
+      recruiter: r[idx(POSITION_OWNER_HEADER) >= 0 ? idx(POSITION_OWNER_HEADER) : idx(POSITION_LEGACY_RECRUITER_HEADER)],
       status: r[idx("Status")],
       country: r[idx("Country")],
       workArrangement: r[idx("Work Arrangement")],
@@ -16042,10 +16042,19 @@ function parseRecruitersTable(recRows){
 // valido, o si falta una columna que el tracker necesita, NO se muestra como si estuviera bien. La fila
 // se aparta en SCHEMA_QUARANTINE para revision (se avisa en un banner y en la consola), y el resto del
 // tracker sigue funcionando. Las filas se miran por su numero real en la hoja (sheetRow = fila de Excel).
-const POSITION_REQUIRED_HEADERS = ["Position ID","Position Title","Client","Hiring Manager","Recruiter","Status"];
+const POSITION_REQUIRED_HEADERS = ["Position ID","Position Title","Client","Hiring Manager","Status"];
+// 2026-12-02 (Nicolas): la columna Recruiter se renombra a Owner/Recruiter. Mientras la hoja tenga cualquiera de los
+// dos nombres, el req no entra en cuarentena. Ver positionRecruiterHeader().
+const POSITION_OWNER_HEADER = "Owner/Recruiter";
+const POSITION_LEGACY_RECRUITER_HEADER = "Recruiter";
+async function positionRecruiterHeader(){
+  const { headers } = await getTableHeaders("PositionsTable");
+  return headers.includes(POSITION_OWNER_HEADER) ? POSITION_OWNER_HEADER : POSITION_LEGACY_RECRUITER_HEADER;
+}
 let SCHEMA_QUARANTINE = {missing: [], rows: [], at: null};
 function quarantinePositionRows(headers, rows){
   const missing = POSITION_REQUIRED_HEADERS.filter(h => !headers.includes(h));
+  if(!headers.includes(POSITION_OWNER_HEADER) && !headers.includes(POSITION_LEGACY_RECRUITER_HEADER)) missing.push(POSITION_OWNER_HEADER);
   const idCol = headers.indexOf("Position ID");
   const kept = [], quarantined = [];
   rows.forEach((r, i) => {
@@ -17070,7 +17079,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.23";
+const APP_VERSION = "2026-12-02.24";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
