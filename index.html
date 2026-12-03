@@ -885,6 +885,7 @@
   .gantt-row-code { font-size: 10px; color: var(--text-secondary); }
   .gantt-row-meta { font-size: 10px; color: var(--text-secondary); margin-top: 2px; display: flex; align-items: center; gap: 4px; }
   .gantt-row-meta b { color: var(--text-primary); font-weight: 600; }
+  .handover-chip { display: inline-block; max-width: 100%; box-sizing: border-box; font-size: 9.5px; line-height: 1.35; padding: 1px 7px; border-radius: 999px; background: rgba(155,132,201,0.14); color: var(--stage-purple); font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: top; cursor: help; }
   .support-tag { display: inline-block; max-width: 100%; box-sizing: border-box; font-size: 9.5px; line-height: 1.35; padding: 1px 7px; border-radius: 999px; background: rgba(var(--warning-rgb),0.12); color: var(--warning); font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
   /* Nicolas: "esa mierda no se lee bien porque no hace parte de la misma linea" - Kickoff/Start
      Date/TTF target/salario/HM vivian como texto plano concatenado dentro de un div de 220px de
@@ -7484,7 +7485,7 @@ function ganttRowHtml(p, cal){
     <div class="gantt-row-label">
       <div class="gantt-row-title">${escapeHtml(p.title||"")}</div>
       <div class="gantt-row-code">${escapeHtml(p.id)}</div>
-      <div class="gantt-row-meta">${avatarHtml}<b title="${escapeHtml(ownerLabelOf(p))}">${escapeHtml(ownerLabelOf(p)||"-")}</b></div>${supportTagHtml(p) ? `<div class="gantt-row-meta">${supportTagHtml(p)}</div>` : ""}
+      <div class="gantt-row-meta">${avatarHtml}${handoverChipHtml(p) || `<b title="${escapeHtml(ownerLabelOf(p))}">${escapeHtml(ownerLabelOf(p)||"-")}</b>`}</div>${supportTagHtml(p) ? `<div class="gantt-row-meta">${supportTagHtml(p)}</div>` : ""}
       <div class="gantt-row-dates"><span>Kickoff ${ganttFmtDate(kickoff)}</span><span>· ${terminal ? "Closed "+ganttFmtDate(end) : (p.status==="Filled" ? (p.hire ? "Contract Signed "+ganttFmtDate(parseD(p.hire)) : "Contract Signature Pending") : p.status==="Hired" ? (p.startDate ? "Start Date "+ganttFmtDate(parseD(p.startDate)) : "Start Date Pending") : (targetDate ? "TTF target "+ganttFmtDate(targetDate) : "No intake meeting date yet"))}</span></div>
       ${extraInfoHtml}
       ${ganttRowDisclosureHtml(kickoff)}
@@ -7535,6 +7536,13 @@ function ownerLabelOf(p){
 }
 // 2026-12-03 (Nicolas): etiqueta "X supporting Y" en todo lugar donde aparece el dueño de un rol que tiene invitados.
 // Solo cuentan las invitaciones (Invite A Recruiter To Help), nunca quien agrego un candidato.
+// Chip morado "Handed over to X (from Y)" para los roles entregados a una entidad (sin reclutador del RPO).
+function shortPersonName(n){ const t = String(n).trim().split(/\s+/); return t.length > 2 ? t.slice(0, -1).join(" ") : t[0]; }
+function handoverChipHtml(p){
+  if(p.recruiter || !p.handoffTo) return "";
+  const text = `Handed over to ${p.handoffTo}${p.handoffFrom ? ` (from ${shortPersonName(p.handoffFrom)})` : ""}`;
+  return `<span class="handover-chip" title="${escapeHtml(ownerLabelOf(p))}">${escapeHtml(text)}</span>`;
+}
 function supportTagHtml(p){
   const names = positionInvitees(p);
   if(!names.length) return "";
@@ -8766,7 +8774,7 @@ function renderPositions(){
     return `
     <tr class="clickable" data-id="${escapeHtml(p.id)}">
       ${bulkOn ? `<td><input type="checkbox" class="positions-row-check" data-id="${escapeHtml(p.id)}" ${positionsSelectedIds.has(p.id)?"checked":""}></td>` : ""}
-      <td class="cell-position">${posLabel(p, false)}</td><td class="cell-code">${escapeHtml(p.id)}</td><td>${escapeHtml(p.client)}</td><td>${escapeHtml(p.hiringManager)}</td><td>${escapeHtml(ownerLabelOf(p))}${supportTagHtml(p) ? `<div>${supportTagHtml(p)}</div>` : ""}</td><td>${marketLocation(p)}</td><td>${arrangementBadge(p)}</td>
+      <td class="cell-position">${posLabel(p, false)}</td><td class="cell-code">${escapeHtml(p.id)}</td><td>${escapeHtml(p.client)}</td><td>${escapeHtml(p.hiringManager)}</td><td>${handoverChipHtml(p) || escapeHtml(ownerLabelOf(p))}${supportTagHtml(p) ? `<div>${supportTagHtml(p)}</div>` : ""}</td><td>${marketLocation(p)}</td><td>${arrangementBadge(p)}</td>
       <td>${formatSalary(p) ? escapeHtml(formatSalary(p)) : `<span style="color:var(--text-muted);">-</span>`}</td>
       <td>${statusChip(p.status)}</td>
       <td>${escapeHtml(p.kickoff)||'-'}</td>
@@ -10087,7 +10095,7 @@ function renderDetailModal(){
     : "";
   // 2026-12-02 (Nicolas): el campo se llama Owner/Recruiter. Sin reclutador del RPO (handover al cliente u otra
   // entidad), el owner es la entidad receptora: nunca una persona de fuera guardada como reclutador.
-  peopleFacts.push({label:"Owner/Recruiter", value: escapeHtml(ownerLabelOf(p) || "Not set") + reassignBtnHtml + (supportTagHtml(p) ? `<div style="margin-top:4px;">${supportTagHtml(p)}</div>` : "")});
+  peopleFacts.push({label:"Owner/Recruiter", value: (handoverChipHtml(p) || escapeHtml(ownerLabelOf(p) || "Not set")) + reassignBtnHtml + (supportTagHtml(p) ? `<div style="margin-top:4px;">${supportTagHtml(p)}</div>` : "")});
   { const acc = acceptedByText(p); if(acc) peopleFacts.push({label:"Accepted by", value: escapeHtml(acc)}); }
   // Antes esto no se mostraba en NINGUN lado del modal - la unica señal de que una req estaba
   // aceptada era indirecta (la ausencia del banner de pendientes o del badge "Pending Accept"
@@ -17320,7 +17328,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.50";
+const APP_VERSION = "2026-12-02.51";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
