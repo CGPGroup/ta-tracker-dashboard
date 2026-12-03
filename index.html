@@ -6055,10 +6055,10 @@ function candidateStatusTreeNodes(p, c, levelKey){
   const offerExits = ()=> [
     {kind:"sep"},
     {kind:"label", label:"Exit the process from this step"},
-    ...(c.status === "Filled" || c.status === "Offer Declined"
+    ...(true
       ? [{id:"exit:Offer Declined", label:statusLabel("Offer Declined"), hint:CANDIDATE_TREE_HINTS["Offer Declined"], color:tone("Offer Declined"), kind:"status", value:"Offer Declined"}]
       : []),
-    ...(c.status === "Filled" || c.status === "Offer Rescinded"
+    ...(true
       ? [{id:"exit:Offer Rescinded", label:statusLabel("Offer Rescinded"), hint:CANDIDATE_TREE_HINTS["Offer Rescinded"], color:tone("Offer Rescinded"), kind:"status", value:"Offer Rescinded"}]
       : []),
     {id:"exit:Keep Warm / Hold", label:statusLabel("Keep Warm / Hold"), hint:CANDIDATE_TREE_HINTS["Keep Warm / Hold"], color:tone("Keep Warm / Hold"), kind:"status", value:"Keep Warm / Hold"},
@@ -6066,16 +6066,16 @@ function candidateStatusTreeNodes(p, c, levelKey){
   const todayStr = localTodayStr();
   const offerLevel = ()=>{
     const hiredAlready = c.status === "Hired" || c.status === "Placed";
-    const noFill = (strict && !c.fillDate) ? "Set the Fill Date first, on Offer request." : null;
+    const noFill = null; // todo el arbol desbloqueado (Nicolas, 2026-12-03)
     return {head: "Filled: offer stage (steps can be skipped)", nodes: [
       ...CANDIDATE_OFFER_STEPS.map((s)=>{
         if(s === "Offer request"){
           // El calendario de la Fill Date (Offer Request) vive aqui: ahi se detiene el Time To Fill.
           return {id:"step:"+s, label:s, hint:CANDIDATE_TREE_HINTS[s], color:STATUS_META.within.color, kind:"dateOnly",
             dateKind:"fill", dateValue:c.fillDate || "",
-            disabled: hiredAlready || !!offerLock, disabledHint: hiredAlready ? "Not available: the contract is already signed." : offerLock};
+            disabled: false};
         }
-        const lock = hiredAlready ? "Not available: the contract is already signed (Hired), the offer steps are behind this candidate." : noFill;
+        const lock = null;
         return {id:"step:"+s, label:s, hint:CANDIDATE_TREE_HINTS[s], color:STATUS_META.within.color, kind:"offerStep", value:s, disabled:!!lock, disabledHint:lock};
       }),
       {kind:"sep"},
@@ -6083,15 +6083,15 @@ function candidateStatusTreeNodes(p, c, levelKey){
         children: ()=>({head: "Hired: the contract", nodes: [
           {id:"contractSigned", label:"Contract signed", hint:"The candidate signed the contract. Pick the date it was signed.", color:STATUS_META.within.color, kind:"dateOnly",
             dateKind:"hire", dateValue:c.hireDate || "", dateMin:c.fillDate || "",
-            disabled: !!noFill || c.status === "Placed", disabledHint: noFill || "Not available: the candidate already started.",
+
             children: ()=>({head: "After the contract is signed", nodes: [
               {id:"startDate", label:"Start Date", hint:"The candidate's first day.", color:STATUS_META.within.color, kind:"dateOnly",
                 dateKind:"start", dateValue:c.startDate || "", dateMin:c.hireDate || "",
-                disabled: strict ? c.status !== "Hired" : c.status === "Placed", disabledHint: c.status === "Placed" ? "Already placed." : "Set the Hire Date on Contract signed first.",
+
                 children: ()=>({head: "After the Start Date", nodes: [
                   {id:"placed", label:statusLabel("Placed"), hint:CANDIDATE_TREE_HINTS["Placed"], color:STATUS_META.within.color, kind:"container",
                     children: ()=>{
-                      const startLock = c.status === "Placed" ? "Already placed." : (!strict ? null : (!c.startDate ? "Set the Start Date first." : (c.startDate > todayStr ? `Available once the Start Date arrives (${c.startDate}).` : null)));
+                      const startLock = null; // desbloqueado (Nicolas, 2026-12-03)
                       return {head: "After Placed", nodes: [
                         {id:"started", label:"Started", hint:"The candidate showed up and started. The candidate and the requisition move to Placed.", color:STATUS_META.within.color, kind:"started", disabled:!!startLock, disabledHint:startLock},
                         {id:"didNotStart", label:"Did not start", hint:"The candidate did not show up. The requisition goes back to Client Review so another candidate can be picked.", color:tone("Did Not Start"), kind:"didNotStart", disabled:!!startLock, disabledHint:startLock},
@@ -6100,7 +6100,7 @@ function candidateStatusTreeNodes(p, c, levelKey){
                 ]})},
             ]})},
           {id:"contractRejected", label:"Contract rejected", hint:"The candidate did not sign the contract. Logged with a reason.", color:tone("Contract Rejected"), kind:"status", value:"Contract Rejected",
-            disabled: c.status !== "Filled", disabledHint: "Available once the offer is at the offer stage (Filled)."},
+            },
         ]})},
       ...offerExits(),
     ]};
@@ -6116,11 +6116,8 @@ function candidateStatusTreeNodes(p, c, levelKey){
   const roundId = (prefix, r)=> prefix + r.type + ((r.idx != null && rounds.find(x=> x.type === r.type) !== r) ? "#" + r.idx : "");
   // Candado de Filled/Hired: con la oferta pedida ya no se vuelve a una ronda de entrevistas.
   const inOfferOrLater = c.status === "Filled" || c.status === "Hired";
-  const pastOfferLock = inOfferOrLater
-    ? (c.status === "Hired"
-        ? "Not available: this candidate already signed the contract (Hired). If it fell through, use an exit below."
-        : "Not available: the hiring manager already requested this candidate's offer (Filled, Fill Date logged). If it fell through, use an exit below.")
-    : null;
+  // 2026-12-03 (Nicolas): TODO el arbol esta desbloqueado. Si alguien se equivoca de paso, puede volver a uno anterior.
+  const pastOfferLock = null;
   const statusNode = (id, s, extra={})=> ({id, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s,
     disabled: !!pastOfferLock, disabledHint: pastOfferLock, ...extra});
   // 2026-12-02 (Nicolas): el arbol no deja elegir pasos que todavia no pasaron. Solo el paso que sigue al
@@ -6128,8 +6125,8 @@ function candidateStatusTreeNodes(p, c, levelKey){
   const curPos = c.status === "Hiring Manager Review" ? -1 : treeRounds.findIndex(r=> r.type === c.status);
   // Solo en el proceso nuevo (kickoff desde 2026-12-03, ver isStrictProcess()); los roles anteriores no tienen bloqueos.
   const strict = isStrictProcess(p);
-  const stepLock = (k)=> (!strict || k === curPos || k === curPos + 1) ? null : "Go through the earlier steps first. Each one opens after the step before it.";
-  const offerLock = (!strict || inOfferOrLater || treeRounds.length === 0 || curPos === treeRounds.length - 1) ? null : "Go through every interview round first.";
+  const stepLock = ()=> null;
+  const offerLock = null;
   // Filled (Offers) es solo el contenedor de los pasos de la oferta; la Fill Date se pone en "Offer request".
   const filledNode = {id:"filled", label:statusLabel("Filled"), hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"container",
     children: offerLevel};
@@ -6402,7 +6399,7 @@ function candTreeDateInputHtml(n){
 // 2026-12-02 (Nicolas): Placed ya NO pasa solo cuando llega la fecha de inicio. El candidato y el req pasan a
 // Placed cuando el reclutador elige "Started" en el arbol (Placed > Started).
 async function markCandidateStarted(p, c){
-  if(c.status !== "Hired") return;
+  if(c.status !== "Hired"){ if(c.status !== "Placed") alert("Pick the date on Contract signed first. Started and Did not start apply once the candidate is Hired."); return; }
   const tp = offerTargetPosition(p, c);
   const today = localTodayStr();
   const author = currentAuthorName();
@@ -6429,7 +6426,7 @@ async function markCandidateStarted(p, c){
 // "Did not start": el candidato no se presento. Queda en el estado "Did Not Start" (con razon obligatoria) y el req
 // vuelve a Client Review para elegir a otro candidato del pipeline. No se borra ninguna fecha ya guardada.
 async function markCandidateDidNotStart(p, c){
-  if(c.status !== "Hired") return;
+  if(c.status !== "Hired"){ if(c.status !== "Placed") alert("Pick the date on Contract signed first. Started and Did not start apply once the candidate is Hired."); return; }
   const tp = offerTargetPosition(p, c);
   const res = await updateCandidateStatus(p, c.id, "Did Not Start");
   if(res && res.ok === false) return;
@@ -16453,28 +16450,6 @@ async function pinLoadMyCandidatesAndMerge(){
     const data = await workerRecruiterWrite("getMyCandidates", {});
     mergeBatchCandidates(POSITIONS, data.headers, data.rows);
   } catch(err){ console.warn("Could not load this recruiter's batch candidates (non-fatal):", err); }
-  // 2026-12-03: las razones y remarks de candidatos ya no salen en el snapshot publico (datos personales); el
-  // reclutador en modo PIN las recibe aqui, autenticadas, solo de sus propias posiciones.
-  try {
-    const notes = await workerRecruiterWrite("getMyCandidateNotes", {});
-    mergeCandidateNotes(POSITIONS, notes.headers, notes.rows);
-  } catch(err){ console.warn("Could not load this recruiter's candidate notes (non-fatal):", err); }
-}
-function mergeCandidateNotes(positions, headers, rows){
-  if(!headers || !rows) return;
-  const idx = (n)=> headers.indexOf(n);
-  const byId = {};
-  positions.forEach(p => { byId[p.id] = p; });
-  rows.forEach(row => {
-    const p = byId[row[idx("Position ID")]];
-    const date = excelValToDateStr(row[idx("Date")]);
-    const text = row[idx("Remark")];
-    if(!p || !text || !date) return;
-    p.remarksHistory = p.remarksHistory || [];
-    if(p.remarksHistory.some(e => e.type === "candidateNote" && e.text === text && e.date === date)) return;
-    p.remarksHistory.push({date, text, author: row[idx("Author")], type: row[idx("Type")], time: excelValToTimeStr(row[idx("Time")])});
-  });
-  positions.forEach(p => { if(p.remarksHistory) p.remarksHistory.sort((a,b)=> a.date < b.date ? -1 : a.date > b.date ? 1 : 0); });
 }
 async function tryLoadPublicSnapshotAndRender(){
   const ok = await tryLoadPublicSnapshot();
@@ -17313,7 +17288,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.43";
+const APP_VERSION = "2026-12-02.44";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
