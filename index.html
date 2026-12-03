@@ -6024,11 +6024,10 @@ function candidateTreePath(p, c){
   const root = candidateStatusTreeNodes(p, c, "root");
   const find = (pred)=>{
     const walk = (nodes, trail)=>{
+      // Primero se busca en ESTE nivel (asi una salida como Rejected se marca en el primer desplegable) y despues mas adentro.
+      for(const n of nodes){ if(n.id && pred(n)) return [...trail, n.id]; }
       for(const n of nodes){
-        if(!n.id) continue;
-        const t = [...trail, n.id];
-        if(pred(n)) return t;
-        if(typeof n.children === "function"){ const r = walk(n.children().nodes, t); if(r) return r; }
+        if(n.id && typeof n.children === "function"){ const r = walk(n.children().nodes, [...trail, n.id]); if(r) return r; }
       }
       return null;
     };
@@ -17306,7 +17305,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.45";
+const APP_VERSION = "2026-12-02.46";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
