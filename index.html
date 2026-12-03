@@ -13129,7 +13129,6 @@ async function saveCandidateFillDate(p, candidateId, dateOverride){
   if(c.fillDate === dateStr) return;
   if(Number(dateStr.slice(0,4)) < 2000) return;
   const today = localTodayStr();
-  if(dateStr > today){ alert("Fill Date can't be in the future. It logs something that already happened: the hiring manager requesting the offer."); return; }
   const submittedOn = candidateSubmittedDate(c);
   if(submittedOn && dateStr < submittedOn){ alert(`Fill Date can't be before ${c.name} was submitted (${submittedOn}). Check the dates.`); return; }
   // 2026-12-01 (Fill Date editable despues de guardada, ver editableOfferDateHtml()): una correccion no
@@ -13273,7 +13272,6 @@ async function saveCandidateHireDate(p, candidateId, dateOverride){
   if(c.hireDate === dateStr) return;
   if(Number(dateStr.slice(0,4)) < 2000) return;
   const today = localTodayStr();
-  if(dateStr > today){ alert("Hire Date can't be in the future. It logs something that already happened (the candidate signing the contract). If you only know the planned first day, that's the Start Date, logged after this."); return; }
   if(c.fillDate && dateStr < c.fillDate){ alert("Hire Date (contract signed) can't be before the Fill Date (the hiring manager's Offer Request). Check the dates."); return; }
   // 2026-12-01: desde aqui, "p" es el req que recibio la oferta (offerTargetPosition(), el mismo que
   // paso a Filled con la Fill Date), no necesariamente el req donde vive la tarjeta del candidato. Sin
@@ -17340,7 +17338,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.55";
+const APP_VERSION = "2026-12-02.56";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
