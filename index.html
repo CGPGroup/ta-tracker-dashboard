@@ -4820,7 +4820,7 @@ function slaFor(p, key, closeDateStr){
   // comentario decia lo opuesto - arrancar en handoffAcceptedDate - eso quedo confirmado como un
   // bug real, no una regla de negocio.) handoffInfo se conserva solo para que slaChip() explique
   // que el req fue handed off, dejando claro que el conteo NO cambio por eso.
-  const handoffInfo = p.handoffFrom ? {from: p.handoffFrom, to: p.recruiter, acceptedDate: p.handoffAcceptedDate, originalIntake: p.intake} : null;
+  const handoffInfo = p.handoffFrom ? {from: p.handoffFrom, to: p.recruiter || p.handoffTo || null, acceptedDate: p.handoffAcceptedDate, originalIntake: p.intake} : null;
   const intake = parseD(resolveEffectiveIntakeDate(p));
   const baseTarget = SLA_TARGETS[key];
   if(!intake) return {status:"none", elapsed:null, target:baseTarget, handoffInfo};
@@ -5252,7 +5252,7 @@ function posLabel(p, withCode){
     ? `<span class="pos-pending-badge" title="${p.handoffFrom ? `Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the receiving party (client or other entity)")} - context not confirmed yet` : "Not accepted yet"} - you can open it to view, but editing is locked until then.">${p.handoffFrom ? `Handoff Pending - From ${escapeHtml(p.handoffFrom)}` : "Pending Accept"}</span>`
     : "";
   const handoffBadge = p.handoffFrom
-    ? `<span class="pos-handoff-badge" title="Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||"the receiving party (client or other entity)")}${p.handoffDate ? " on "+escapeHtml(p.handoffDate) : ""}, accepted ${escapeHtml(p.handoffAcceptedDate)}. The SLA clock is unaffected - it still counts from the original intake meeting.">Handover to ${escapeHtml(p.recruiter||"the new recruiter")}</span>`
+    ? `<span class="pos-handoff-badge" title="Handed off from ${escapeHtml(p.handoffFrom)} to ${escapeHtml(p.recruiter||p.handoffTo||"the receiving party")}${p.handoffDate ? " on "+escapeHtml(p.handoffDate) : ""}${p.handoffAcceptedDate ? ", accepted "+escapeHtml(p.handoffAcceptedDate) : ""}. The SLA clock is unaffected - it still counts from the original intake meeting.">Handover to ${escapeHtml(p.recruiter||p.handoffTo||"the receiving party")}</span>`
     : "";
   // Recruiter de registro no esta en RECRUITERS (no es un reclutador de Cornerstone) - el dia a
   // dia de esta req quedo con el cliente directamente, no con nadie de nuestro equipo. Nicolas,
@@ -7299,7 +7299,8 @@ function ganttRowHtml(p, cal){
       : "No SLA clock running yet - no intake meeting logged for this requisition.";
   }
 
-  const recName = p.recruiter || "";
+  // Owner/Recruiter: sin reclutador del RPO, el owner es la entidad receptora del handover.
+  const recName = p.recruiter || p.handoffTo || "";
   const recPhoto = recName ? RECRUITER_PHOTOS[recName] : null;
   const avatarStyle = recPhoto ? `background-image:url('${escapeHtml(recPhoto)}');` : `background:${recName?colorForName(recName):"var(--neutral)"};`;
   const avatarHtml = recName ? `<span class="gantt-avatar" style="${avatarStyle}">${recPhoto ? "" : escapeHtml(initialsFor(recName))}</span>` : "";
@@ -17082,7 +17083,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.25";
+const APP_VERSION = "2026-12-02.26";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
