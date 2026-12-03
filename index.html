@@ -2435,7 +2435,7 @@
                    distinto en dos pantallas. La columna real del Excel sigue siendo "Kickoff Date". -->
               <thead><tr>
                 <th id="positionsSelectAllHeader" style="display:none;"><input type="checkbox" id="positionsSelectAllCheckbox"></th>
-                <th>Position</th><th>Code</th><th>Client</th><th>Hiring Manager</th><th>Recruiter</th><th>Market Location</th><th>Arrangement</th><th>Compensation</th><th>Status</th><th title="The day the Kickoff Email from Irth's coordinator arrived. It starts the SLA clocks.">Kickoff Email Received</th>
+                <th>Position</th><th>Code</th><th>Client</th><th>Hiring Manager</th><th>Owner/Recruiter</th><th>Market Location</th><th>Arrangement</th><th>Compensation</th><th>Status</th><th title="The day the Kickoff Email from Irth's coordinator arrived. It starts the SLA clocks.">Kickoff Email Received</th>
                 <!-- 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0, 18-slas.md: "fillDate (Offer
                      Request)... el TTF termina en el Offer Request (Filled)"): la columna aparte "Offer
                      Request Date" se quita, porque desde hoy ES la Fill Date (mismo dato, el skill no tiene
@@ -7757,7 +7757,7 @@ function renderGanttGroup(key){
     </div>` : ""}
     <div class="gantt-filter-row">
       <div class="gantt-filter-group">
-        <span class="gantt-filter-label">Recruiter</span>
+        <span class="gantt-filter-label">Owner/Recruiter</span>
         <div class="gantt-scope-toggle" id="ganttRecruiterToggle">
           <button type="button" class="gantt-scope-btn${ganttRecruiterFilter ? "" : " active"}" data-recruiter="" title="${allActiveCount} requisition${allActiveCount===1?"":"s"} in this card and time range, across the whole team.">All<span class="rec-active-count">${allActiveCount}</span></button>
           ${recruiters.map(r=>{ const n = recruiterActiveCount(r); return `<button type="button" class="gantt-scope-btn${ganttRecruiterFilter===r ? " active" : ""}" data-recruiter="${escapeHtml(r)}" title="${escapeHtml(r)} has ${n} requisition${n===1?"":"s"} in this card and time range, including any they're helping a teammate on.">${recruiterDotHtml(r)}${escapeHtml(r)}<span class="rec-active-count">${n}</span></button>`; }).join("")}
@@ -8508,7 +8508,7 @@ function renderPositions(){
   const chips = [];
   if(searchEl.value.trim()) chips.push({label:`Search: "${searchEl.value.trim()}"`, clear:()=>{ searchEl.value=""; }});
   if(est) chips.push({label:`Status: ${statusLabel(est)}`, clear:()=>{ statusSel.value=""; }});
-  if(rec) chips.push({label:`Recruiter: ${rec}`, clear:()=>{ recSel.value=""; }});
+  if(rec) chips.push({label:`Owner/Recruiter: ${rec}`, clear:()=>{ recSel.value=""; }});
   if(hm) chips.push({label:`Hiring Manager: ${hm}`, clear:()=>{ hmSel.value=""; }});
   if(loc) chips.push({label:`Country: ${loc}`, clear:()=>{ locSel.value=""; }});
   if(ttsF) chips.push({label:`Time To Submit: ${slaLabel(ttsF)}`, clear:()=>{ ttsSel.value=""; }});
@@ -8575,7 +8575,7 @@ function renderPositions(){
     return `
     <tr class="clickable" data-id="${escapeHtml(p.id)}">
       ${bulkOn ? `<td><input type="checkbox" class="positions-row-check" data-id="${escapeHtml(p.id)}" ${positionsSelectedIds.has(p.id)?"checked":""}></td>` : ""}
-      <td class="cell-position">${posLabel(p, false)}</td><td class="cell-code">${escapeHtml(p.id)}</td><td>${escapeHtml(p.client)}</td><td>${escapeHtml(p.hiringManager)}</td><td>${escapeHtml(p.recruiter)}</td><td>${marketLocation(p)}</td><td>${arrangementBadge(p)}</td>
+      <td class="cell-position">${posLabel(p, false)}</td><td class="cell-code">${escapeHtml(p.id)}</td><td>${escapeHtml(p.client)}</td><td>${escapeHtml(p.hiringManager)}</td><td>${escapeHtml(p.recruiter || p.handoffTo || "")}</td><td>${marketLocation(p)}</td><td>${arrangementBadge(p)}</td>
       <td>${formatSalary(p) ? escapeHtml(formatSalary(p)) : `<span style="color:var(--text-muted);">-</span>`}</td>
       <td>${statusChip(p.status)}</td>
       <td>${escapeHtml(p.kickoff)||'-'}</td>
@@ -9872,7 +9872,9 @@ function renderDetailModal(){
   const reassignBtnHtml = (canManageAccess && isConnected())
     ? `<button type="button" class="btn ghost small people-reassign-btn" id="modalReassignBtn" title="Reassign this requisition to another recruiter, or hand it off with its context.">Reassign / Handoff</button>`
     : "";
-  peopleFacts.push({label:"Recruiter", value: escapeHtml(p.recruiter) + reassignBtnHtml});
+  // 2026-12-02 (Nicolas): el campo se llama Owner/Recruiter. Sin reclutador del RPO (handover al cliente u otra
+  // entidad), el owner es la entidad receptora: nunca una persona de fuera guardada como reclutador.
+  peopleFacts.push({label:"Owner/Recruiter", value: escapeHtml(p.recruiter || p.handoffTo || "Not set") + reassignBtnHtml});
   { const acc = acceptedByText(p); if(acc) peopleFacts.push({label:"Accepted by", value: escapeHtml(acc)}); }
   // Antes esto no se mostraba en NINGUN lado del modal - la unica señal de que una req estaba
   // aceptada era indirecta (la ausencia del banner de pendientes o del badge "Pending Accept"
@@ -15779,6 +15781,7 @@ function parsePositionsTable(posHeaders, posRows){
       // queda null hasta que el nuevo reclutador confirma el checklist de contexto. Ver
       // openAcceptHandoffModal() y el swap de Requisition Completion en computeCompletion().
       handoffFrom: r[idx("Handoff From")] || null,
+      handoffTo: r[idx("Handoff To")] || null,
       handoffDate: excelValToDateStr(r[idx("Handoff Date")]),
       handoffAcceptedDate: excelValToDateStr(r[idx("Handoff Accepted Date")]),
       // Headcount Group: opcional, mismo texto en varias reqs = son el mismo rol pero Irth los
@@ -17079,7 +17082,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.24";
+const APP_VERSION = "2026-12-02.25";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
