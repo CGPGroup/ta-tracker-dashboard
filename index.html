@@ -3802,20 +3802,9 @@ function positionInvitees(p){
 // "Esta req es trabajo de esta persona?" - dueño O invitado. La usan el filtro Recruiter del
 // Progress Chart y Active Workload By Recruiter, para que una req compartida cuente para el
 // ayudante tambien (pedido explicito de Nicolas), sin dejar de contar para su dueño.
-// 2026-12-02 (Nicolas): quien agrega un candidato vivo a una req ajena tambien esta ayudando en ella y
-// debe verla en su carga. Un candidato rechazado o retirado ya no es trabajo en curso, asi que no cuenta.
-function positionLiveCandidateHelpers(p){
-  const helpers = new Set();
-  (p.batchCandidates || []).forEach(c => {
-    if(c.addedBy && !CANDIDATE_EXIT_STATUSES.includes(c.status)) helpers.add(c.addedBy);
-  });
-  helpers.delete(p.recruiter);
-  return helpers;
-}
 function positionInvolvesRecruiter(p, name){
   if(!p || !name) return false;
-  // 2026-12-02: quien agrego un candidato vivo tambien esta ayudando en la req (Engineering Manager, SE-002).
-  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name) || positionLiveCandidateHelpers(p).has(name);
+  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name);
 }
 // 2026-12-02 (Nicolas): la regla de credito solo aplica cuando hay HANDOVER. Sin handover, el dueño del rol
 // es el dueño de todo, y no hace falta ningun dato extra. Con handover: si el reclutador original (Handoff
@@ -6088,7 +6077,7 @@ function candidateStatusTreeNodes(p, c, levelKey){
       // Contract rejected: el candidato no firma. Sale de la etapa de oferta, igual que Hired (contrato firmado).
       {id:"contractRejected", label:"Contract rejected", hint:"The candidate did not sign the contract. Logged with a reason.", color:tone("Contract Rejected"), kind:"status", value:"Contract Rejected",
         disabled: !CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status), disabledHint: "Available once the offer is at the offer stage (Filled)."},
-      {id:"hired", label:statusLabel("Hired"), hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"hired",
+      {id:"hired", label:"Contract signed", hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"hired",
         dateKind:"hire", dateValue:c.hireDate || "", dateMin:c.fillDate || "", dateMax:localTodayStr(),
         // Solo desde la etapa de oferta (el contrato siempre viene despues de pedir la oferta).
         disabled: !(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired"),
@@ -7799,7 +7788,7 @@ function renderGanttGroup(key){
   // la tarjeta, asi que Placement mostraba los mismos numeros que Active Positions. Ahora solo
   // aparece quien tenga al menos una req dentro de ESTA tarjeta y ESTE rango de fecha.
   // 2026-12-02 (Nicolas): solo el equipo de RecruitersTable aparece como reclutador en estos filtros.
-  const recruiterSet = new Set(allData.flatMap(p=>[p.recruiter, ...positionInvitees(p), ...positionLiveCandidateHelpers(p)]).filter(Boolean).filter(r=> typeof RECRUITERS === "undefined" || RECRUITERS.includes(r)));
+  const recruiterSet = new Set(allData.flatMap(p=>[p.recruiter, ...positionInvitees(p)]).filter(Boolean).filter(r=> typeof RECRUITERS === "undefined" || RECRUITERS.includes(r)));
   const recruiterCardCount = (r)=> allData.filter(p=>positionInvolvesRecruiter(p, r)).length;
   const recruiters = [...recruiterSet].filter(r=>recruiterCardCount(r)>0).sort();
   // Si el reclutador elegido no tiene nada en esta tarjeta, el filtro se limpia en vez de dejar una
@@ -17237,7 +17226,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.37";
+const APP_VERSION = "2026-12-02.38";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
