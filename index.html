@@ -6085,7 +6085,12 @@ function candidateStatusTreeNodes(p, c, levelKey){
           {id:"placed", label:statusLabel("Placed"), hint:CANDIDATE_TREE_HINTS["Placed"], color:STATUS_META.within.color, kind:"auto", disabled:true, disabledHint:CANDIDATE_TREE_HINTS["Placed"]},
           ...exits(),
         ]})},
-      ...exits(),
+      // 2026-12-02 (Nicolas: "sigo sin ver offer declined en el arbol"): dentro de la etapa de oferta
+      // (Filled) siempre se ofrece Offer Declined, aunque el candidato todavia no este en Filled al abrir
+      // el menu desde una entrevista (el filtro de exits() miraba el status actual y lo ocultaba).
+      { kind:"sep" },
+      { kind:"label", label:"Exit the process (from any step)" },
+      ...CANDIDATE_EXIT_STATUSES.map(s=>({id:"exit:"+s, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s})),
     ]};
   };
   const afterInterviewLevel = (t)=>({head: `After ${statusLabel(t)}`, nodes: [
@@ -10201,7 +10206,7 @@ function renderDetailModal(){
     return `<div>
         <div class="fact-label" title="${escapeHtml(tip)}">${label}</div>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <input type="date" class="fact-date-input" id="intakeNotesSentPick" max="${localTodayStr()}"${notesMinDate ? ` min="${escapeHtml(notesMinDate)}"` : ""} title="${escapeHtml(tip)}">
+          <input type="date" class="fact-date-input" id="intakeNotesSentPick"${notesMinDate ?` min="${escapeHtml(notesMinDate)}"` : ""} title="${escapeHtml(tip)}">
           <button type="button" class="fact-edit-link" id="intakeNotesSentBtn">Confirm date</button>
         </div>
         <span class="panel-sub" id="intakeNotesSentMsg" style="display:block; font-size:11px; margin-top:3px;"></span>
@@ -17162,7 +17167,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.31";
+const APP_VERSION = "2026-12-02.32";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
