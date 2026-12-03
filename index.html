@@ -5357,7 +5357,9 @@ function hasSalaryConfirmed(p){
 // 2026-12-01 (v3.12): con el cuestionario escrito, la razon se guarda al ENVIARLO; el sourcing recien
 // puede empezar con las respuestas logueadas (18-slas.md fila 3), asi que ya no basta con la razon.
 function canStartSourcing(p){
-  if(p.handoffFrom) return !!p.handoffAcceptedDate;
+  // Un req que paso a un externo (cliente u otra entidad) ya no lo trabaja el RPO: no entra a Sourcing.
+  // Solo un handover a un reclutador del RPO que haya aceptado puede seguir.
+  if(p.handoffFrom) return RECRUITERS.includes(p.recruiter) && !!p.handoffAcceptedDate;
   return !!(p.intake || (p.intakeWaivedReason && !questionnaireAwaitingAnswers(p)));
 }
 // Un solo eje de estado por candidato (no dos separados de "etapa" + "rechazado/hold") - Nicolas:
@@ -17097,7 +17099,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.29";
+const APP_VERSION = "2026-12-02.30";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
