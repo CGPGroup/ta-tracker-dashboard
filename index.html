@@ -16962,7 +16962,14 @@ async function graphAppendPosition(row){
   // responde 400 (ver addRowWithTableWidth()). Solo envuelve el rows/add: el PATCH de formulas de
   // abajo nunca se repite. La fila nueva queda al final de la tabla (no corre ninguna otra), pero se
   // vacia el cache de filas de todas formas para que su primer guardado la busque en vivo.
-  const result = await addRowWithTableWidth("PositionsTable", (headers) => row.slice(0, (headers || []).length || row.length));
+  // 2026-12-03: ademas de recortar, se RELLENA con vacios hasta el ancho real de la tabla: una columna nueva en el
+  // Excel que este array todavia no reserva ya no rompe la creacion de requisiciones.
+  const result = await addRowWithTableWidth("PositionsTable", (headers) => {
+    const width = (headers || []).length || row.length;
+    const r = row.slice(0, width);
+    while(r.length < width) r.push(null);
+    return r;
+  });
   invalidatePositionRowCache();
   // La fila nueva llega sin las formulas de SLA (la API solo escribe valores literales).
   // Las copiamos aqui mismo, en las columnas L a W, usando el mismo patron de build_tracker.py.
@@ -17333,7 +17340,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.54";
+const APP_VERSION = "2026-12-02.55";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
@@ -17549,6 +17556,10 @@ function buildNewPositionRow(fields, code, headcountGroup, workableUrl){
     // Interview Rounds (columna 75, NUEVA 2026-12-01, ver INTERVIEW_ROUNDS_HEADER, paso manual de setup
     // pendiente: agregar la columna al final de PositionsTable). Reservada ANTES de que exista, mismo
     // patron: vacia = las 3 rondas por defecto, y se edita despues en linea en el recuadro Interview Rounds.
+    null,
+    // Handoff To (columna 76, creada 2026-12-02): la entidad receptora de un handover externo. BUG REAL
+    // 2026-12-03: no se reservo aqui y rows/add fallaba con "InvalidArgument" al crear CUALQUIER req nueva
+    // (la fila traia 75 celdas y la tabla ya tenia 76). Nace vacia.
     null,
   ];
 }
