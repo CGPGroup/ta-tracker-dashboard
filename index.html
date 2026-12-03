@@ -10100,7 +10100,7 @@ function renderDetailModal(){
     : "";
   // 2026-12-02 (Nicolas): el campo se llama Owner/Recruiter. Sin reclutador del RPO (handover al cliente u otra
   // entidad), el owner es la entidad receptora: nunca una persona de fuera guardada como reclutador.
-  peopleFacts.push({label:"Owner/Recruiter", value: (handoverChipHtml(p) || escapeHtml(ownerLabelOf(p) || "Not set")) + reassignBtnHtml + (supportTagHtml(p) ? `<div style="margin-top:4px;">${supportTagHtml(p)}</div>` : "")});
+  peopleFacts.push({label:"Owner/Recruiter", value: (handoverChipHtml(p) || escapeHtml(ownerLabelOf(p) || "Not set")) + reassignBtnHtml});
   { const acc = acceptedByText(p); if(acc) peopleFacts.push({label:"Accepted by", value: escapeHtml(acc)}); }
   // Antes esto no se mostraba en NINGUN lado del modal - la unica señal de que una req estaba
   // aceptada era indirecta (la ausencia del banner de pendientes o del badge "Pending Accept"
@@ -10676,7 +10676,7 @@ function renderDetailModal(){
   //      2 recuadros queden alineadas), que se parte sola en 2 columnas cuando el ancho no alcanza.
   //      El control de invitar sigue al pie del recuadro.
   // Mismos ids y mismos listeners de siempre en todos los botones (Edit/Add, Reassign, Invite...).
-  const peopleBoxHtml = reqInfoBoxHtml("People", `<div class="facts-grid pair-grid">${factCellsHtml(peopleFacts)}</div>${inviteBlockHtml}`);
+  const peopleBoxHtml = reqInfoBoxHtml("People", `<div class="facts-grid pair-grid">${factCellsHtml(peopleFacts)}</div>${supportTagHtml(p) ? `<div style="margin-top:8px;">${supportTagHtml(p)}</div>` : ""}${inviteBlockHtml}`);
   const statusBoxHtml = reqInfoBoxHtml("Status &amp; Outcome", `${statusHeroHtml}${placedCardHtml}${outcomeDatesHtml}${statusFacts.length ? `<div class="facts-grid outcome-facts">${factCellsHtml(statusFacts)}</div>` : ""}`);
   const headcountBoxHtml = reqInfoBoxHtml("Headcount Group", headcountGroupHtml);
   const compBoxHtml = reqInfoBoxHtml("Compensation &amp; Location", `<div class="facts-grid pair-grid">${factCellsHtml(compFacts)}</div>`);
@@ -17333,7 +17333,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.52";
+const APP_VERSION = "2026-12-02.53";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
