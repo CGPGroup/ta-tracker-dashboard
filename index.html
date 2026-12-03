@@ -5238,7 +5238,7 @@ function acceptedByText(p){
   return `${e.author} on ${e.date}${e.time ? " at " + e.time : ""}`;
 }
 function posLabel(p, withCode){
-  const notYetAccepted = (p.handoffFrom && !p.handoffAcceptedDate) || (!p.handoffFrom && !p.recruiterAcceptedDate);
+  const notYetAccepted = handoffAwaitsAcceptance(p);
   // Nicolas (2026-09-21), viendo Positions: "ahi deberia salir de quien a quien fue el handoff" -
   // el nombre de quien lo entrego solo vivia en el title (hover), invisible fila por fila en una
   // tabla densa. El badge mismo ya lo dice ahora.
@@ -7357,6 +7357,12 @@ function ganttRowHtml(p, cal){
 //   muestra la etapa actual + dias en ella, en vez de dias a/desde un target).
 // Owner/Recruiter: el reclutador del RPO si lo hay; si no, la entidad a la que se hizo el handover, dicho explicitamente
 // ("Handed over to ...") para que se vea por que esta ahi y de quien vino.
+// Solo un reclutador del RPO acepta un handover. Si el owner es el cliente u otra entidad (recruiter vacio),
+// no hay nadie que acepte: no queda "pendiente" ni en edicion ni en el banner.
+function handoffAwaitsAcceptance(p){
+  if(p.handoffFrom) return !p.handoffAcceptedDate && !!p.recruiter && RECRUITERS.includes(p.recruiter);
+  return !p.recruiterAcceptedDate;
+}
 function ownerLabelOf(p){
   if(p.recruiter) return p.recruiter;
   if(p.handoffTo) return `Handed over to ${p.handoffTo}${p.handoffFrom ? ` (from ${p.handoffFrom})` : ""}`;
@@ -9168,7 +9174,7 @@ function openDetailModal(id, mode, allowDelete, fromDashboard, expanded){
   // que ningun punto de entrada (actual o futuro) pueda abrir en modo edicion una req que este
   // viewer no puede editar. `mode` solo puede BAJAR a "view", nunca subir a "edit" por su cuenta.
   const p = POSITIONS.find(x=>x.id===id);
-  const notYetAccepted = p && ((p.handoffFrom && !p.handoffAcceptedDate) || (!p.handoffFrom && !p.recruiterAcceptedDate));
+  const notYetAccepted = p && handoffAwaitsAcceptance(p);
   activeDetailMode = (notYetAccepted || !canEditPosition(p) || mode === "view") ? "view" : "edit";
   activeDetailAllowDelete = allowDelete || false;
   activeDetailFromDashboard = fromDashboard || false;
@@ -10889,7 +10895,7 @@ function renderModalAccessZone(p, isView){
   const owner = p.recruiter || "the assigned recruiter";
   const invitees = positionInvitees(p);
   const canEdit = canEditPosition(p);
-  const notYetAccepted = (p.handoffFrom && !p.handoffAcceptedDate) || (!p.handoffFrom && !p.recruiterAcceptedDate);
+  const notYetAccepted = handoffAwaitsAcceptance(p);
   let accessLine;
   if(!isView){
     if(MY_RECRUITER_NAME && p.recruiter === MY_RECRUITER_NAME) accessLine = `You can edit this requisition, you're its assigned recruiter.`;
@@ -17090,7 +17096,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.27";
+const APP_VERSION = "2026-12-02.28";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
