@@ -730,8 +730,8 @@
   .gantt-panel { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 16px; display: none; position: relative; z-index: 32; background: var(--surface-1); }
   .gantt-panel.show { display: block; }
   .gantt-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 2px; }
-  .gantt-title { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
-  .gantt-title span { color: var(--text-secondary); font-weight: 400; }
+  .gantt-title { font-size: 12.5px; font-weight: 800; color: var(--text-primary); }
+  .gantt-title span { color: var(--text-secondary); font-weight: 700; }
   .gantt-quarter-note { font-size: 11px; color: var(--text-secondary); margin: 0 0 4px; user-select: none; }
   .gantt-quarter-note b { color: var(--brand); font-weight: 700; }
   .gantt-scope-toggle { display: flex; gap: 4px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 3px; user-select: none; }
@@ -886,8 +886,8 @@
   .gantt-row-meta { font-size: 10px; color: var(--text-secondary); margin-top: 2px; display: flex; align-items: center; gap: 4px; }
   .gantt-row-meta b { color: var(--text-primary); font-weight: 600; }
   /* Chips de handover y de apoyo: texto COMPLETO (nunca cortado), alineado a la izquierda; si no cabe en una linea, baja a otra. */
-  .handover-chip { display: inline-block; max-width: 100%; min-width: 0; box-sizing: border-box; font-size: 10.5px; line-height: 1.35; padding: 2px 9px; border-radius: 10px; background: rgba(155,132,201,0.14); color: var(--stage-purple); font-weight: 600; text-align: left; white-space: normal; overflow-wrap: anywhere; vertical-align: top; cursor: help; }
-  .support-tag { display: inline-block; max-width: 100%; min-width: 0; box-sizing: border-box; font-size: 10.5px; line-height: 1.35; padding: 2px 9px; border-radius: 10px; background: rgba(var(--warning-rgb),0.12); color: var(--warning); font-weight: 600; text-align: left; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+  .handover-chip { display: inline-block; max-width: 100%; min-width: 0; box-sizing: border-box; font-size: 9.5px; line-height: 1.35; padding: 2px 9px; border-radius: 10px; background: rgba(155,132,201,0.14); color: var(--stage-purple); font-weight: 600; text-align: left; white-space: normal; overflow-wrap: anywhere; vertical-align: top; cursor: help; }
+  .support-tag { display: inline-block; max-width: 100%; min-width: 0; box-sizing: border-box; font-size: 9.5px; line-height: 1.35; padding: 2px 9px; border-radius: 10px; background: rgba(var(--warning-rgb),0.12); color: var(--warning); font-weight: 600; text-align: left; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
   /* Nicolas: "esa mierda no se lee bien porque no hace parte de la misma linea" - Kickoff/Start
      Date/TTF target/salario/HM vivian como texto plano concatenado dentro de un div de 220px de
      ancho, asi que el navegador partia el texto donde le tocara (a veces literal en medio de
@@ -7948,7 +7948,7 @@ function renderGanttGroup(key){
   const titleFilterNote = [ganttRecruiterFilter, ganttRoleFilter, ganttCodeFilter ? `Code ${ganttCodeFilter}` : null, ganttStageFilter, ...ganttExtraFilterNotes()].filter(Boolean).map(escapeHtml).join(" · ");
   panelEl.innerHTML = `
     <div class="gantt-head">
-      <div class="gantt-title">${escapeHtml(group.label)}${titleFilterNote ? ` <span style="color:var(--brand);">· ${titleFilterNote}</span>` : ""} <span>- ${shown.length} requisition${shown.length===1?"":"s"} in ${win.label}</span></div>
+      <div class="gantt-title">${escapeHtml(group.label)}${titleFilterNote ? ` <span style="color:var(--brand);">· ${titleFilterNote}</span>` : ""} <span>- ${shown.length} requisition${shown.length===1?"":"s"}</span></div>
     </div>
     ${group.candidates ? `<div class="withdrawal-list-box">
       <div class="withdrawal-list-title">Who withdrew</div>
@@ -7985,7 +7985,7 @@ function renderGanttGroup(key){
       ${extraFilters.html}
       ${filtersActive ? `<button type="button" class="gantt-filter-clear" id="ganttFilterClearAll">Clear filters</button>` : ""}
     </div>
-    <p class="gantt-quarter-note">Showing <b>${win.label}</b>${summaryScope==="all" ? " - this view opens here by default" : ""}. Click a stage below to filter by it.</p>
+    <p class="gantt-quarter-note">Click a stage below to filter by it.</p>
     <div class="gantt-legend gantt-stage-chips" id="ganttStageLegend">${ganttLegendHtml(stageCountSource)}</div>
     <div class="gantt-calendar">
       <div class="gantt-calendar-inner">
@@ -17333,7 +17333,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.53";
+const APP_VERSION = "2026-12-02.54";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
