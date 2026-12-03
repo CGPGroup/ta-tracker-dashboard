@@ -6019,14 +6019,32 @@ function lastCandidateInterviewType(p, c){
 }
 // Camino del status actual dentro del arbol, un id por nivel (ver candidateStatusTreeNodes()).
 function candidateTreePath(p, c){
-  if(c.status === "Hiring Manager Review") return ["hmr"];
-  if(isInterviewCandidateStatus(c.status)) return ["hmr", "iv:"+c.status];
-  if(CANDIDATE_EXIT_STATUSES.includes(c.status)) return ["exit:"+c.status];
-  const lastIv = lastCandidateInterviewType(p, c);
-  if(!lastIv) return ["hmr"];
-  if(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)) return ["hmr", "iv:"+lastIv, "filled", "step:"+candidateOfferStep(p, c)];
-  if(c.status === "Hired") return ["hmr", "iv:"+lastIv, "filled", "hired"];
-  return ["hmr"];
+  // 2026-12-03 (Nicolas): el camino se calcula recorriendo el MISMO arbol que se dibuja, asi siempre coincide con su
+  // estructura (la Ronda 2 va dentro de la Ronda 1, etc.) y el paso actual se marca para todos los candidatos.
+  const root = candidateStatusTreeNodes(p, c, "root");
+  const find = (pred)=>{
+    const walk = (nodes, trail)=>{
+      for(const n of nodes){
+        if(!n.id) continue;
+        const t = [...trail, n.id];
+        if(pred(n)) return t;
+        if(typeof n.children === "function"){ const r = walk(n.children().nodes, t); if(r) return r; }
+      }
+      return null;
+    };
+    return walk(root.nodes, []);
+  };
+  const s = c.status;
+  let path = null;
+  if(s === "Hiring Manager Review") path = find(n=> n.id === "hmr");
+  else if(isInterviewCandidateStatus(s)) path = find(n=> n.kind === "status" && n.value === s && String(n.id).startsWith("iv:"));
+  else if(s === "Filled") path = find(n=> n.id === "step:" + candidateOfferStep(p, c)) || find(n=> n.id === "filled");
+  else if(s === "Hired") path = find(n=> n.id === "contractSigned");
+  else if(s === "Placed") path = find(n=> n.id === "placed");
+  else if(s === "Contract Rejected") path = find(n=> n.id === "contractRejected");
+  else if(s === "Did Not Start") path = find(n=> n.id === "didNotStart");
+  else if(CANDIDATE_EXIT_STATUSES.includes(s)) path = find(n=> n.id === "exit:" + s);
+  return path || ["hmr"];
 }
 // Nodos de UN nivel del arbol (se construyen al abrir cada panel, nunca el arbol entero de una
 // vez: las rondas de entrevista se pueden repetir, el arbol completo seria infinito). Cada nodo:
@@ -17288,7 +17306,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.44";
+const APP_VERSION = "2026-12-02.45";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
