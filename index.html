@@ -3471,6 +3471,7 @@ const STATUS_SUBTITLE_IS_ALIAS = new Set([]);
 // valores reales. statusLabel() sigue siendo la regla para cualquier lugar nuevo.
 const STATUS_DISPLAY = {
   "Offer Rescinded": "Offer Rescinded (client)",
+  "Contract Rejected": "Contract Rejected",
   // 2026-12-01 (v3.12, ver STATUS_ORDER): aqui vivia "Intake Pending": "Intake Held" (la reunion ya
   // sostenida). El estado ya no existe: se fundio en "Intake Meeting", que se muestra tal cual. Las
   // entradas viejas de Activity que dicen "to Intake Held" se siguen reconociendo como la entrada a
@@ -3807,7 +3808,8 @@ function positionLiveCandidateHelpers(p){
 }
 function positionInvolvesRecruiter(p, name){
   if(!p || !name) return false;
-  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name);
+  // 2026-12-02: quien agrego un candidato vivo tambien esta ayudando en la req (Engineering Manager, SE-002).
+  return p.recruiter === name || positionInvitees(p).includes(name) || positionCreditHolders(p).has(name) || positionLiveCandidateHelpers(p).has(name);
 }
 // 2026-12-02 (Nicolas): la regla de credito solo aplica cuando hay HANDOVER. Sin handover, el dueño del rol
 // es el dueño de todo, y no hace falta ningun dato extra. Con handover: si el reclutador original (Handoff
@@ -3830,7 +3832,8 @@ function positionCreditHolders(p){
   const holders = new Set();
   if(!p.handoffFrom) return holders;
   (p.batchCandidates || []).forEach(c => {
-    if(!(isInterviewCandidateStatus(c.status) || c.status === "Filled" || c.status === "Hired")) return;
+    // 2026-12-02 (Nicolas): al pasar a Filled (field) el crédito sale de la req; solo cuentan las etapas de entrevista.
+    if(!isInterviewCandidateStatus(c.status)) return;
     // 2026-12-02 (Nicolas, regla del skill 18-slas.md): el crédito es de quien entregó solo si la PRIMERA
     // entrevista del candidato ocurrió ANTES de la fecha de handover. Si el handover no tiene fecha, cuenta el registro.
     // El receptor (cliente u otra entidad, o un reclutador del RPO) no cambia la regla.
@@ -5495,7 +5498,7 @@ function interviewRoundFor(p, type, idx){
 }
 // Status de candidato que NO son una ronda de entrevista (el envio, la oferta, el cierre y las salidas).
 // Todo lo demas guardado en c.status es una ronda (uno de los 4 tipos).
-const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Offer Declined","Offer Rescinded","Keep Warm / Hold"];
+const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Offer Declined","Offer Rescinded","Contract Rejected","Keep Warm / Hold"];
 function isInterviewCandidateStatus(status){
   return !!status && !NON_INTERVIEW_CANDIDATE_STATUSES.includes(status);
 }
@@ -5534,7 +5537,7 @@ const BATCH_CANDIDATE_STATUS_TONE = {
   "Hiring Manager Interview": "within", "Executive Review": "within", "HR Review": "within",
   // "Hired" (2026-11-30): valor automatico nuevo de candidato, contrato firmado (ver
   // saveCandidateHireDate()), mismo tono que Filled/Placed, nunca seleccionable a mano.
-  "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Offer Declined": "out", "Offer Rescinded": "out", "Keep Warm / Hold": "risk",
+  "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Offer Declined": "out", "Offer Rescinded": "out", "Contract Rejected": "out", "Keep Warm / Hold": "risk",
 };
 // Mapea el status de un candidato individual al status del REQ que deberia empujar hacia adelante
 // (ver updateCandidateStatus()) - Technical/Hiring/Executive colapsan en un solo "Client Review"
@@ -5881,7 +5884,7 @@ function candidatesGridHtml(p, isView){
 // ============================================================
 // 2026-12-02: aqui vivia CANDIDATE_INTERVIEW_TYPES (las 4 rondas fijas), que nada leia: los 4 tipos
 // viven en INTERVIEW_ROUND_TYPES y cualquier status de ronda se reconoce con isInterviewCandidateStatus().
-const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Offer Declined","Offer Rescinded","Keep Warm / Hold"];
+const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Offer Declined","Offer Rescinded","Contract Rejected","Keep Warm / Hold"];
 // Toda salida pide una razon (ver promptExitReason()).
 const CANDIDATE_EXIT_REASON_STATUSES = CANDIDATE_EXIT_STATUSES;
 // El valor guardado que vive dentro de la etapa Filled del skill (ver arriba). Era ["Offer Request",
@@ -6074,7 +6077,7 @@ function candidateStatusTreeNodes(p, c, levelKey){
       }),
       {kind:"sep"},
       // Contract rejected: el candidato no firma. Sale de la etapa de oferta, igual que Hired (contrato firmado).
-      {id:"contractRejected", label:"Contract rejected", hint:"The candidate did not sign the contract. Logged as Offer Declined with a reason.", color:tone("Offer Declined"), kind:"status", value:"Offer Declined",
+      {id:"contractRejected", label:"Contract rejected", hint:"The candidate did not sign the contract. Logged with a reason.", color:tone("Contract Rejected"), kind:"status", value:"Contract Rejected",
         disabled: !CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status), disabledHint: "Available once the offer is at the offer stage (Filled)."},
       {id:"hired", label:statusLabel("Hired"), hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"hired",
         dateKind:"hire", dateValue:c.hireDate || "", dateMin:c.fillDate || "", dateMax:localTodayStr(),
@@ -7781,7 +7784,7 @@ function renderGanttGroup(key){
   // la tarjeta, asi que Placement mostraba los mismos numeros que Active Positions. Ahora solo
   // aparece quien tenga al menos una req dentro de ESTA tarjeta y ESTE rango de fecha.
   // 2026-12-02 (Nicolas): solo el equipo de RecruitersTable aparece como reclutador en estos filtros.
-  const recruiterSet = new Set(allData.flatMap(p=>[p.recruiter, ...positionInvitees(p)]).filter(Boolean).filter(r=> typeof RECRUITERS === "undefined" || RECRUITERS.includes(r)));
+  const recruiterSet = new Set(allData.flatMap(p=>[p.recruiter, ...positionInvitees(p), ...positionLiveCandidateHelpers(p)]).filter(Boolean).filter(r=> typeof RECRUITERS === "undefined" || RECRUITERS.includes(r)));
   const recruiterCardCount = (r)=> allData.filter(p=>positionInvolvesRecruiter(p, r)).length;
   const recruiters = [...recruiterSet].filter(r=>recruiterCardCount(r)>0).sort();
   // Si el reclutador elegido no tiene nada en esta tarjeta, el filtro se limpia en vez de dejar una
@@ -12726,7 +12729,7 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     // chequeos previos) -> su headcount (el elegido, o este mismo req sin grupo) sale de Filled si ningun
     // OTRO candidato suyo sigue en la oferta, y su Fill Date se borra: era la del Offer Request de ESTE
     // candidato, y el TTF tiene que volver a terminar en el Offer Request que de verdad llene el req.
-    if((newStatus === "Rejected" || newStatus === "Withdrawn" || newStatus === "Offer Declined" || newStatus === "Offer Rescinded") && CANDIDATE_OFFER_STAGE_STATUSES.includes(prevStatus)){
+    if((newStatus === "Rejected" || newStatus === "Withdrawn" || newStatus === "Offer Declined" || newStatus === "Offer Rescinded" || newStatus === "Contract Rejected") && CANDIDATE_OFFER_STAGE_STATUSES.includes(prevStatus)){
       const tp = c.targetPositionId ? POSITIONS.find(x=>x.id===c.targetPositionId) : p;
       const anotherInOffer = tp && (tp.batchCandidates||[]).some(x=> x.id!==c.id && !x.closedForPositionId && CANDIDATE_OFFER_STAGE_STATUSES.includes(x.status));
       if(tp && !AUTO_STATUS_LOCKED.includes(tp.status) && tp.status === "Filled" && !anotherInOffer){
@@ -17210,7 +17213,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.35";
+const APP_VERSION = "2026-12-02.36";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
