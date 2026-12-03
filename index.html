@@ -7232,6 +7232,21 @@ function ganttRowHtml(p, cal){
   const trackWidthPct = Math.max(0.5, cal.pctOf(visEnd) - trackLeftPct);
   const visibleDays = Math.max(1, ganttDaysBetween(visStart, visEnd));
 
+  // 2026-12-02 (Nicolas): cada etapa por la que paso el req se ve en la barra, aunque haya sido el mismo
+  // dia que la siguiente. Antes un tramo de ancho cero simplemente desaparecia (Kickoff, Sourcing o
+  // Submission pegados a otra etapa). Ahora cada tramo tiene un ancho minimo visible (3% de la ventana
+  // visible) y el resto se reparte proporcional a los dias reales, asi que la barra sigue sumando 100%
+  // de la pista. Solo cambia el dibujo: las fechas y los dias de cada tramo (tooltip) no cambian.
+  const MIN_SEG_SHARE = 0.03;
+  const minSegDays = visibleDays * MIN_SEG_SHARE;
+  const adjDays = segs.map(seg=>{
+    const cs = seg.start < visStart ? visStart : seg.start;
+    const ce = seg.stop > visEnd ? visEnd : seg.stop;
+    if(ce <= cs) return 0;
+    return Math.max(minSegDays, Math.max(0.25, ganttDaysBetween(cs, ce)));
+  });
+  const totalAdjDays = adjDays.reduce((a,b)=>a+b,0) || 1;
+
   const segsHtml = segs.map((seg,i)=>{
     const clipStart = seg.start < visStart ? visStart : seg.start;
     const clipStop = seg.stop > visEnd ? visEnd : seg.stop;
@@ -7251,8 +7266,7 @@ function ganttRowHtml(p, cal){
     const countsAsTts = seg.key === "Sourcing";
     const realDays = Math.max(1, countsAsTts ? bizDaysBetween(seg.start, seg.stop) : ganttDaysBetween(seg.start, seg.stop));
     const daysLabel = countsAsTts ? `${realDays} business day${realDays===1?"":"s"}` : `${realDays}d`;
-    const clipDays = Math.max(0.25, ganttDaysBetween(clipStart, clipStop));
-    const widthPct = (clipDays/visibleDays*100).toFixed(3);
+    const widthPct = (adjDays[i]/totalAdjDays*100).toFixed(3);
     return `<div class="gantt-seg" data-current="${isCurrent}" style="width:${widthPct}%; background-color:${color};">
       ${isCurrent ? `<span class="gantt-blip"></span>` : ""}
       <div class="gantt-tooltip"><b>${escapeHtml(seg.label)}</b><br><span class="muted">${ganttFmtDate(seg.start)}–${ganttFmtDate(seg.stop)} · ${daysLabel}</span></div>
@@ -9513,7 +9527,29 @@ function buildFlowSteps(p){
 // Estado/duracion de cada paso (done/ongoing/undocumented/pending) - mismo texto "Xd" que el
 // viejo Gantt del modal ya calculaba (solo que ahi se usaba para posicionar una barra de
 // calendario; aca es todo lo que un timeline sin calendario necesita).
+// 2026-12-02 (Nicolas): el status guardado manda sobre el Requisition Flow. La etapa activa del flujo es la
+// del status (no la ultima fecha conocida): un Client Review sin fecha de entrada en el log no puede
+// aparecer como Submission. Solo cambia el estado visual de los pasos; las fechas no se tocan.
+function alignFlowRowsToStatus(p, rows){
+  if(TERMINAL.includes(p.status) || SLA_PAUSING_STATUSES.includes(p.status)) return rows;
+  const parent = ganttParentStages().find(s=> s.statuses.includes(p.status));
+  if(!parent) return rows;
+  const statusIdx = rows.findIndex(r=> parent.statuses.includes(r.step.stage));
+  if(statusIdx < 0) return rows;
+  return rows.map((r,i)=>{
+    if(i===statusIdx){
+      if(r.state==="ongoing") return r;
+      return {...r, state:"ongoing", dateLine: r.step.date ? r.dateLine : "Current status, no exact date logged"};
+    }
+    if(i<statusIdx && r.state==="ongoing") return {...r, state:"done"};
+    if(i>statusIdx && (r.state==="ongoing" || r.state==="done")) return {...r, state:"pending", dateLine:"Date logged, but the current status is earlier. Check it."};
+    return r;
+  });
+}
 function computeFlowRowMeta(p, steps){
+  return alignFlowRowsToStatus(p, computeFlowRowMetaRaw(p, steps));
+}
+function computeFlowRowMetaRaw(p, steps){
   const terminalOrPaused = TERMINAL.includes(p.status) || SLA_PAUSING_STATUSES.includes(p.status);
   const endPoint = ganttEndPoint(p);
   let lastKnownDate = null;
@@ -10160,9 +10196,14 @@ function renderDetailModal(){
       const lockHint = "Available once the Intake Meeting is held (or, as a last resort, the written questionnaire is answered).";
       return `<div><div class="fact-label" title="${escapeHtml(tip)}">${label} <span class="tl-lock" title="${lockHint}">&#128274;</span></div><div class="fact-value" style="padding:6px 0;">-</div></div>`;
     }
+    // 2026-12-02 (Nicolas): la fecha se elige en el calendario, no se registra como "hoy" con un clic.
+    const notesMinDate = resolveEffectiveIntakeDate(p) || "";
     return `<div>
         <div class="fact-label" title="${escapeHtml(tip)}">${label}</div>
-        <button type="button" class="fact-date-input" id="intakeNotesSentBtn" style="text-align:left; cursor:pointer;" title="${escapeHtml(tip)}">Confirm Sent Today &rarr;</button>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <input type="date" class="fact-date-input" id="intakeNotesSentPick" max="${localTodayStr()}"${notesMinDate ? ` min="${escapeHtml(notesMinDate)}"` : ""} title="${escapeHtml(tip)}">
+          <button type="button" class="fact-edit-link" id="intakeNotesSentBtn">Confirm date</button>
+        </div>
         <span class="panel-sub" id="intakeNotesSentMsg" style="display:block; font-size:11px; margin-top:3px;"></span>
       </div>`;
   })();
@@ -10376,8 +10417,13 @@ function renderDetailModal(){
         </div>`).join("")}
     </div>`
     : (isView ? "" : `
-    <div class="hg-name is-empty">Not set${hgEditBtnHtml}</div>
-    <p class="panel-sub hg-note">Only for several headcounts of the same role (same hiring manager, one working job). Give each of them the same label, and every candidate submitted on one of them is shared with all of them.</p>`);
+    <div class="hg-name is-empty">Not set</div>
+    <p class="panel-sub hg-note">This requisition has no other headcount group. If you need to add it to one, use the controls below. Only for several headcounts of the same role (same hiring manager, one working job): give each of them the same label, and every candidate submitted on one of them is shared with all of them.</p>
+    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px;">
+      <select id="hgLinkSelect" class="fact-date-input" style="min-width:220px;"><option value="">Link to an existing headcount group…</option>${[...new Set(POSITIONS.map(x=>x.headcountGroup).filter(Boolean))].sort().map(g=>`<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("")}</select>
+      <button type="button" class="fact-edit-link" id="hgLinkBtn">Link</button>
+      ${hgEditBtnHtml}
+    </div>`);
   // CANDIDATES SUBMITTED (2026-12-01): reemplaza a "Submission Batches". Skill
   // irth-solutions-recruiting-workflows v3.0: los batches y follow-up batches ya no existen, "ahora se
   // envia de a uno" (SKILL.md, "Lo que ya no existe"; 18-slas.md, "Envios continuos"). Nombre de la
@@ -10516,7 +10562,14 @@ function renderDetailModal(){
     if(submissionTrigger) submissionTrigger.addEventListener("click", ()=> openSubmitCandidateModal(p));
     // "Confirm Sent Today" de Post Intake Meeting Notes Sent (Timeline): el mismo
     // confirmIntakeSummarySent() que antes disparaba el boton del Next Step eliminado.
-    document.getElementById("intakeNotesSentBtn")?.addEventListener("click", ()=> confirmIntakeSummarySent(p));
+    document.getElementById("intakeNotesSentBtn")?.addEventListener("click", ()=>{
+      const picked = document.getElementById("intakeNotesSentPick")?.value || "";
+      const msg = document.getElementById("intakeNotesSentMsg");
+      if(!picked){ if(msg) msg.textContent = "Pick the date the notes were sent first."; return; }
+      const intakeD = resolveEffectiveIntakeDate(p);
+      if(intakeD && picked < intakeD){ if(msg) msg.textContent = `Can't be before the intake date (${intakeD}).`; return; }
+      confirmIntakeSummarySent(p, picked);
+    });
     document.getElementById("modalDatesSave").addEventListener("click", saveModalDates);
     // 2026-12-01 (BUG REAL de CE-034, ver timelineFieldHtml()): desbloqueo en vivo de la fecha siguiente.
     wireTimelineLiveUnlock();
@@ -10530,7 +10583,17 @@ function renderDetailModal(){
     document.getElementById("heroLogAnswersBtn")?.addEventListener("click", ()=> openQuestionnaireAnswersModal(p));
     document.getElementById("logQuestionnaireAnswersBtn")?.addEventListener("click", ()=> openQuestionnaireAnswersModal(p));
     wireInterviewRoundsEditor(p);
-    document.getElementById("editHeadcountGroupBtn").addEventListener("click", ()=>{
+    document.getElementById("hgLinkBtn")?.addEventListener("click", async ()=>{
+      const val = document.getElementById("hgLinkSelect")?.value || "";
+      if(!val) return;
+      p.headcountGroup = val;
+      if(isConnected()) await graphUpdatePositionFieldByHeader(p.id, "Headcount Group", val);
+      await logFieldEdit(p, `Headcount Group set to "${val}".`);
+      renderDetailModal();
+      renderPositions();
+      renderKpis();
+    });
+    document.getElementById("editHeadcountGroupBtn")?.addEventListener("click", ()=>{
       openEditFieldModal({
         title: "Edit Headcount Group",
         label: "Headcount Group",
@@ -11452,8 +11515,8 @@ function openIntakeExtensionModal(p){
 // hermanas) a "Job Creation" y fijaba jobCreationEnteredAt. Ahora SOLO registra el hecho (la fecha, en el
 // req y en las hermanas del Headcount Group que no la tengan, y la entrada de Activity): cero efecto sobre
 // el status o sobre cualquier gate. El paso a Sourcing es por fecha, checkArrivedSourcingStart().
-async function confirmIntakeSummarySent(p){
-  const today = localTodayStr();
+async function confirmIntakeSummarySent(p, dateStr){
+  const today = dateStr || localTodayStr();
   // 2026-12-01 (v3.12): "Intake Pending" ya no existe; el camino se sabe por el dato (reunion en vivo con
   // fecha, o cuestionario escrito).
   const isHeld = !!p.intake;
@@ -17099,7 +17162,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.30";
+const APP_VERSION = "2026-12-02.31";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
