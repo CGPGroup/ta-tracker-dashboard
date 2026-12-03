@@ -5801,7 +5801,7 @@ function candidateCardHtml(c, p, isView){
       <div class="cand-card-meta">
         <span title="The day this candidate was submitted to the hiring manager in Workable.">Submitted ${submitted ? escapeHtml(submitted) : "(no date)"}</span>
         ${cvHtml}
-        <button type="button" class="fact-edit-link ${CANDIDATE_EXIT_REASON_STATUSES.includes(c.status) ? "candidateReasonBtn" : "candidateNotesBtn"}" data-candidate-id="${escapeHtml(c.id)}" data-candidate-name="${escapeHtml(c.name)}" data-position-id="${escapeHtml(p.id)}" title="Remarks about this candidate specifically, grouped here, and also logged in this requisition's own Activity">${CANDIDATE_EXIT_REASON_STATUSES.includes(c.status) ? "Reason" : `💬${noteCount ? ` ${noteCount}` : " Remarks"}`}</button>
+        ${CANDIDATE_EXIT_REASON_STATUSES.includes(c.status) ? `<button type="button" class="fact-edit-link candidateReasonBtn" data-candidate-id="${escapeHtml(c.id)}" data-candidate-name="${escapeHtml(c.name)}" data-position-id="${escapeHtml(p.id)}" title="Remarks about this candidate specifically, grouped here, and also logged in this requisition's own Activity">Reason</button>` : ""}
       </div>
       <div class="cand-card-status">
         ${statusControlHtml}${(()=>{ // 2026-12-02 (Nicolas): la razon de la salida, al lado del estado, para abrirla y leerla.
@@ -17226,7 +17226,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.38";
+const APP_VERSION = "2026-12-02.39";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
