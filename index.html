@@ -3828,7 +3828,7 @@ function positionCreditHolders(p){
   if(!p.handoffFrom) return holders;
   (p.batchCandidates || []).forEach(c => {
     // 2026-12-02 (Nicolas): al pasar a Filled (field) el crédito sale de la req; solo cuentan las etapas de entrevista.
-    if(!isInterviewCandidateStatus(c.status)) return;
+    if(!(isInterviewCandidateStatus(c.status) || c.status === "Filled" || c.status === "Hired")) return;
     // 2026-12-02 (Nicolas, regla del skill 18-slas.md): el crédito es de quien entregó solo si la PRIMERA
     // entrevista del candidato ocurrió ANTES de la fecha de handover. Si el handover no tiene fecha, cuenta el registro.
     // El receptor (cliente u otra entidad, o un reclutador del RPO) no cambia la regla.
@@ -5701,26 +5701,26 @@ function candidateOfferDatesHtml(c, isView){
     parts.push(isView
       ? `<span class="offer-date-fact" style="color:var(--text-muted);">Fill Date (offer requested) not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
       : `<span class="offer-date-field">
-        <span class="offer-date-label" title="The day the hiring manager requested the offer for this candidate (the Offer Request). It ends Time To Fill and moves this requisition to Filled. It can't be a future date.">Fill Date</span>
+        <span class="offer-date-label" title="The day the hiring manager requested the offer for this candidate (the Offer Request). It ends Time To Fill and moves this requisition to Filled.">Fill Date</span>
         <input type="date" class="candidateFillDateInput" data-candidate-id="${escapeHtml(c.id)}" max="${localTodayStr()}">
         <button type="button" class="fact-edit-link candidateSaveFillDateBtn" data-candidate-id="${escapeHtml(c.id)}">Save</button>
       </span>`);
   } else {
     parts.push(editableOfferDateHtml(c, "fill", c.fillDate, "Fill Date",
       `<span class="offer-date-fact" title="The day the hiring manager requested the offer (Offer Request). It ended Time To Fill.">Fill Date <b>${escapeHtml(c.fillDate)}</b></span>`,
-      "The day the hiring manager requested the offer for this candidate (the Offer Request). It ends Time To Fill. It can't be a future date.", true, isView));
+      "The day the hiring manager requested the offer for this candidate (the Offer Request). It ends Time To Fill.", true, isView));
     if(!c.hireDate){
       parts.push(isView
         ? `<span class="offer-date-fact" style="color:var(--text-muted);">Hire Date (contract signed) not logged yet (view only: the assigned recruiter, a recruiter they invited, or the Lead Talent Partner can log it)</span>`
         : `<span class="offer-date-field">
-          <span class="offer-date-label" title="The date the candidate signed the contract, from Irth. Logging it moves this requisition to Hired right away. It can't be a future date.">Hire Date</span>
+          <span class="offer-date-label" title="The date the candidate signed the contract, from Irth. Logging it moves this requisition to Hired right away.">Hire Date</span>
           <input type="date" class="candidateHireDateInput" data-candidate-id="${escapeHtml(c.id)}" max="${localTodayStr()}">
           <button type="button" class="fact-edit-link candidateSaveHireDateBtn" data-candidate-id="${escapeHtml(c.id)}">Save</button>
         </span>`);
     } else {
       parts.push(editableOfferDateHtml(c, "hire", c.hireDate, "Hire Date",
         `<span class="offer-date-fact" title="The date the candidate signed the contract.">Contract Signed <b>${escapeHtml(c.hireDate)}</b></span>`,
-        "The date the candidate signed the contract, from Irth. It can't be a future date.", true, isView));
+        "The date the candidate signed the contract, from Irth.", true, isView));
     }
     // Start Date se muestra una vez hay Hire Date (orden normal), o si ya existia de antes (dato
     // capturado con el modelo viejo, cuando el Start Date se pedia justo despues del Fill Date ,
@@ -6078,7 +6078,7 @@ function candidateStatusTreeNodes(p, c, levelKey){
       {id:"contractRejected", label:"Contract rejected", hint:"The candidate did not sign the contract. Logged with a reason.", color:tone("Contract Rejected"), kind:"status", value:"Contract Rejected",
         disabled: !CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status), disabledHint: "Available once the offer is at the offer stage (Filled)."},
       {id:"hired", label:"Contract signed", hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"hired",
-        dateKind:"hire", dateValue:c.hireDate || "", dateMin:c.fillDate || "", dateMax:localTodayStr(),
+        dateKind:"hire", dateValue:c.hireDate || "", dateMin:c.fillDate || "",
         // Solo desde la etapa de oferta (el contrato siempre viene despues de pedir la oferta).
         disabled: !(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired"),
         disabledHint: (CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired") ? null : "Move this candidate to Filled (the offer stage) first.",
@@ -6118,7 +6118,7 @@ function candidateStatusTreeNodes(p, c, levelKey){
   const stepLock = (k)=> (k === curPos || k === curPos + 1) ? null : "Go through the earlier steps first. Each one opens after the step before it.";
   const offerLock = (inOfferOrLater || treeRounds.length === 0 || curPos === treeRounds.length - 1) ? null : "Go through every interview round first.";
   const filledNode = {id:"filled", label:statusLabel("Filled"), hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"enterOffer", value:"Offer request",
-    dateKind:"fill", dateValue:c.fillDate || "", dateMax:localTodayStr(),
+    dateKind:"fill", dateValue:c.fillDate || "",
     disabled: c.status === "Hired" || !!offerLock, disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : offerLock,
     children: offerLevel};
   // Paso k de la cadena: la ronda k (en orden); despues de la ultima ronda viene Filled (Offers).
@@ -6494,10 +6494,10 @@ function promptCandidateMilestoneDate(p, c, which, presetDate){
       title: isFill ? `Offer Requested: ${c.name}` : `Contract Signed: ${c.name}`,
       label: isFill ? "Fill Date (the day the hiring manager requested the offer)" : "Hire Date (the day the candidate signed the contract)",
       noteHtml: isFill
-        ? `Logging this moves ${escapeHtml(c.name)} to <b>Filled · Offer request</b> and ${fillTarget ? `requisition ${escapeHtml(fillTarget)}` : "this requisition"} to Filled. The Fill Date ends Time To Fill. It can't be a future date. The offer letter, acceptance and pre-employment checks are offer steps you can log afterwards, none of them asks for a date.`
-        : `Logging this moves ${escapeHtml(c.name)} to <b>Hired</b> and this requisition to Hired. It can't be a future date. Placed happens on its own once the Start Date arrives.`,
+        ? `Logging this moves ${escapeHtml(c.name)} to <b>Filled · Offer request</b> and ${fillTarget ? `requisition ${escapeHtml(fillTarget)}` : "this requisition"} to Filled. The Fill Date ends Time To Fill. The offer letter, acceptance and pre-employment checks are offer steps you can log afterwards, none of them asks for a date.`
+        : `Logging this moves ${escapeHtml(c.name)} to <b>Hired</b> and this requisition to Hired. Placed happens on its own once the Start Date arrives.`,
       inputType: "date",
-      max: localTodayStr(),
+
       value: localTodayStr(),
       onSave: async (val)=>{
         if(!val) throw new Error("Pick a date first.");
@@ -17226,7 +17226,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.39";
+const APP_VERSION = "2026-12-02.40";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
