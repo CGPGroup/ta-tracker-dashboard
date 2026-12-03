@@ -5795,7 +5795,12 @@ function candidateCardHtml(c, p, isView){
         <button type="button" class="fact-edit-link candidateNotesBtn" data-candidate-id="${escapeHtml(c.id)}" data-candidate-name="${escapeHtml(c.name)}" data-position-id="${escapeHtml(p.id)}" title="Remarks about this candidate specifically, grouped here, and also logged in this requisition's own Activity">💬${noteCount ? ` ${noteCount}` : " Remarks"}</button>
       </div>
       <div class="cand-card-status">
-        ${statusControlHtml}
+        ${statusControlHtml}${(()=>{ // 2026-12-02 (Nicolas): la razon de la salida, al lado del estado, para abrirla y leerla.
+          if(!CANDIDATE_EXIT_REASON_STATUSES.includes(c.status)) return "";
+          const notes = candidateNoteEntries(p, c.name);
+          const last = notes[notes.length-1];
+          return last ? ` <details class="cand-reason" style="display:inline-block; font-size:12px;"><summary style="cursor:pointer;">Reason</summary><div style="margin-top:4px; max-width:340px;">${escapeHtml(last.text)}</div></details>` : ` <span class="panel-sub" style="font-size:12px;">No reason logged</span>`;
+        })()}
         ${filledNote}
         ${candidateFeedbackChipHtml(p, c)}
       </div>
@@ -5868,6 +5873,8 @@ function candidatesGridHtml(p, isView){
 // 2026-12-02: aqui vivia CANDIDATE_INTERVIEW_TYPES (las 4 rondas fijas), que nada leia: los 4 tipos
 // viven en INTERVIEW_ROUND_TYPES y cualquier status de ronda se reconoce con isInterviewCandidateStatus().
 const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Offer Declined","Keep Warm / Hold"];
+// Toda salida pide una razon (ver promptExitReason()).
+const CANDIDATE_EXIT_REASON_STATUSES = CANDIDATE_EXIT_STATUSES;
 // El valor guardado que vive dentro de la etapa Filled del skill (ver arriba). Era ["Offer Request",
 // "Filled"]; queda solo "Filled".
 const CANDIDATE_OFFER_STAGE_STATUSES = ["Filled"];
@@ -6035,9 +6042,10 @@ function candidateStatusTreeNodes(p, c, levelKey){
     {kind:"sep"},
     {kind:"label", label:"Exit the process from this step"},
     {id:"exit:Rejected", label:statusLabel("Rejected"), hint:CANDIDATE_TREE_HINTS["Rejected"], color:tone("Rejected"), kind:"status", value:"Rejected"},
-    {id:"exit:Offer Declined", label:statusLabel("Offer Declined"), hint:CANDIDATE_TREE_HINTS["Offer Declined"], color:tone("Offer Declined"), kind:"status", value:"Offer Declined",
-      disabled: c.status !== "Filled" && c.status !== "Offer Declined",
-      disabledHint: (c.status === "Filled" || c.status === "Offer Declined") ? null : "Available only once the offer has been requested (Filled). Before that, the candidate is still in the interview rounds."},
+    // Offer Declined no aparece hasta que el candidato esta en Filled (la oferta fue pedida).
+    ...(c.status === "Filled" || c.status === "Offer Declined"
+      ? [{id:"exit:Offer Declined", label:statusLabel("Offer Declined"), hint:CANDIDATE_TREE_HINTS["Offer Declined"], color:tone("Offer Declined"), kind:"status", value:"Offer Declined"}]
+      : []),
     {id:"exit:Keep Warm / Hold", label:statusLabel("Keep Warm / Hold"), hint:CANDIDATE_TREE_HINTS["Keep Warm / Hold"], color:tone("Keep Warm / Hold"), kind:"status", value:"Keep Warm / Hold"},
   ];
   const offerLevel = ()=>{
@@ -6056,7 +6064,11 @@ function candidateStatusTreeNodes(p, c, levelKey){
         disabled: !(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired"),
         disabledHint: (CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired") ? null : "Move this candidate to Filled (the offer stage) first.",
         children: ()=>({head: "After the contract is signed", nodes: [
-          {id:"placed", label:statusLabel("Placed"), hint:CANDIDATE_TREE_HINTS["Placed"], color:STATUS_META.within.color, kind:"auto", disabled:true, disabledHint:CANDIDATE_TREE_HINTS["Placed"]},
+          {id:"placed", label:statusLabel("Placed"), hint:CANDIDATE_TREE_HINTS["Placed"], color:STATUS_META.within.color, kind:"auto", disabled:true, disabledHint:CANDIDATE_TREE_HINTS["Placed"],
+            children: ()=>({head: "After Placed", nodes: [
+              {id:"started", label:"Started", hint:"The candidate showed up and started the job, confirmed by the Start Date.", color:STATUS_META.within.color, kind:"auto", disabled:true, disabledHint:"Confirmed by the Start Date on the candidate's row. Nothing to choose here."},
+              {id:"noshow", label:"Did not show up", hint:"The candidate did not show up on the Start Date. Logged as Withdrawn with a reason, and the requisition goes back to Client Review so another candidate can be picked.", color:tone("Withdrawn"), kind:"status", value:"Withdrawn"},
+            ]})},
         ]})},
       ...offerExits(),
     ]};
@@ -12460,12 +12472,13 @@ function cssEscape(s){
 // campo que usan las fechas, y se guarda como una remark del candidato (la misma que dejaria el
 // boton Remarks), para que quede en Activity y en la caja Withdrawals. Si la persona cierra el
 // modal sin escribir nada, el status no cambia.
-function promptWithdrawReason(p, c){
+// 2026-12-02 (Nicolas): toda salida del proceso lleva una razon obligatoria, que queda como remark del candidato.
+function promptExitReason(p, c, status){
   return new Promise(resolve=>{
     openEditFieldModal({
-      title: `Withdrawn: ${c.name}`,
-      label: "Reason for withdrawal (required)",
-      noteHtml: `Logging this moves ${escapeHtml(c.name)} to <b>Withdrawn</b>. The reason is saved as a remark on this candidate, so it shows in Activity and in the Withdrawals box.`,
+      title: `${statusLabel(status)}: ${c.name}`,
+      label: `Reason for ${statusLabel(status)} (required)`,
+      noteHtml: `Logging this moves ${escapeHtml(c.name)} to <b>${escapeHtml(statusLabel(status))}</b>. The reason is saved as a remark on this candidate, and shows next to their status.`,
       placeholder: "e.g. Accepted another offer, salary below expectations",
       onSave: async (val)=>{
         const reason = (val || "").trim();
@@ -12513,8 +12526,8 @@ async function mirrorDeleteToSiblings(p, c){
 async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
   const c = (p.batchCandidates||[]).find(x=>x.id===candidateId);
   if(!c) return {ok:false};
-  if(newStatus === "Withdrawn" && !opts.withdrawReason){
-    const reason = await promptWithdrawReason(p, c);
+  if(CANDIDATE_EXIT_REASON_STATUSES.includes(newStatus) && !opts.withdrawReason){
+    const reason = await promptExitReason(p, c, newStatus);
     if(!reason) return {ok:false};
     opts = {...opts, withdrawReason: reason};
     const author = currentAuthorName();
@@ -17114,7 +17127,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.33";
+const APP_VERSION = "2026-12-02.34";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
