@@ -5072,7 +5072,8 @@ function computeCompletion(p){
   // tiene visibilidad real (ver openAcceptHandoffModal()). Se usa handoffDate como el punto de
   // partida (equivalente a "requested" en el flujo normal).
   let stepHandoff = {status:"none", elapsed:null, target:COMPLETION_TARGETS.handoffConfirmed, overdue:false};
-  if(p.handoffFrom){
+  // Solo un handover a un reclutador del RPO tiene confirmacion: a Irth/cliente no hay nadie que acepte.
+  if(p.handoffFrom && RECRUITERS.includes(p.recruiter)){
     const handoffStart = parseD(p.handoffDate) || kickoff;
     const confirmed = parseD(p.handoffAcceptedDate);
     if(handoffStart){
@@ -17096,7 +17097,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.28";
+const APP_VERSION = "2026-12-02.29";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
