@@ -4268,7 +4268,7 @@ function renderSidebarWorkload(){
   const recruiterNames = RECRUITERS.filter(r=>positions.some(p=>positionInvolvesRecruiter(p, r)));
   const workloadRows = recruiterNames.map(r=>{
     const assigned = active.filter(p=>positionInvolvesRecruiter(p, r));
-    const helping = assigned.filter(p=>p.recruiter!==r).length;
+    const helping = assigned.filter(p=>p.recruiter!==r && positionInvitees(p).includes(r)).length; // 2026-12-02: solo invitados; el credito de handover no es ayuda
     // Nicolas, 2026-12-02: cada tarjeta debe decir cuantas reqs tiene esa persona en cada etapa
     // importante (On Hold, Filled, Hired, Placed), no solo las activas. Se cuenta contra todas las
     // reqs de la persona (no solo las activas), igual que el desglose de antes.
@@ -17226,7 +17226,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.40";
+const APP_VERSION = "2026-12-02.41";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
