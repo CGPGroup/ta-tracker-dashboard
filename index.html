@@ -3478,6 +3478,7 @@ const STATUS_SUBTITLE_IS_ALIAS = new Set([]);
 const STATUS_DISPLAY = {
   "Offer Rescinded": "Offer Rescinded (client)",
   "Contract Rejected": "Contract Rejected",
+  "Did Not Start": "Did Not Start",
   // 2026-12-01 (v3.12, ver STATUS_ORDER): aqui vivia "Intake Pending": "Intake Held" (la reunion ya
   // sostenida). El estado ya no existe: se fundio en "Intake Meeting", que se muestra tal cual. Las
   // entradas viejas de Activity que dicen "to Intake Held" se siguen reconociendo como la entrada a
@@ -5493,7 +5494,7 @@ function interviewRoundFor(p, type, idx){
 }
 // Status de candidato que NO son una ronda de entrevista (el envio, la oferta, el cierre y las salidas).
 // Todo lo demas guardado en c.status es una ronda (uno de los 4 tipos).
-const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Offer Declined","Offer Rescinded","Contract Rejected","Keep Warm / Hold"];
+const NON_INTERVIEW_CANDIDATE_STATUSES = ["Hiring Manager Review","Filled","Offer Request","Hired","Placed","Rejected","Withdrawn","Offer Declined","Offer Rescinded","Contract Rejected","Did Not Start","Keep Warm / Hold"];
 function isInterviewCandidateStatus(status){
   return !!status && !NON_INTERVIEW_CANDIDATE_STATUSES.includes(status);
 }
@@ -5532,7 +5533,7 @@ const BATCH_CANDIDATE_STATUS_TONE = {
   "Hiring Manager Interview": "within", "Executive Review": "within", "HR Review": "within",
   // "Hired" (2026-11-30): valor automatico nuevo de candidato, contrato firmado (ver
   // saveCandidateHireDate()), mismo tono que Filled/Placed, nunca seleccionable a mano.
-  "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Offer Declined": "out", "Offer Rescinded": "out", "Contract Rejected": "out", "Keep Warm / Hold": "risk",
+  "Filled": "within", "Hired": "within", "Placed": "within", "Rejected": "out", "Withdrawn": "out", "Offer Declined": "out", "Offer Rescinded": "out", "Contract Rejected": "out", "Did Not Start": "out", "Keep Warm / Hold": "risk",
 };
 // Mapea el status de un candidato individual al status del REQ que deberia empujar hacia adelante
 // (ver updateCandidateStatus()) - Technical/Hiring/Executive colapsan en un solo "Client Review"
@@ -5778,7 +5779,7 @@ function candidateCardHtml(c, p, isView){
   // Placed es terminal y lo pone solo checkArrivedStartDates() (badge fijo); en vista, siempre un
   // badge; en edicion, el boton del arbol de estados (ver candidateStatusTreeNodes()), sin cambios.
   const statusControlHtml = (c.status === "Placed")
-    ? `<span class="status-chip" style="background:rgba(var(--good-rgb),0.16); color:var(--good);" title="Set automatically once the candidate's confirmed Start Date arrived, never chosen manually.">🎉 Placed</span>`
+    ? `<span class="status-chip" style="background:rgba(var(--good-rgb),0.16); color:var(--good);" title="Set when the recruiter chooses Started in the status tree.">🎉 Placed</span>`
     : isView
     ? `<span class="status-chip" style="background:rgba(var(--brand-rgb),0.12); color:var(--brand);" title="${escapeHtml(candidateStatusTitle(p, c))}">${escapeHtml(candidateStatusDisplay(p, c))}</span>`
     : `<button type="button" class="status-chip cand-status-trigger" data-candidate-id="${escapeHtml(c.id)}" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(candidateStatusTitle(p, c))} Click (or hover the options) to move this candidate along the process.">
@@ -5881,7 +5882,7 @@ function candidatesGridHtml(p, isView){
 // ============================================================
 // 2026-12-02: aqui vivia CANDIDATE_INTERVIEW_TYPES (las 4 rondas fijas), que nada leia: los 4 tipos
 // viven en INTERVIEW_ROUND_TYPES y cualquier status de ronda se reconoce con isInterviewCandidateStatus().
-const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Offer Declined","Offer Rescinded","Contract Rejected","Keep Warm / Hold"];
+const CANDIDATE_EXIT_STATUSES = ["Rejected","Withdrawn","Offer Declined","Offer Rescinded","Contract Rejected","Did Not Start","Keep Warm / Hold"];
 // Toda salida pide una razon (ver promptExitReason()).
 const CANDIDATE_EXIT_REASON_STATUSES = CANDIDATE_EXIT_STATUSES;
 // El valor guardado que vive dentro de la etapa Filled del skill (ver arriba). Era ["Offer Request",
@@ -5909,7 +5910,8 @@ const CANDIDATE_TREE_HINTS = {
   "Pre-employment screening": "Pre-employment checks are in progress.",
   "Pre-employment cleared": "Pre-employment checks came back clear.",
   "Hired": "The candidate signed the contract. Asks for the date it was signed.",
-  "Placed": "The candidate has started: set automatically when the Start Date arrives, never by hand.",
+  "Placed": "The candidate's first day. Choose Started once they begin, or Did not start if they never showed up.",
+  "Did Not Start": "The candidate did not show up on the Start Date. The requisition goes back to Client Review.",
   "Rejected": "The client passed on this candidate (thumbs down in Workable).",
   // 2026-12-02 (Nicolas): Withdrawn es el candidato que se retira del proceso, y su significado depende de la
   // etapa en la que estaba (candidateHint() lo agrega). Declinar una oferta NO es Withdrawn: es Offer Declined.
@@ -6048,48 +6050,57 @@ function candidateStatusTreeNodes(p, c, levelKey){
     {kind:"label", label:"Exit the process from this step"},
     ...["Rejected","Withdrawn","Keep Warm / Hold"].map(s=>({id:"exit:"+s, label:statusLabel(s), hint:CANDIDATE_TREE_HINTS[s], color:tone(s), kind:"status", value:s})),
   ];
+  // Salidas de la etapa de oferta (Filled): Offer Declined y Offer Rescinded (client) solo aparecen cuando el
+  // candidato ya esta en Filled (la oferta fue pedida), y Keep Warm / Hold. Sin Rejected ni Withdrawn aqui.
   const offerExits = ()=> [
     {kind:"sep"},
     {kind:"label", label:"Exit the process from this step"},
-    {id:"exit:Rejected", label:statusLabel("Rejected"), hint:CANDIDATE_TREE_HINTS["Rejected"], color:tone("Rejected"), kind:"status", value:"Rejected"},
-    {id:"exit:Withdrawn", label:statusLabel("Withdrawn"), hint:CANDIDATE_TREE_HINTS["Withdrawn"], color:tone("Withdrawn"), kind:"status", value:"Withdrawn"},
-    // Offer Declined no aparece hasta que el candidato esta en Filled (la oferta fue pedida).
     ...(c.status === "Filled" || c.status === "Offer Declined"
       ? [{id:"exit:Offer Declined", label:statusLabel("Offer Declined"), hint:CANDIDATE_TREE_HINTS["Offer Declined"], color:tone("Offer Declined"), kind:"status", value:"Offer Declined"}]
       : []),
-    // Offer Rescinded (client): el cliente decide no hacer la oferta. Tambien solo desde Filled.
     ...(c.status === "Filled" || c.status === "Offer Rescinded"
       ? [{id:"exit:Offer Rescinded", label:statusLabel("Offer Rescinded"), hint:CANDIDATE_TREE_HINTS["Offer Rescinded"], color:tone("Offer Rescinded"), kind:"status", value:"Offer Rescinded"}]
       : []),
     {id:"exit:Keep Warm / Hold", label:statusLabel("Keep Warm / Hold"), hint:CANDIDATE_TREE_HINTS["Keep Warm / Hold"], color:tone("Keep Warm / Hold"), kind:"status", value:"Keep Warm / Hold"},
   ];
+  const todayStr = localTodayStr();
   const offerLevel = ()=>{
+    const hiredAlready = c.status === "Hired" || c.status === "Placed";
+    const noFill = !c.fillDate ? "Set the Fill Date first, on Offer request." : null;
     return {head: "Filled: offer stage (steps can be skipped)", nodes: [
       ...CANDIDATE_OFFER_STEPS.map((s)=>{
-        let disabledHint = null;
-        if(c.status === "Hired") disabledHint = "Not available: the contract is already signed (Hired), the offer steps are behind this candidate.";
-        const hint = (!CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) && c.status !== "Hired")
-          ? `${CANDIDATE_TREE_HINTS[s]} Picking it moves this candidate to Filled first, which asks for the Fill Date (the day the hiring manager requested the offer).`
-          : CANDIDATE_TREE_HINTS[s];
-        return {id:"step:"+s, label:s, hint, color:STATUS_META.within.color, kind:"offerStep", value:s, disabled:!!disabledHint, disabledHint};
+        if(s === "Offer request"){
+          // El calendario de la Fill Date (Offer Request) vive aqui: ahi se detiene el Time To Fill.
+          return {id:"step:"+s, label:s, hint:CANDIDATE_TREE_HINTS[s], color:STATUS_META.within.color, kind:"dateOnly",
+            dateKind:"fill", dateValue:c.fillDate || "",
+            disabled: hiredAlready || !!offerLock, disabledHint: hiredAlready ? "Not available: the contract is already signed." : offerLock};
+        }
+        const lock = hiredAlready ? "Not available: the contract is already signed (Hired), the offer steps are behind this candidate." : noFill;
+        return {id:"step:"+s, label:s, hint:CANDIDATE_TREE_HINTS[s], color:STATUS_META.within.color, kind:"offerStep", value:s, disabled:!!lock, disabledHint:lock};
       }),
       {kind:"sep"},
-      // Contract rejected: el candidato no firma. Sale de la etapa de oferta, igual que Hired (contrato firmado).
-      {id:"contractRejected", label:"Contract rejected", hint:"The candidate did not sign the contract. Logged with a reason.", color:tone("Contract Rejected"), kind:"status", value:"Contract Rejected",
-        disabled: !CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status), disabledHint: "Available once the offer is at the offer stage (Filled)."},
-      {id:"hired", label:"Contract signed", hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"hired",
-        dateKind:"hire", dateValue:c.hireDate || "", dateMin:c.fillDate || "",
-        // Solo desde la etapa de oferta (el contrato siempre viene despues de pedir la oferta).
-        disabled: !(CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired"),
-        disabledHint: (CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) || c.status === "Hired") ? null : "Move this candidate to Filled (the offer stage) first.",
-        children: ()=>({head: "After the contract is signed", nodes: [
-          {id:"startDate", label:"Start Date", hint:"The candidate's first day. When it arrives, the candidate moves to Placed on their own.", color:STATUS_META.within.color, kind:"dateOnly",
-            dateKind:"start", dateValue:c.startDate || "", dateMin:c.hireDate || "", disabled: !(c.status === "Hired" || c.status === "Placed"), disabledHint:"Set the Hire Date (contract signed) first."},
-          {id:"placed", label:statusLabel("Placed"), hint:CANDIDATE_TREE_HINTS["Placed"], color:STATUS_META.within.color, kind:"auto", disabled:true, disabledHint:CANDIDATE_TREE_HINTS["Placed"],
-            children: ()=>({head: "After Placed", nodes: [
-              {id:"started", label:"Started", hint:"The candidate showed up and started on the Start Date. Logged as a remark.", color:STATUS_META.within.color, kind:"started"},
-              {id:"noshow", label:"Did not show up", hint:"The candidate did not show up on the Start Date. Logged as Withdrawn with a reason, and the requisition goes back to Client Review so another candidate can be picked.", color:tone("Withdrawn"), kind:"status", value:"Withdrawn"},
+      {id:"hired", label:"Hired", hint:CANDIDATE_TREE_HINTS["Hired"], color:STATUS_META.within.color, kind:"container",
+        children: ()=>({head: "Hired: the contract", nodes: [
+          {id:"contractSigned", label:"Contract signed", hint:"The candidate signed the contract. Pick the date it was signed.", color:STATUS_META.within.color, kind:"dateOnly",
+            dateKind:"hire", dateValue:c.hireDate || "", dateMin:c.fillDate || "",
+            disabled: !!noFill || c.status === "Placed", disabledHint: noFill || "Not available: the candidate already started.",
+            children: ()=>({head: "After the contract is signed", nodes: [
+              {id:"startDate", label:"Start Date", hint:"The candidate's first day.", color:STATUS_META.within.color, kind:"dateOnly",
+                dateKind:"start", dateValue:c.startDate || "", dateMin:c.hireDate || "",
+                disabled: c.status !== "Hired", disabledHint:"Set the Hire Date on Contract signed first.",
+                children: ()=>({head: "After the Start Date", nodes: [
+                  {id:"placed", label:statusLabel("Placed"), hint:CANDIDATE_TREE_HINTS["Placed"], color:STATUS_META.within.color, kind:"container",
+                    children: ()=>{
+                      const startLock = c.status === "Placed" ? "Already placed." : (!c.startDate ? "Set the Start Date first." : (c.startDate > todayStr ? `Available once the Start Date arrives (${c.startDate}).` : null));
+                      return {head: "After Placed", nodes: [
+                        {id:"started", label:"Started", hint:"The candidate showed up and started. The candidate and the requisition move to Placed.", color:STATUS_META.within.color, kind:"started", disabled:!!startLock, disabledHint:startLock},
+                        {id:"didNotStart", label:"Did not start", hint:"The candidate did not show up. The requisition goes back to Client Review so another candidate can be picked.", color:tone("Did Not Start"), kind:"didNotStart", disabled:!!startLock, disabledHint:startLock},
+                      ]};
+                    }},
+                ]})},
             ]})},
+          {id:"contractRejected", label:"Contract rejected", hint:"The candidate did not sign the contract. Logged with a reason.", color:tone("Contract Rejected"), kind:"status", value:"Contract Rejected",
+            disabled: c.status !== "Filled", disabledHint: "Available once the offer is at the offer stage (Filled)."},
         ]})},
       ...offerExits(),
     ]};
@@ -6117,9 +6128,8 @@ function candidateStatusTreeNodes(p, c, levelKey){
   const curPos = c.status === "Hiring Manager Review" ? -1 : treeRounds.findIndex(r=> r.type === c.status);
   const stepLock = (k)=> (k === curPos || k === curPos + 1) ? null : "Go through the earlier steps first. Each one opens after the step before it.";
   const offerLock = (inOfferOrLater || treeRounds.length === 0 || curPos === treeRounds.length - 1) ? null : "Go through every interview round first.";
-  const filledNode = {id:"filled", label:statusLabel("Filled"), hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"enterOffer", value:"Offer request",
-    dateKind:"fill", dateValue:c.fillDate || "",
-    disabled: c.status === "Hired" || !!offerLock, disabledHint: c.status === "Hired" ? "Not available: the contract is already signed (Hired)." : offerLock,
+  // Filled (Offers) es solo el contenedor de los pasos de la oferta; la Fill Date se pone en "Offer request".
+  const filledNode = {id:"filled", label:statusLabel("Filled"), hint:CANDIDATE_TREE_HINTS["Filled"], color:STATUS_META.within.color, kind:"container",
     children: offerLevel};
   // Paso k de la cadena: la ronda k (en orden); despues de la ultima ronda viene Filled (Offers).
   const nodeFor = (k)=>{
@@ -6132,7 +6142,8 @@ function candidateStatusTreeNodes(p, c, levelKey){
   if(levelKey === "root"){
     const hmrNode = statusNode("hmr", "Hiring Manager Review", {
       children: ()=>({head: "After Hiring Manager Review", nodes: [nodeFor(0), ...stepExits()]})});
-    return {head: `Current: ${candidateStatusDisplay(p, c)}`, nodes: [hmrNode]};
+    // El primer desplegable tambien lleva las salidas de este paso (Hiring Manager Review).
+    return {head: `Current: ${candidateStatusDisplay(p, c)}`, nodes: [hmrNode, ...stepExits()]};
   }
   return {head:"", nodes:[]};
 }
@@ -6251,7 +6262,8 @@ function candTreeOpenPanel(level, def, anchorEl){
     clearTimeout(candTree.hoverTimer);
     // La flecha (o un item deshabilitado que igual tiene hijos) solo ABRE el siguiente nivel, nunca
     // elige: es el camino para touch, donde no hay hover.
-    if(n.kind === "dateOnly") return; // Start Date: solo el calendario, no elige un paso
+    if(n.kind === "dateOnly") return; // fechas: solo el calendario, no elige un paso
+    if(n.kind === "container"){ if(n.children) candTreeActivate(level, idx, {openChild:true, focusChild:true}); return; }
     if(e.target.closest(".cti-caret") || (n.disabled && n.children)){
       candTreeActivate(level, idx, {openChild:true, focusChild:true});
       return;
@@ -6344,6 +6356,7 @@ function openCandidateStatusTree(p, candidateId, trigger){
 // La eleccion en si - cada tipo de nodo termina en la funcion de guardado que YA existia para eso.
 async function candTreePick(n){
   if(!candTree) return;
+  if(n.kind === "container" || n.kind === "dateOnly") return; // solo abren su siguiente nivel / piden fecha
   const {p, c} = candTree;
   closeCandidateStatusTree();
   if(n.kind === "status"){
@@ -6360,7 +6373,9 @@ async function candTreePick(n){
     if(c.status === "Hired") return;
     await promptCandidateMilestoneDate(p, c, "hire");
   } else if(n.kind === "started"){
-    await logCandidateStarted(p, c);
+    await markCandidateStarted(p, c);
+  } else if(n.kind === "didNotStart"){
+    await markCandidateDidNotStart(p, c);
   }
 }
 // 2026-12-02 (Nicolas): calendario dentro del arbol de estados. Elegir una fecha guarda directo:
@@ -6382,17 +6397,55 @@ function candTreeDateInputHtml(n){
   ].filter(Boolean).join(" ");
   return `<input type="date" class="cti-date" data-date-kind="${escapeHtml(n.dateKind)}" aria-label="${escapeHtml(n.label)} date" ${attrs}>`;
 }
-// 2026-12-02 (Nicolas): "Started" en Placed. No cambia el estado: queda como remark del candidato y en Activity.
-async function logCandidateStarted(p, c){
+// 2026-12-02 (Nicolas): Placed ya NO pasa solo cuando llega la fecha de inicio. El candidato y el req pasan a
+// Placed cuando el reclutador elige "Started" en el arbol (Placed > Started).
+async function markCandidateStarted(p, c){
+  if(c.status !== "Hired") return;
+  const tp = offerTargetPosition(p, c);
+  const today = localTodayStr();
   const author = currentAuthorName();
-  const text = `${CANDIDATE_NOTE_PREFIX(c.name)}Started on the Start Date (${c.startDate || localTodayStr()}).`;
-  p.extra = p.extra || [];
-  p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"candidateNote", author, text});
+  const startDateUsed = c.startDate || tp.startDate || today;
+  const fromStatus = tp.status;
+  c.status = "Placed";
+  tp.status = "Placed";
+  if(!tp.startDate) tp.startDate = startDateUsed;
+  const remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("Placed")} (${c.name} started on ${startDateUsed}).`;
+  tp.extra = tp.extra || [];
+  tp.extra.push({date: today, time: nowTimeStr(), type:"status", author, text: remarkText});
+  justPlacedNotifications.push({id: tp.id, title: posLabel(tp), candidateName: c.name, startDate: startDateUsed});
   if(isConnected()){
-    try { await graphAppendHistorial(p.id, p.title, text, author, "candidateNote"); }
-    catch(err){ console.error("Could not save the started note (non-fatal):", err); }
+    try {
+      await graphUpdateBatchCandidateField(c.id, "Status", "Placed");
+      await graphUpdatePositionFieldByHeader(tp.id, "Start Date", tp.startDate);
+      await graphUpdatePositionField(tp.id, "G", "Placed");
+      await graphAppendHistorial(tp.id, tp.title, remarkText, author, "status");
+    } catch(err){ console.error("Could not save the Started/Placed change:", err); }
   }
-  renderDetailModal();
+  await applyPlacedCandidate(p, c, tp);
+  renderDetailModal(); renderPositions(); renderKpis();
+}
+// "Did not start": el candidato no se presento. Queda en el estado "Did Not Start" (con razon obligatoria) y el req
+// vuelve a Client Review para elegir a otro candidato del pipeline. No se borra ninguna fecha ya guardada.
+async function markCandidateDidNotStart(p, c){
+  if(c.status !== "Hired") return;
+  const tp = offerTargetPosition(p, c);
+  const res = await updateCandidateStatus(p, c.id, "Did Not Start");
+  if(res && res.ok === false) return;
+  const fromStatus = tp.status;
+  if(fromStatus !== "Client Review"){
+    const author = currentAuthorName();
+    tp.status = "Client Review";
+    const remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("Client Review")} (${c.name} did not start).`;
+    tp.extra = tp.extra || [];
+    tp.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author, text: remarkText});
+    if(isConnected()){
+      try {
+        await graphUpdatePositionField(tp.id, "G", "Client Review");
+        await graphAppendHistorial(tp.id, tp.title, remarkText, author, "status");
+      } catch(err){ console.error("Could not save the return to Client Review:", err); }
+    }
+  }
+  renderDetailModal(); renderPositions(); renderKpis();
 }
 // ENTRAR A LA OFERTA (2026-12-01, fusion de Offer Request dentro de Filled + Fill Date = Offer
 // Request, ver STATUS_ORDER). 18-slas.md: "Filled | El hiring manager pide la oferta (Offer Request)"
@@ -13341,6 +13394,10 @@ async function saveCandidateStartDate(p, candidateId, dateOverride){
 // de nuevo apenas se loguea, para que ese caso se resuelva en el mismo clic).
 let justPlacedNotifications = [];
 async function checkArrivedStartDates(){
+  // 2026-12-02 (Nicolas): Placed ya no pasa solo al llegar la fecha de inicio. Se elige "Started" en el arbol
+  // del candidato (ver markCandidateStarted()). Se deja la funcion sin efecto en vez de borrarla.
+  return;
+  // eslint-disable-next-line no-unreachable
   const today = localTodayStr();
   for(const p of POSITIONS){
     if(p.status !== "Hired" || AUTO_STATUS_LOCKED.includes(p.status)) continue;
@@ -17226,7 +17283,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.41";
+const APP_VERSION = "2026-12-02.42";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
