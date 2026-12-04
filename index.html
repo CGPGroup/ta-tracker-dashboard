@@ -5995,7 +5995,8 @@ const OFFER_FOLLOWUP_BIZ_DAYS = 2;
 function offerFollowUpsDue(p){
   const today = parseD(localTodayStr());
   const entries = positionActivityEntries(p);
-  return (p.batchCandidates || []).filter(c => CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)).map(c => {
+  // Una copia cerrada (el candidato lleno otra hermana del Headcount Group) no es una oferta de este req.
+  return (p.batchCandidates || []).filter(c => CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status) && !c.closedForPositionId).map(c => {
     let last = c.fillDate || null;
     entries.forEach(e => {
       if(typeof e.text !== "string" || !e.date) return;
@@ -17668,7 +17669,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-04.63";
+const APP_VERSION = "2026-12-04.64";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
