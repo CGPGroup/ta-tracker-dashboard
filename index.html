@@ -3918,8 +3918,8 @@ function renderDashboardPanels(){
 // Un aviso por pais con festivo HOY (tabla Holidays del Excel). Los festivos de otros paises no mueven
 // ningun SLA; los de Colombia si (no son dias habiles), y el aviso lo dice. Las requisiciones afectadas
 // son las abiertas (no Placed, Cancelled ni Filled (Internal Hire)) cuyo Country/Market incluye ese pais.
-// En Canada los festivos son provinciales: el aviso dice la provincia, pero aplica a todos los roles de
-// Canada, porque no sabemos en que provincia esta cada hiring manager.
+// En Canada los festivos son provinciales y en el Reino Unido van por nacion: el aviso dice cuales, pero
+// aplica a todos los roles del pais, porque no sabemos donde esta cada hiring manager.
 function renderHolidayBanner(){
   const zone = document.getElementById("holidayBannerZone");
   if(!zone) return;
@@ -3936,7 +3936,9 @@ function renderHolidayBanner(){
   Object.keys(byCountry).sort().forEach(country=>{
     const e = byCountry[country];
     const where = e.provinces.length ? `${country} (${e.provinces.join(", ")})` : country;
-    const reqs = sortByKickoffDesc(dashboardPositions().filter(p=> !TERMINAL.includes(p.status) && splitCountries(p.country).includes(country)));
+    // Un rol cuenta si su Country/Market dice el pais (Canada, United Kingdom) o una de sus provincias o
+    // naciones con festivo hoy (por ejemplo England o Quebec, si alguien lo escribio asi).
+    const reqs = sortByKickoffDesc(dashboardPositions().filter(p=> !TERMINAL.includes(p.status) && splitCountries(p.country).some(c=> c === country || e.provinces.includes(c))));
     // Solo los paises con requisiciones abiertas: un festivo donde no hay roles no le dice nada al equipo.
     if(!reqs.length) return;
     items.push({tier:"tier-yellow", text:`Today is a public holiday in ${where}${e.descriptions.length ? `: ${e.descriptions.join("; ")}` : ""}. It doesn't count against any SLA, but these requisitions may see slower responses from hiring managers and candidates: ${reqs.map(p=>`${p.title} (${p.id})`).join(", ")}.`});
@@ -12077,6 +12079,9 @@ const MARKET_BASE_LIST = [
   {country:"Australia", currency:"AUD"},
   {country:"New Zealand", currency:"NZD"},
   {country:"India", currency:"INR"},
+  // 2026-12-04 (Nicolas): el rol de EMEA dice literalmente "UK". Sus festivos van por nacion (England,
+  // Wales, Scotland, Northern Ireland) como provincias de United Kingdom en la tabla Holidays.
+  {country:"United Kingdom", currency:"GBP"},
   {country:"England", currency:"GBP"},
   {country:"Scotland", currency:"GBP"},
   {country:"Northern Ireland", currency:"GBP"},
@@ -17706,7 +17711,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-04.66";
+const APP_VERSION = "2026-12-04.67";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
