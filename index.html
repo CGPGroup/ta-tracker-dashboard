@@ -2789,7 +2789,6 @@
         </div>
       </div>
       <div class="form-field full" id="reqInfoFieldCity"><label>City</label><input type="text" id="reqInfoCity" placeholder="e.g. Toronto (leave blank if not applicable)"></div>
-      <div class="form-field full" id="reqInfoFieldHmLocation"><label>Hiring Manager Location <span style="font-weight:400; color:var(--text-muted);">(for the public holiday notice)</span></label><select id="reqInfoHmLocation"></select></div>
       <div class="form-field full" id="reqInfoFieldArrangement"><label>Work Arrangement</label><select id="reqInfoWorkArrangement"></select></div>
       <div class="form-field full" id="reqInfoFieldComp">
         <label>Compensation <span style="font-weight:400; color:var(--text-muted);">(confirmed with the hiring manager)</span></label>
@@ -2971,7 +2970,7 @@
       <button class="modal-close" id="reassignClose" type="button">&times;</button>
     </div>
     <div class="form-grid">
-      <div class="form-field full"><label>New Recruiter</label><select id="reassignSelect"></select></div>
+      <div class="form-field full"><label>Hand Over To</label><select id="reassignSelect"></select></div>
     </div>
     <div class="form-actions">
       <button class="btn primary" type="button" id="reassignSave">Reassign</button>
@@ -4509,16 +4508,6 @@ function applyHolidaysTable(rows){
   if(colombia.length) HOLIDAYS_SET = new Set(colombia);
   ABROAD_HOLIDAYS = abroad;
 }
-// Opciones del campo Hiring Manager Location: las ubicaciones que tienen calendario en la tabla Holidays.
-function hmLocationOptions(){
-  return [...new Set(ABROAD_HOLIDAYS.map(h=>h.location))].sort();
-}
-// El festivo de hoy en la ubicacion del hiring manager, o null.
-function hmHolidayToday(p){
-  if(!p.hmLocation) return null;
-  const today = localTodayStr();
-  return ABROAD_HOLIDAYS.find(h=> h.date === today && h.location === p.hmLocation) || null;
-}
 // Targets de SLA. REESCRITO 2026-12-02: aqui se justificaban con los rangos del master prompt viejo
 // (TTS 7-9 dias, TTF 30-40, TTH 40-50), que ya no son la fuente. Lo vigente:
 //   - TTS (Official SLA): 18-slas.md fila 6, "Empieza el sourcing | ... Objetivo: al menos 3 a 5 enviados
@@ -5997,12 +5986,12 @@ function candidateOfferStep(p, c){
 }
 // 2026-12-04 (Nicolas: "el seguimiento de la oferta... cada 2 dias habiles, porque nosotros solo
 // trabajamos dias habiles"; 18-slas.md decia cada 5 dias calendario): mientras un candidato esta en la
-// oferta (Filled), el Talent Partner le pregunta al coordinador de Irth por su estatus cada
-// OFFER_FOLLOWUP_BIZ_DAYS dias habiles. La "ultima novedad" es lo mas reciente entre la Fill Date del
-// candidato y cualquier entrada de Activity de ese candidato (cambio de estado, de sub-estado de la
-// oferta, o el seguimiento registrado con "Log follow-up sent").
+// oferta (Filled), el Talent Partner pregunta a Irth por su estatus cada OFFER_FOLLOWUP_BIZ_DAYS dias
+// habiles. La "ultima novedad" es lo mas reciente entre la Fill Date del candidato y cualquier entrada de
+// Activity de ese candidato (cambio de estado o de sub-estado de la oferta). El aviso sale los dias de
+// seguimiento: cada OFFER_FOLLOWUP_BIZ_DAYS dias habiles sin novedad (2, 4, 6...). Sin boton para
+// "registrar" el seguimiento (Nicolas, 2026-12-04): la novedad real es el cambio de la oferta.
 const OFFER_FOLLOWUP_BIZ_DAYS = 2;
-const OFFER_FOLLOWUP_LOG_PREFIX = (name) => `Offer follow-up sent to Irth's coordinator for ${name}`;
 function offerFollowUpsDue(p){
   const today = parseD(localTodayStr());
   const entries = positionActivityEntries(p);
@@ -6010,7 +5999,7 @@ function offerFollowUpsDue(p){
     let last = c.fillDate || null;
     entries.forEach(e => {
       if(typeof e.text !== "string" || !e.date) return;
-      if(e.text.startsWith(`${c.name}'s `) || e.text.startsWith(OFFER_FOLLOWUP_LOG_PREFIX(c.name))){
+      if(e.text.startsWith(`${c.name}'s `)){
         if(!last || e.date > last) last = e.date;
       }
     });
@@ -6018,7 +6007,7 @@ function offerFollowUpsDue(p){
     // Una Fill Date futura (la oferta se pide mas adelante) todavia no abre el seguimiento.
     if(last > localTodayStr()) return null;
     const elapsed = bizDaysBetween(parseD(last), today);
-    return elapsed >= OFFER_FOLLOWUP_BIZ_DAYS ? {c, last, elapsed} : null;
+    return (elapsed >= OFFER_FOLLOWUP_BIZ_DAYS && elapsed % OFFER_FOLLOWUP_BIZ_DAYS === 0) ? {c, last, elapsed} : null;
   }).filter(Boolean);
 }
 // Mensaje de seguimiento de 18-slas.md, tal cual, con los datos del candidato y del rol.
@@ -6035,17 +6024,6 @@ async function copyTextToClipboard(text){
     ta.remove();
     return ok;
   }
-}
-async function logOfferFollowUpSent(p, c){
-  const text = `${OFFER_FOLLOWUP_LOG_PREFIX(c.name)}.`;
-  p.extra = p.extra || [];
-  p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text});
-  if(isConnected()){
-    try { await graphAppendHistorial(p.id, p.title, text, currentAuthorName(), "action"); }
-    catch(err){ console.error("Could not log the offer follow-up (kept in this tab):", err); }
-  }
-  renderAll();
-  if(activeDetailId === p.id) renderDetailModal();
 }
 // Lo que se lee en el boton del candidato. statusLabel() de siempre para todo, salvo la etapa de
 // oferta, que se muestra como el skill la nombra (Filled + su sub-estado).
@@ -9161,7 +9139,7 @@ function attentionRowsHtml(slaRows, completionRows, offerRows = []){
   const sortedCompletion = completionItems.slice().sort((a,b)=> rank[b.cls]-rank[a.cls]);
   const offerItems = offerRows.map(({p, c, elapsed})=>({html: `
     <div class="pending-offer-row clickable-stat" data-id="${escapeHtml(p.id)}">
-      <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px;">${escapeHtml(`${c.name} has had no offer update for ${elapsed} business days. Ask Irth's coordinator for the status.`)}</div></div>
+      <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px;">${escapeHtml(`${c.name} has had no offer update for ${elapsed} business days. Ask Irth for the offer status today.`)}</div></div>
       <span class="sla-chip risk"><span class="dot" style="background:${STATUS_META.risk.color}"></span>Offer Follow-Up</span>
     </div>`}));
   return [...slaItems, ...sortedCompletion, ...offerItems].map(it=>it.html).join("");
@@ -10292,9 +10270,6 @@ function renderDetailModal(){
   compFacts.push(reqInfoInlineCell(p, "comp", "Compensation", salaryDisplay ? escapeHtml(salaryDisplay) : `<span style="color:var(--text-muted);">Not confirmed yet</span>`, isView));
   compFacts.push(reqInfoInlineCell(p, "country", "Country", p.country ? escapeHtml(p.country) : `<span style="color:var(--text-muted);">Not set</span>`, isView));
   compFacts.push(reqInfoInlineCell(p, "city", "City", p.city ? escapeHtml(p.city) : `<span style="color:var(--text-muted);">Not set</span>`, isView));
-  // 2026-12-04: donde esta el hiring manager (pais, o pais y provincia en Canada). Solo decide el aviso de
-  // festivo de EE.UU./Canada (hmHolidayToday()); esos festivos no mueven ningun SLA.
-  compFacts.push(reqInfoInlineCell(p, "hmLocation", "Hiring Manager Location", p.hmLocation ? escapeHtml(p.hmLocation) : `<span style="color:var(--text-muted);" title="Set it to get a notice on US or Canadian public holidays in the hiring manager's location.">Not set</span>`, isView));
   compFacts.push(reqInfoInlineCell(p, "arrangement", "Work Arrangement", arrangementBadge(p), isView));
   // Editable en los dos modos (a diferencia de Compensation, que en edicion vive dentro de Edit
   // reqs ya existentes tambien necesitan poder agruparse retroactivamente por headcount, no
@@ -11187,19 +11162,15 @@ function renderDetailModal(){
       const back = (holdNow.fromStatus && STATUS_ORDER.includes(holdNow.fromStatus) && !SLA_PAUSING_STATUSES.includes(holdNow.fromStatus)) ? holdNow.fromStatus : "Sourcing";
       alerts.push({tier:"tier-good", text: escapeHtml(`Compensation is now confirmed (${formatSalary(p) || "logged"}). This requisition has been On Hold since ${holdNow.since || "an unknown date"} because it was missing: lift the hold to resume.`), btn: {cls:"compLiftBtn", label:`Lift the hold → ${statusLabel(back)}`}});
     }
-    // 2026-12-04: aviso de festivo en la ubicacion del hiring manager (06-tracker.md, texto del skill). Solo
-    // informa, no tiene botones ni mueve ningun SLA.
-    const hmHoliday = hmHolidayToday(p);
-    if(hmHoliday) alerts.push({tier:"tier-yellow", text: escapeHtml(`Today is a public holiday in ${hmHoliday.location}${hmHoliday.description ? ` (${hmHoliday.description})` : ""}. Responses from candidates and hiring managers may be delayed.`)});
     // 2026-12-04: seguimiento de la oferta cada OFFER_FOLLOWUP_BIZ_DAYS dias habiles (ver offerFollowUpsDue()).
     offerFollowUpsDue(p).forEach(({c: oc, last, elapsed})=>{
-      alerts.push({tier:"tier-orange", text: escapeHtml(`${oc.name} has had no offer update for ${elapsed} business days (last update ${last}). Ask Irth's coordinator for the status, then update the offer step or log the follow-up.`),
+      alerts.push({tier:"tier-orange", text: escapeHtml(`${oc.name} has had no offer update for ${elapsed} business days (last update ${last}). Ask Irth for the offer status today, then update the offer step with what they say.`),
         offerFollowUp: oc.id});
     });
     const moveLabel = (st)=> st === "On Hold" ? "Put On Hold" : `Move to ${statusLabel(st)}`;
     document.getElementById("modalCompletionAlert").innerHTML = alerts.map(a=>`<div class="alert-banner ${a.tier} compact">
       <span>${a.text}</span>
-      ${a.offerFollowUp ? `<button type="button" class="btn ghost small offerFollowUpCopyBtn" data-cand-id="${escapeHtml(a.offerFollowUp)}" style="margin-left:auto; white-space:nowrap;">Copy message</button>${isView ? "" : `<button type="button" class="btn ghost small offerFollowUpLogBtn" data-cand-id="${escapeHtml(a.offerFollowUp)}" style="white-space:nowrap;">Log follow-up sent</button>`}` : ""}
+      ${a.offerFollowUp ? `<button type="button" class="btn ghost small offerFollowUpCopyBtn" data-cand-id="${escapeHtml(a.offerFollowUp)}" style="margin-left:auto; white-space:nowrap;">Copy message</button>` : ""}
       ${(a.btn && !isView) ? `<button type="button" class="btn ${a.tier === "tier-good" ? "primary" : "ghost"} small ${a.btn.cls}" style="margin-left:auto; white-space:nowrap;">${escapeHtml(a.btn.label)}</button>` : ""}
       ${(a.altStatus && !isView) ? `<button type="button" class="btn ghost small staleStatusMoveBtn" data-next-status="${escapeHtml(a.altStatus)}" style="margin-left:auto; white-space:nowrap;">${escapeHtml(moveLabel(a.altStatus))}</button>` : ""}
       ${(a.actionStatus && !isView) ? `<button type="button" class="btn ghost small staleStatusMoveBtn" data-next-status="${escapeHtml(a.actionStatus)}" style="${a.altStatus ? "" : "margin-left:auto; "}white-space:nowrap;">${escapeHtml(moveLabel(a.actionStatus))} →</button>` : ""}
@@ -11215,10 +11186,6 @@ function renderDetailModal(){
       const ok = await copyTextToClipboard(offerFollowUpMessage(p, oc));
       btn.textContent = ok ? "Copied" : "Could not copy";
       setTimeout(()=>{ btn.textContent = "Copy message"; }, 1800);
-    }));
-    document.querySelectorAll("#modalCompletionAlert .offerFollowUpLogBtn").forEach(btn=> btn.addEventListener("click", ()=>{
-      const oc = (p.batchCandidates||[]).find(x=>x.id===btn.dataset.candId);
-      if(oc){ btn.disabled = true; logOfferFollowUpSent(p, oc); }
     }));
   }
 
@@ -11924,6 +11891,12 @@ function onStatusOptionClick(p, newStatus){
     alert(`"${statusLabel("Assigned")}" can't be set manually here. Every new requisition starts in Assigned, and it moves to Kickoff once the assigned Talent Partner accepts it.`);
     return;
   }
+  // 2026-12-04: cancelar siempre pide la razon (y cierra los candidatos vivos), en cualquier etapa y para
+  // cualquier persona con acceso. Ver openCancelRequisitionModal().
+  if(newStatus === "Cancelled"){
+    openCancelRequisitionModal(p);
+    return;
+  }
   // No se puede avanzar el pipeline sin antes aceptar la asignacion (o, si vino por Handoff, sin
   // confirmar el contexto) - sin este bloqueo era posible saltar directo a Sourcing (u otro
   // status downstream) sin haber aceptado nunca, dejando el KPI de Accept Requisition sin ningun
@@ -12284,7 +12257,6 @@ const RI_INLINE_FIELDS = {
   hm:          {fieldId:"reqInfoFieldHm",          keys:["hiringManager"]},
   country:     {fieldId:"reqInfoFieldCountry",     keys:["country"]},
   city:        {fieldId:"reqInfoFieldCity",        keys:["city"]},
-  hmLocation:  {fieldId:"reqInfoFieldHmLocation",  keys:["hmLocation"]},
   arrangement: {fieldId:"reqInfoFieldArrangement", keys:["workArrangement"]},
   comp:        {fieldId:"reqInfoFieldComp",        keys:["salaryCurrency","salaryMin","salaryMax","salaryPeriod","salaryUsdMin","salaryUsdMax"]},
 };
@@ -12337,12 +12309,6 @@ function prefillReqInfoForm(p){
   document.getElementById("reqInfoCountryChecks").innerHTML = countryMenuHtml("reqInfoCountryCheck", selectedCountries);
   refreshReqInfoCountryTrigger();
   document.getElementById("reqInfoCity").value = p.city || "";
-  {
-    const locs = hmLocationOptions();
-    if(p.hmLocation && !locs.includes(p.hmLocation)) locs.push(p.hmLocation);
-    document.getElementById("reqInfoHmLocation").innerHTML = `<option value="">Not set (no holiday notice)</option>`
-      + locs.map(l=>`<option value="${escapeHtml(l)}" ${l===p.hmLocation?"selected":""}>${escapeHtml(l)}</option>`).join("");
-  }
   document.getElementById("reqInfoWorkArrangement").innerHTML = ["Remote","Hybrid","On-site"]
     .map(a=>`<option value="${a}" ${a===(p.workArrangement||"Remote")?"selected":""}>${a}</option>`).join("");
   // BUG REAL reportado por Nicolas 2026-09-16 (demo): entraba un numero en Min, guardaba, pero
@@ -12434,7 +12400,6 @@ async function saveReqInfoInline(p, slot){
     {key:"hiringManager", header:"Hiring Manager", value: getAddNewValue("reqInfoHmSelect","reqInfoHmInput")},
     {key:"country", header:"Country", value: checkedCountries.length ? checkedCountries.join(", ") : null},
     {key:"city", header:"City", value: document.getElementById("reqInfoCity").value.trim() || null},
-    {key:"hmLocation", header:"Hiring Manager Location", value: document.getElementById("reqInfoHmLocation").value || null},
     {key:"workArrangement", header:"Work Arrangement", value: document.getElementById("reqInfoWorkArrangement").value},
     {key:"salaryCurrency", header:"Salary Currency", value: salaryCurrencyVal},
     {key:"salaryMin", header:"Salary Min", value: salaryMinVal},
@@ -13800,6 +13765,60 @@ function openCompensationHoldModal(p){
     },
   });
 }
+// 2026-12-04 (Nicolas: "para cancelar una rec... si se tiene que pedir una razon... si puedes adjuntar una
+// prueba, mejor"; y "los candidatos no siguen en entrevistas, se cierran solos"). Cancelar pide la razon
+// (obligatoria) y una prueba opcional (captura del correo, por ejemplo). Al guardar: el req pasa a Cancelled
+// con el commitStatusChange() de siempre, se registra la razon, y cada candidato todavia vivo en ESTE req
+// pasa a Rejected con la razon como remark. Las copias de esos candidatos en las hermanas de un Headcount
+// Group que siguen abiertas NO se tocan: ahi el proceso sigue.
+function cancellableLiveCandidates(p){
+  return (p.batchCandidates || []).filter(c => !c.closedForPositionId
+    && !CANDIDATE_EXIT_STATUSES.includes(c.status) && !OFFER_OR_LATER_STATUSES.includes(c.status) && c.status !== "Placed");
+}
+function openCancelRequisitionModal(p){
+  const live = cancellableLiveCandidates(p);
+  const openSiblings = activeHeadcountSiblings(p);
+  openEditFieldModal({
+    title: `Cancel Requisition: ${p.title} (${p.id})`,
+    label: "Why is this requisition being cancelled? (required)",
+    noteHtml: `${posLabel(p)} moves to <b>${escapeHtml(statusLabel("Cancelled"))}</b> and its SLA clocks stop. `
+      + (live.length
+        ? `${live.length} candidate${live.length===1?"":"s"} still in process here will be closed as Rejected, with this reason as their remark: ${live.map(c=>escapeHtml(c.name)).join(", ")}.`
+        : "No candidate is still in process here.")
+      + (openSiblings.length ? ` Their copies in the other open headcount${openSiblings.length===1?"":"s"} of "${escapeHtml(p.headcountGroup)}" (${openSiblings.map(s=>escapeHtml(s.id)).join(", ")}) stay as they are.` : ""),
+    placeholder: "e.g. Irth closed the headcount after a budget review (email from the hiring manager, Dec 4)",
+    fileFieldLabel: "Proof, optional (e.g. a screenshot of the email, up to 4MB)",
+    onSave: async (val, file)=>{
+      const reason = (val || "").trim();
+      if(!reason) throw new Error("Write the reason first. A requisition can't be cancelled without one.");
+      let evidenceLink = null;
+      if(file && isConnected()) evidenceLink = await graphUploadFile("Cancellation Evidence", p.id, file);
+      await commitStatusChange(p, "Cancelled", null, null);
+      const author = currentAuthorName();
+      const reasonText = `Requisition cancelled. Reason: ${reason}${evidenceLink ? ` Proof: ${evidenceLink}` : (file ? " (proof kept in this browser tab only)" : "")}`;
+      p.extra = p.extra || [];
+      p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"manual", author, text: reasonText});
+      if(isConnected()) await graphAppendHistorial(p.id, p.title, reasonText, author, "manual");
+      for(const c of live){
+        const prev = c.status;
+        c.status = "Rejected";
+        const statusText = `${c.name}'s status changed from ${prev} to Rejected.`;
+        const noteText = `${CANDIDATE_NOTE_PREFIX(c.name)}Requisition cancelled: ${reason}`;
+        p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author, text: statusText});
+        p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"candidateNote", author, text: noteText});
+        if(isConnected()){
+          try {
+            await graphUpdateBatchCandidateField(c.id, "Status", "Rejected");
+            await graphAppendHistorial(p.id, p.title, statusText, author, "action");
+            await graphAppendHistorial(p.id, p.title, noteText, author, "candidateNote");
+          } catch(err){ console.error(`Could not close ${c.name} on the cancelled requisition (kept in this tab):`, err); c.status = prev; }
+        }
+      }
+      renderAll();
+      renderDetailModal();
+    },
+  });
+}
 // Un clic, sin modal: vuelve al estado del que se pauso (o a Sourcing si no se sabe). Mismo
 // commitStatusChange() de siempre (su remark, su escritura, su sync de Headcount Group, y el paso por fecha
 // a Sourcing si ya toca).
@@ -14090,7 +14109,9 @@ async function migrateLegacyIntakeStatuses_20261201(opts = {}){
 // corriendo para siempre aunque ya tuviera candidatos reales).
 async function propagateSubmissionToHeadcountSiblings(p, cand){
   if(!p.headcountGroup) return;
-  const siblings = POSITIONS.filter(x=> x.id!==p.id && x.headcountGroup===p.headcountGroup && !x.handoffFrom && !p.handoffFrom);
+  // 2026-12-04: solo a las hermanas que siguen abiertas. Un headcount ya cerrado (Placed, Cancelled, Filled
+  // (Internal Hire)) no recibe candidatos nuevos: antes se le copiaban y quedaban "vivos" en un req cerrado.
+  const siblings = POSITIONS.filter(x=> x.id!==p.id && x.headcountGroup===p.headcountGroup && !x.handoffFrom && !p.handoffFrom && !TERMINAL.includes(x.status));
   if(!siblings.length) return;
   const author = currentAuthorName();
   const date = candidateSubmittedDate(cand);
@@ -14779,8 +14800,7 @@ document.getElementById("submitCandSave").addEventListener("click", async ()=>{
 // 2026-12-01: aqui vivian los listeners de #pivotRequestSave ("Request Pivot SLA", que escribia
 // Pivot Justification/Pivot Requested Date) y #calibrationCallSave (Calibration Call Date, que solo
 // existia dentro de la pantalla de Pivot SLA para desbloquear el batch #3+). Eliminados con el
-// Pivot SLA; la columna Calibration Call Date se sigue leyendo (p.calibrationCallDate) pero ya no
-// tiene ningun lugar donde editarse ni ninguna regla que dependa de ella.
+// Pivot SLA. 2026-12-04: la columna Calibration Call Date (y las de Pivot) se borraron del Excel.
 
 // 2026-12-01: aqui vivia NEXT STEP DELIVERABLE PREVIEW (el click delegado sobre ".deliverable-link",
 // openDeliverablePreview()/closeDeliverablePreview() y el boton Copy de #deliverablePreviewModal). Los
@@ -14797,20 +14817,74 @@ document.getElementById("submitCandSave").addEventListener("click", async ()=>{
 // repite por cada una. Con varias, si todas comparten el mismo reclutador actual se le excluye
 // del selector igual que antes; si vienen de reclutadores distintos (seleccion mixta desde
 // Positions), se listan todos, ya que excluir no tendria un solo dueño valido que excluir.
+// Entidades a las que se puede entregar un rol (handover externo). Hoy solo el cliente.
+const HANDOVER_ENTITIES = ["Irth Solutions"];
+const ENTITY_OPTION_PREFIX = "__entity__:";
 function openReassignModal(positions){
   const sel = document.getElementById("reassignSelect");
   const currentRecruiters = new Set(positions.map(p=>p.recruiter));
   const excluded = currentRecruiters.size === 1 ? [...currentRecruiters][0] : null;
-  sel.innerHTML = RECRUITERS.filter(r=>r!==excluded).map(r=>`<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("");
+  // 2026-12-04 (Nicolas): ademas de otro reclutador, un rol se puede entregar a Irth Solutions (handover
+  // externo, 06-tracker.md): queda sin reclutador del RPO, con Handoff To = Irth Solutions.
+  const entityOpts = HANDOVER_ENTITIES.filter(e=> !positions.every(p=>p.handoffTo===e && !p.recruiter));
+  sel.innerHTML = `<optgroup label="Recruiters">${RECRUITERS.filter(r=>r!==excluded).map(r=>`<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("")}</optgroup>`
+    + (entityOpts.length ? `<optgroup label="Client">${entityOpts.map(e=>`<option value="${ENTITY_OPTION_PREFIX}${escapeHtml(e)}">${escapeHtml(e)} (no more work on our side)</option>`).join("")}</optgroup>` : "");
   document.getElementById("reassignSub").innerHTML = positions.length === 1
-    ? `Hands ${posLabel(positions[0])} off to another recruiter - they'll need to confirm they have real context before it's fully theirs.`
-    : `Hands ${positions.length} requisitions off to another recruiter - they'll need to confirm they have real context for each one before it's fully theirs.`;
+    ? `Hands ${posLabel(positions[0])} off to another recruiter (they confirm the context before it's fully theirs), or over to Irth Solutions (no more work on our side).`
+    : `Hands ${positions.length} requisitions off to another recruiter (they confirm the context for each one before it's fully theirs), or over to Irth Solutions (no more work on our side).`;
   document.getElementById("reassignMsg").textContent = "";
   document.getElementById("reassignModal").dataset.positionIds = JSON.stringify(positions.map(p=>p.id));
   document.getElementById("reassignModal").classList.add("open");
 }
 function closeReassignModal(){
   document.getElementById("reassignModal").classList.remove("open");
+}
+// Handover externo (06-tracker.md): el rol pasa a la entidad (Irth Solutions), Owner/Recruiter queda vacio,
+// Handoff From = quien lo tenia, Handoff Date = hoy, y no hay fecha de aceptacion (nadie del RPO la acepta).
+// Desde ahi el rol deja de contar como activo del equipo, salvo el credito por handover de quien llevo un
+// candidato a la primera entrevista antes de esta fecha (positionCreditHolders()).
+async function handOverToEntity(positions, entity, msg){
+  const toHand = positions.filter(p=> !(p.handoffTo === entity && !p.recruiter));
+  const today = localTodayStr();
+  const saveBtn = document.getElementById("reassignSave");
+  saveBtn.disabled = true;
+  let saveError = null;
+  try {
+    for(const p of toHand){
+      const from = p.recruiter || p.handoffFrom || "";
+      const text = `Handed over from ${from || "the RPO"} to ${entity}. From here the requisition is worked on ${entity}'s side: no sourcing or status work on ours.`;
+      p.recruiter = "";
+      p.handoffTo = entity;
+      p.handoffFrom = from || null;
+      p.handoffDate = today;
+      p.handoffAcceptedDate = null;
+      p.extra = p.extra || [];
+      p.extra.push({date: today, time: nowTimeStr(), type:"action", author: currentAuthorName(), text});
+      if(isConnected()){
+        try {
+          await graphUpdatePositionFieldByHeader(p.id, await positionRecruiterHeader(), "");
+          await graphUpdatePositionFieldByHeader(p.id, "Handoff To", entity);
+          await graphUpdatePositionFieldByHeader(p.id, "Handoff From", from);
+          await graphUpdatePositionFieldByHeader(p.id, "Handoff Date", today);
+          await graphUpdatePositionFieldByHeader(p.id, "Handoff Accepted Date", "");
+          await graphAppendHistorial(p.id, p.title, text, currentAuthorName(), "action");
+        } catch(err){ console.error(err); saveError = err; break; }
+      }
+    }
+  } finally {
+    saveBtn.disabled = false;
+  }
+  renderAll();
+  renderDetailModal();
+  renderPendingAssignments();
+  if(saveError){
+    msg.textContent = "Could not save: " + saveError.message;
+    msg.style.color = "var(--critical)";
+    return;
+  }
+  msg.textContent = isConnected() ? `Handed over to ${entity}.` : "Kept in this browser tab only (not connected to Microsoft 365).";
+  msg.style.color = isConnected() ? "var(--good)" : "var(--warning)";
+  if(isConnected()) setTimeout(closeReassignModal, 900);
 }
 document.getElementById("reassignClose").addEventListener("click", closeReassignModal);
 document.getElementById("reassignModal").addEventListener("click", (e)=>{
@@ -14825,6 +14899,10 @@ document.getElementById("reassignSave").addEventListener("click", async ()=>{
   if(!newRecruiter){
     msg.textContent = "Pick a recruiter to hand this off to.";
     msg.style.color = "var(--critical)";
+    return;
+  }
+  if(newRecruiter.startsWith(ENTITY_OPTION_PREFIX)){
+    await handOverToEntity(positions, newRecruiter.slice(ENTITY_OPTION_PREFIX.length), msg);
     return;
   }
   // En seleccion mixta, una req ya asignada al mismo reclutador elegido no se toca (no tiene
@@ -14871,17 +14949,21 @@ document.getElementById("reassignSave").addEventListener("click", async ()=>{
       }
       continue;
     }
+    const fromLabel = oldRecruiter || p.handoffTo || "nobody";
+    const hadEntity = !!p.handoffTo;
     p.recruiter = newRecruiter;
-    p.handoffFrom = oldRecruiter;
+    p.handoffFrom = fromLabel;
+    p.handoffTo = null;
     p.handoffDate = today;
     p.handoffAcceptedDate = null;
-    const remarkText = `Handed off from ${oldRecruiter} to ${newRecruiter}.`;
+    const remarkText = `Handed off from ${fromLabel} to ${newRecruiter}.`;
     p.extra = p.extra || [];
     p.extra.push({date: today, time: nowTimeStr(), type:"action", author:currentAuthorName(), text: remarkText});
     if(isConnected()){
       try {
         await graphUpdatePositionFieldByHeader(p.id, await positionRecruiterHeader(), newRecruiter);
-        await graphUpdatePositionFieldByHeader(p.id, "Handoff From", oldRecruiter);
+        await graphUpdatePositionFieldByHeader(p.id, "Handoff From", fromLabel);
+        if(hadEntity) await graphUpdatePositionFieldByHeader(p.id, "Handoff To", "");
         await graphUpdatePositionFieldByHeader(p.id, "Handoff Date", today);
         await graphUpdatePositionFieldByHeader(p.id, "Handoff Accepted Date", "");
         await graphAppendHistorial(p.id, p.title, remarkText, currentAuthorName(), "action");
@@ -15965,7 +16047,7 @@ function buildDemoPositions(){
       sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
       kickoff:daysAgoStr(0), intakeRequestedDate:null, recruiterAcceptedDate:daysAgoStr(0), intake:null, submit:null, fill:null, hire:null,
       lastRemark:null,
-      calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
+      handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:null,
       extra:[], batches:[], batchCandidates:[], remarksHistory:[],
     },
@@ -15982,7 +16064,7 @@ function buildDemoPositions(){
       sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
       kickoff:daysAgoStr(5), intakeRequestedDate:daysAgoStr(5), recruiterAcceptedDate:daysAgoStr(5), intake:null, submit:null, fill:null, hire:null,
       lastRemark:null,
-      calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
+      handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:null,
       extra:[], batches:[], batchCandidates:[], remarksHistory:[],
     },
@@ -15998,7 +16080,7 @@ function buildDemoPositions(){
       sourced:null, directApps:null, submittedCount:null, activeCount:null, rejectedCount:null, placedCandidate:null,
       kickoff:daysAgoStr(15), intakeRequestedDate:daysAgoStr(15), recruiterAcceptedDate:daysAgoStr(15), intake:daysAgoStr(10), submit:null, fill:null, hire:null,
       lastRemark:null,
-      calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
+      handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:daysAgoStr(9),
       // 2026-12-01 (marca de pausa del Requisition Flow, ver computeSlaPauseInfo().periods): estuvo On Hold 3
       // dias a mitad de Sourcing, ya levantado, para ver el "Paused 3d" en su etapa. Sin Spott Job: Sourcing
@@ -16024,7 +16106,7 @@ function buildDemoPositions(){
       kickoff:null, intakeRequestedDate:null, recruiterAcceptedDate:null, intake:null, submit:null, fill:null, hire:null,
       assignedAt:`${daysAgoStr(3)}T09:15`, intakeExtensionReason:null,
       lastRemark:null,
-      calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
+      handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:null,
       extra:[], batches:[], batchCandidates:[], remarksHistory:[],
     },
@@ -16041,7 +16123,7 @@ function buildDemoPositions(){
       kickoff:daysAgoStr(12), intakeRequestedDate:daysAgoStr(12), recruiterAcceptedDate:daysAgoStr(13), intake:daysAgoStr(9), submit:daysAgoStr(5), fill:null, hire:null,
       assignedAt:`${daysAgoStr(13)}T10:00`, intakeExtensionReason:null,
       lastRemark:null,
-      calibrationCallDate:null, handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
+      handoffFrom:null, handoffDate:null, handoffAcceptedDate:null, headcountGroup:null,
       intakeWaivedReason:null, intakeWaivedDate:null, intakeWaivedEvidenceLink:null, offerRequestDate:null, intakeSummarySentDate:daysAgoStr(9),
       // 2026-12-01 (rondas configurables): proceso propio de 3 rondas, 2 con entrevistador ya conocido,
       // para probar el remark "<nombre> goes to <ronda> with <entrevistador>." desde el arbol.
@@ -16268,7 +16350,6 @@ function parsePositionsTable(posHeaders, posRows){
       // pivotRequestedDate/pivotApprovedByLeadDate/pivotConfirmedBy[POC]Date. Ya no se leen: el
       // Pivot SLA no existe (skill v3.0, "Lo que ya no existe"). Las columnas del Excel se quedan
       // tal cual (no se borran), simplemente el tracker las ignora.
-      calibrationCallDate: excelValToDateStr(r[idx("Calibration Call Date")]),
       // Handoff: si esta req se le paso a este reclutador desde otro (en vez de asignada nueva
       // desde Irth), handoffFrom guarda el nombre de quien la tenia antes y handoffAcceptedDate
       // queda null hasta que el nuevo reclutador confirma el checklist de contexto. Ver
@@ -16330,9 +16411,6 @@ function parsePositionsTable(posHeaders, posRows){
       // la razon que permite extender el Intake Meeting de 3 a 5 dias habiles. Ver
       // openIntakeExtensionModal()/computeCompletion().
       intakeExtensionReason: r[idx("Intake Extension Reason")] || null,
-      // 2026-12-04: "Hiring Manager Location" (columna creada el 2026-11-30, nadie la leia). Decide que
-      // calendario de festivos de EE.UU./Canada usa el aviso del modal (ver hmHolidayToday()).
-      hmLocation: r[idx("Hiring Manager Location")] || null,
       // 2026-12-01 (rondas de entrevista configurables, ver DEFAULT_INTERVIEW_ROUNDS): columna NUEVA
       // "Interview Rounds" (JSON). Mismo patron idx()/-1 de siempre: sin la columna (o vacia), el req usa
       // las 3 rondas por defecto.
@@ -16850,8 +16928,21 @@ async function addRowWithTableWidth(tableName, buildRow, fetchOptions){
   }
 }
 
+// 2026-12-04 (limpieza de columnas del Excel): las llamadas viejas pasan una LETRA de columna ("G" = Status,
+// "AA" = Kickoff Date...). Esas letras eran las del archivo con todas las columnas del master prompt; al
+// borrarlas, la misma letra apunta a otra columna. Ahora cada letra se traduce a su ENCABEZADO y se escribe
+// por encabezado (la columna se busca en vivo), en el modo normal y en el modo PIN (el Worker ya acepta
+// "header"). Una letra que no este en este mapa es un error, nunca una escritura a ciegas.
+const POSITION_LETTER_HEADERS = {G:"Status", H:"Intake Date", I:"Submit Date", J:"Fill Date", K:"Hire Date",
+  X:"Last Remark", AA:"Kickoff Date", AM:"Spott Job ID", AN:"Intake Requested Date", BT:"Offer Request Date"};
 async function graphUpdatePositionField(positionId, columnLetter, value){
-  if(pinModeActive) return workerRecruiterWrite("updateField", {positionId, columnLetter, value});
+  const header = POSITION_LETTER_HEADERS[columnLetter];
+  if(!header) throw new Error(`Unknown column "${columnLetter}" for a requisition field. Nothing was written.`);
+  return graphUpdatePositionFieldByHeaderOne(positionId, header, value);
+}
+// Escribe UNA celda de PositionsTable por su letra REAL de este momento (la que calcula
+// graphUpdatePositionFieldByHeaderOne() a partir del encabezado). No llamar con una letra fija.
+async function graphWritePositionCell(positionId, columnLetter, value){
   const rowIndex = await resolveRowIndex(positionId);
   if(rowIndex === undefined) throw new Error("This position no longer exists in the shared file (someone may have deleted it). Reload the data before trying again.");
   // PATCH directo sobre la celda (fuera de la Tabla, usando range del worksheet) es mas
@@ -16881,7 +16972,7 @@ function excelColumnLetter(index){
 // 2026-12-02 (Nicolas): hermanas de Headcount Group = un solo proceso. Estos campos del rol son compartidos
 // (mismo hiring manager, compensacion, ubicacion, intake y proceso de entrevista); cada cambio se escribe en
 // todas las hermanas. Los campos propios de cada opening (recruiter, kickoff, fechas, handover) no estan aqui.
-const SHARED_POSITION_HEADERS = ["Hiring Manager","Hiring Manager Location","Client","Country","Product Line","Salary Range","Salary Currency","Salary Min","Salary Max","Salary Period","Final Compensation","Work Arrangement","City","Interview Rounds","Intake Requested Date","Intake Waived Reason","Intake Waived Evidence","Intake Summary Sent Date"];
+const SHARED_POSITION_HEADERS = ["Hiring Manager","Client","Country","Salary Range","Salary Currency","Salary Min","Salary Max","Salary Period","Final Compensation","Work Arrangement","City","Interview Rounds","Intake Requested Date","Intake Waived Reason","Intake Waived Evidence","Intake Summary Sent Date"];
 async function graphUpdatePositionFieldByHeader(positionId, headerName, value){
   await graphUpdatePositionFieldByHeaderOne(positionId, headerName, value);
   if(!SHARED_POSITION_HEADERS.includes(headerName)) return;
@@ -16899,7 +16990,7 @@ async function graphUpdatePositionFieldByHeader(positionId, headerName, value){
   }
 }
 // Encabezado compartido -> propiedad en memoria (los mismos nombres que usa la carga desde el Excel).
-const SHARED_POSITION_PROPS = {"Hiring Manager":"hiringManager","Hiring Manager Location":"hmLocation","Client":"client","Country":"country","Salary Currency":"salaryCurrency","Salary Min":"salaryMin","Salary Max":"salaryMax","Salary Period":"salaryPeriod","Work Arrangement":"workArrangement","City":"city","Intake Requested Date":"intakeRequestedDate","Intake Waived Reason":"intakeWaivedReason","Intake Waived Evidence":"intakeWaivedEvidenceLink","Intake Summary Sent Date":"intakeSummarySentDate"};
+const SHARED_POSITION_PROPS = {"Hiring Manager":"hiringManager","Client":"client","Country":"country","Salary Currency":"salaryCurrency","Salary Min":"salaryMin","Salary Max":"salaryMax","Salary Period":"salaryPeriod","Work Arrangement":"workArrangement","City":"city","Intake Requested Date":"intakeRequestedDate","Intake Waived Reason":"intakeWaivedReason","Intake Waived Evidence":"intakeWaivedEvidenceLink","Intake Summary Sent Date":"intakeSummarySentDate"};
 async function graphUpdatePositionFieldByHeaderOne(positionId, headerName, value){
   // En modo PIN el Worker resuelve el header a columna el mismo, del lado del servidor - no
   // hay token propio aqui para leer headerRowRange directamente.
@@ -16909,7 +17000,7 @@ async function graphUpdatePositionFieldByHeaderOne(positionId, headerName, value
   const { headers } = await getTableHeaders("PositionsTable", { mustHave: [headerName] });
   const i = headers.indexOf(headerName);
   if(i < 0) throw new Error(`Column "${headerName}" was not found in the shared file. Add a column with exactly that header text, then try again.`);
-  await graphUpdatePositionField(positionId, excelColumnLetter(i), value);
+  await graphWritePositionCell(positionId, excelColumnLetter(i), value);
 }
 
 // Mismo patron que resolveRowIndex(), pero RecruitersTable no tiene un ID estable como
@@ -17210,55 +17301,21 @@ function fileToBase64(file){
     reader.readAsDataURL(file);
   });
 }
-async function graphAppendPosition(row){
-  // Mismo motivo que graphAppendRecruiter(): si una columna reciente (ej. Irth Careers Page,
-  // columna AQ) todavia no se agrego a mano en el Excel real, la Tabla ahi tiene menos
-  // columnas de las que `row` trae, y Graph tira "InvalidArgument" si no coinciden exacto.
-  // 2026-12-02 (performance): ancho desde el cache de encabezados, con reintento en vivo si Graph
-  // responde 400 (ver addRowWithTableWidth()). Solo envuelve el rows/add: el PATCH de formulas de
-  // abajo nunca se repite. La fila nueva queda al final de la tabla (no corre ninguna otra), pero se
-  // vacia el cache de filas de todas formas para que su primer guardado la busque en vivo.
-  // 2026-12-03: ademas de recortar, se RELLENA con vacios hasta el ancho real de la tabla: una columna nueva en el
-  // Excel que este array todavia no reserva ya no rompe la creacion de requisiciones.
+async function graphAppendPosition(record){
+  // 2026-12-04 (limpieza de columnas del Excel): la fila se arma POR ENCABEZADO. `record` es
+  // {encabezado: valor} (ver buildNewPositionRow()); cada columna real de PositionsTable toma su valor por
+  // nombre y todo lo demas va vacio. Antes era un arreglo en el orden exacto de las columnas (A, B, C...),
+  // que se rompia cada vez que se agregaba o quitaba una columna en el Excel, y despues de crear la fila se
+  // escribian a mano las formulas de SLA del master prompt en L a W (columnas que ya no existen).
+  // addRowWithTableWidth() reintenta una vez con los encabezados releidos en vivo si Graph responde 400.
+  const unknown = Object.keys(record).filter(h => record[h] !== null && record[h] !== undefined && record[h] !== "");
   const result = await addRowWithTableWidth("PositionsTable", (headers) => {
-    const width = (headers || []).length || row.length;
-    const r = row.slice(0, width);
-    while(r.length < width) r.push(null);
-    return r;
+    const missing = unknown.filter(h => !(headers || []).includes(h));
+    if(missing.length) throw new Error(`These columns were not found in the shared file: ${missing.join(", ")}. Nothing was created.`);
+    return (headers || []).map(h => (record[h] === undefined || record[h] === "") ? null : record[h]);
   });
   invalidatePositionRowCache();
-  // La fila nueva llega sin las formulas de SLA (la API solo escribe valores literales).
-  // Las copiamos aqui mismo, en las columnas L a W, usando el mismo patron de build_tracker.py.
-  const rowIndex = result.index; // 0-based dentro de la tabla
-  const excelRow = rowIndex + 2; // +1 por header, +1 por ser 1-indexed
-  const H = "H" + excelRow, I = "I" + excelRow, J = "J" + excelRow, K = "K" + excelRow;
-  const L = "L" + excelRow, M = "M" + excelRow, N = "N" + excelRow;
-  const O = "O" + excelRow, P = "P" + excelRow, Q = "Q" + excelRow;
-  const R = "R" + excelRow, S = "S" + excelRow, T = "T" + excelRow;
-  const formulas = [
-    [`=IF(${H}="","",IF(${I}<>"",MAX(NETWORKDAYS(${H}+1,${I},Config!$A$12:$A$29),0),MAX(NETWORKDAYS(${H}+1,TODAY(),Config!$A$12:$A$29),0)))`,
-     "=Config!$B$4",
-     `=IF(${H}="","Not started",IF(${I}<>"",IF(${L}<=${M},"Within SLA","Out of SLA"),IF(${L}>${M},"Out of SLA",IF(${L}>=${M}*Config!$B$7,"At risk","Within SLA"))))`,
-     `=IF(${H}="","",IF(${J}<>"",MAX(NETWORKDAYS(${H}+1,${J},Config!$A$12:$A$29),0),MAX(NETWORKDAYS(${H}+1,TODAY(),Config!$A$12:$A$29),0)))`,
-     "=Config!$B$5",
-     `=IF(${H}="","Not started",IF(${J}<>"",IF(${O}<=${P},"Within SLA","Out of SLA"),IF(${O}>${P},"Out of SLA",IF(${O}>=${P}*Config!$B$7,"At risk","Within SLA"))))`,
-     `=IF(${H}="","",IF(${K}<>"",MAX(NETWORKDAYS(${H}+1,${K},Config!$A$12:$A$29),0),MAX(NETWORKDAYS(${H}+1,TODAY(),Config!$A$12:$A$29),0)))`,
-     "=Config!$B$6",
-     `=IF(${H}="","Not started",IF(${K}<>"",IF(${R}<=${S},"Within SLA","Out of SLA"),IF(${R}>${S},"Out of SLA",IF(${R}>=${S}*Config!$B$7,"At risk","Within SLA"))))`,
-     // 2026-11-30 (split Filled -> Hired -> Placed): "Placed" es ahora el valor terminal real. V
-     // (activa?) sigue diciendo "No" tambien para Hired (contrato firmado, ya no hay trabajo de
-     // reclutamiento, mismo criterio que NOT_ACTIVELY_WORKED); W (placement?) solo es "Yes" para
-     // Placed. OJO: esto solo aplica a filas NUEVAS, las formulas ya escritas en las filas
-     // existentes del Excel real siguen diciendo "Hired" y hay que actualizarlas a mano (la app no
-     // las lee, solo existen para quien abre el Excel directo).
-     `=IF(OR(G${excelRow}="Hired",G${excelRow}="Placed",G${excelRow}="Cancelled",G${excelRow}="Fell Through",G${excelRow}="Filled (Internal Hire)"),"No","Yes")`,
-     `=IF(G${excelRow}="Placed","Yes","No")`,
-     `=IF(AND(${N}<>"Out of SLA",${Q}<>"Out of SLA",${T}<>"Out of SLA"),"Yes","No")`],
-  ];
-  await graphFetch(`${await workbookBase()}/worksheets('Positions')/range(address='L${excelRow}:W${excelRow}')`, {
-    method: "PATCH",
-    body: JSON.stringify({ values: formulas }),
-  });
+  return result;
 }
 
 async function graphAppendRecruiter(name, email, photoUrl, jobTitle, pin){
@@ -17611,7 +17668,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-04.62";
+const APP_VERSION = "2026-12-04.63";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
@@ -17622,6 +17679,11 @@ async function checkForNewVersion(){
     const match = body.match(/const APP_VERSION = "([^"]+)"/);
     const banner = document.getElementById("newVersionBanner");
     if(match && match[1] !== APP_VERSION){
+      // 2026-12-04: una pestaña con codigo viejo puede escribir mal en el Excel cuando cambian sus columnas.
+      // Si no hay nada guardandose ni ninguna ventana abierta (donde alguien pueda estar escribiendo), se
+      // recarga sola; si no, sale el banner y se vuelve a intentar en el siguiente chequeo (2 minutos).
+      const busy = (typeof pendingWriteCount !== "undefined" && pendingWriteCount > 0) || !!document.querySelector(".modal-overlay.open");
+      if(!busy){ location.reload(); return; }
       if(banner){
         banner.querySelector("span").textContent = `A newer version (v${match[1]}) is available - you're on v${APP_VERSION}.`;
         banner.style.display = "flex";
@@ -17725,114 +17787,31 @@ function resetHeadcountRows(){
   for(let i=0;i<3;i++) addHeadcountRow();
 }
 document.getElementById("newPosAddHeadcountRowBtn").addEventListener("click", addHeadcountRow);
-// Orden de columnas A a AV de PositionsTable, verificado contra el archivo real (ya no
-// contra el viejo build_real_tracker.py, que quedo desactualizado tras varias rondas de
-// columnas agregadas/eliminadas a mano en el Excel real):
-// A-K: ID, Title, Client, HM, Recruiter, Country, Status, Intake, Submit, Fill, Hire
-// L-W: 12 columnas de formula (SLA), se dejan vacias aqui y graphAppendPosition() las
-// rellena con las formulas reales despues de crear la fila (ver esa funcion)
-// X-Z: Last Remark, Last Remark Date, Pivot SLA Approved (Z ya no se escribe, 2026-12-01)
-// AA: Kickoff Date | AB-AJ: campos de Spott (se llenan despues a mano si aplica)
-// AK-AL: Work Arrangement, City | AM: Spott Job ID (id real de Spott, no el Job Code)
-// AN: Intake Requested Date | AO: Recruiter Accepted Date (siempre vacio aqui, una posicion
-// nueva nunca nace ya aceptada) | AP: Irth Careers Page URL (2026-10-01: ya NO se pide en este
-// formulario - Workable permite publicar un job solo internamente, sin generar nunca ese link
-// publico, asi que no es algo que siempre exista al crear el req; queda vacia aqui, se completa
-// despues a mano en el modal de detalle si el job SI termina publicado publicamente) | AQ: LinkedIn
-// Recruiter URL (este formulario no la pide, se deja vacia)
-// AR-AV: Pivot Justification, Pivot Requested/Approved/Confirmed Date, Calibration Call
-// Date - ninguna aplica a una posicion recien creada, todas vacias (las 4 de Pivot ademas ya no
-// se leen ni se escriben en ningun lado desde 2026-12-01: el Pivot SLA ya no existe)
-// AW-BA (nuevas, paso manual pendiente): Handoff From, Handoff Date, Handoff Accepted Date,
-// Headcount Group, Intake Waived Reason, en ese orden exacto - ninguna req nueva nace con un
-// handoff ni con el intake ya marcado como waived, asi que las primeras 3 y la ultima siempre
-// van vacias; Headcount Group se llena solo si el usuario lo escribio (o si es un grupo, con
-// el mismo valor compartido por todos los headcounts, ver el submit handler de abajo).
+// 2026-12-04: una requisicion nueva se describe por ENCABEZADO de PositionsTable (ver graphAppendPosition()),
+// nunca por posicion. Solo van los campos que este formulario de verdad conoce; el resto de columnas nace
+// vacio. Si un encabezado de aqui no existe en el Excel, la creacion se detiene con un error claro.
 function buildNewPositionRow(fields, code, headcountGroup, workableUrl){
-  // BUG REAL encontrado 2026-09-14 (Nicolas: error de Graph API al asignar un req nueva -
-  // "The number of rows or columns in the input array doesn't match the size or dimensions of
-  // the range"). PositionsTable en el archivo real tiene 56 columnas (las ultimas 3, agregadas
-  // hace tiempo: Salary Currency/Salary Min/Salary Max, ver [[project_compensation_field]]) pero
-  // este array se quedo en 53 - nunca se le agregaron esas 3 al final cuando se creo el campo de
-  // Compensation. rows/add exige que el array tenga EXACTAMENTE el mismo numero de columnas que
-  // la tabla real, asi que cualquier intento de crear una posicion nueva fallaba. Confirmado
-  // contra el header real de PositionsTable via Graph API antes de este fix. La compensacion
-  // nunca se pide en este formulario (se confirma despues en Tracking, ver Entregable de
-  // Compensation) - los 3 nulls al final son intencionales, no un placeholder temporal.
-  // Salary Period (ver [[project_compensation_field]]) se agrego DESPUES de Salary Max, como
-  // columna 57 - un 4to null aqui, no 3, o este array vuelve a quedar corto y rompe rows/add
-  // igual que el bug de arriba. Si se agrega cualquier otra columna a PositionsTable en el
-  // futuro, este array tiene que crecer con ella tambien. graphAppendPosition() SI recorta este
-  // array al ancho real de la tabla en vivo (headerRowRange) antes de escribir - asi que un
-  // array mas LARGO de lo que la tabla real todavia tiene es seguro (se recorta solo), pero uno
-  // mas CORTO de lo que la tabla real ya tiene no lo es (rows/add exige coincidencia exacta) -
-  // por eso agregar el null de una columna nueva aqui apenas se define, ANTES de que Nicolas la
-  // cree en el Excel real, es lo seguro: Intake Waived Evidence (columna 58,
-  // [[project_intake_waived_visibility_bug]]) y ahora Intake Summary Sent Date (columna 59, ver
-  // nextStepCtaHtml()/confirmIntakeSummarySent() - fecha en la que se confirmo que el resumen del
-  // intake, Post Intake Meeting Notes o Role Understanding Summary segun el camino, ya se le
-  // mando al hiring manager, requerida antes de mostrar la guia de crear el Spott Job/LinkedIn
-  // Job Posting) todavia no existen en el archivo real, pero ya tienen su null reservado aqui
-  // para el dia en que existan.
-  return [
-    code, fields.title, "Irth Solutions", fields.hm, fields.recruiter, fields.country, fields.status, fields.intake, null, fields.fill || null, fields.hire || null,
-    null,null,null,null,null,null,null,null,null,null,null,null,
-    // Columna Z ("Pivot SLA Approved?"): antes se escribia "No". 2026-12-01: null - el Pivot SLA
-    // ya no existe y el tracker ya no escribe esa columna (la columna sigue en el Excel, por eso
-    // el null se queda: el array tiene que conservar el ancho exacto de PositionsTable).
-    fields.remark || "", null, null,
-    fields.kickoff,
-    null, null, null, null, null, null, null, null, null,
-    fields.workArrangement, fields.city,
-    null,
-    fields.intakeRequestedDate, null,
-    null, null,
-    null, null, null, null, null,
-    null, null, null, headcountGroup, null,
-    null, null, null,
-    null,
-    null,
-    null,
-    null, // Intake Waived Date (columna 60) - mismo patron: reservado antes de que exista en el Excel real.
-    // BUG REAL 2026-11-30: columnas 61/62 (Salary USD Min/Salary USD Max) - "Offer Request Date"
-    // y "Hiring Manager Relationship" nunca tuvieron su propia columna real (el Excel real
-    // siempre tuvo Salary USD Min/Max ahi), asi que escribir algo aqui corrompia el salario real
-    // en cada req nueva (confirmado y limpiado: 11 reqs afectadas, ver remark de correccion en
-    // cada una). Estas 2 columnas se dejan en null siempre al crear - Salary USD Min/Max se
-    // llenan despues en Tracking, igual que el resto de Compensation.
-    null, null,
-    // Workable URL (columna 63) - 2026-10-01: el valor que antes se guardaba en Irth Careers Page
-    // (columna 42, arriba) ahora va aqui en su lugar (ver comentario de newPosWorkableUrlWrap en
-    // el HTML del formulario). Job Creation Entered At (columna 64, ver STATUS_ORDER/
-    // confirmIntakeSummarySent()) nunca aplica a una posicion recien creada - null, reservado
-    // igual que las demas columnas nuevas de arriba (mismo patron, ver el comentario grande sobre
-    // el bug real de 2026-09-14).
-    workableUrl, null,
-    // Las 7 columnas nuevas de 2026-11-30 (Start Date, Offer Sub-Status, Assigned At, Chat URL,
-    // Hiring Manager Location, Intake Extension Reason, Client Review Sub-Status - columnas 65 a
-    // 71) - ninguna se pide en este formulario todavia, mismo patron de reserva.
-    null, null, null, null, null, null, null,
-    // Offer Request Date (columna 72, real, creada 2026-11-30) - null, nunca aplica a una
-    // posicion recien creada (ver STATUS_DATE_FIELD mas arriba, se llena solo al llegar a Offer
-    // Request). Hiring Manager Relationship (columna 73) - el concepto New/Organic se elimino
-    // 2026-12-01 (ver knownHiringManagerNames() mas abajo), asi que esta columna ya no se
-    // escribe nunca; se deja en null siempre. La columna y los datos viejos de antes de hoy se
-    // dejan tal cual en el Excel (no son necesarios, pero tampoco hacen daño quedandose).
-    null, null,
-    // Invited Recruiters (columna 74, NUEVA 2026-11-30, ver INVITED_RECRUITERS_HEADER) - ninguna
-    // req nace compartida, siempre null. Reservada aqui ANTES de que exista en el Excel real, mismo
-    // patron seguro de siempre: graphAppendPosition() recorta este array al ancho real de la tabla,
-    // asi que sobrar no rompe nada; faltar (el bug real de 2026-09-14) si.
-    null,
-    // Interview Rounds (columna 75, NUEVA 2026-12-01, ver INTERVIEW_ROUNDS_HEADER, paso manual de setup
-    // pendiente: agregar la columna al final de PositionsTable). Reservada ANTES de que exista, mismo
-    // patron: vacia = las 3 rondas por defecto, y se edita despues en linea en el recuadro Interview Rounds.
-    null,
-    // Handoff To (columna 76, creada 2026-12-02): la entidad receptora de un handover externo. BUG REAL
-    // 2026-12-03: no se reservo aqui y rows/add fallaba con "InvalidArgument" al crear CUALQUIER req nueva
-    // (la fila traia 75 celdas y la tabla ya tenia 76). Nace vacia.
-    null,
-  ];
+  return {
+    "Position ID": code,
+    "Position Title": fields.title,
+    "Client": "Irth Solutions",
+    "Hiring Manager": fields.hm,
+    "Owner/Recruiter": fields.recruiter,
+    "Country": fields.country,
+    "Status": fields.status,
+    "Intake Date": fields.intake,
+    "Fill Date": fields.fill || null,
+    "Hire Date": fields.hire || null,
+    "Last Remark": fields.remark || null,
+    "Kickoff Date": fields.kickoff,
+    "Work Arrangement": fields.workArrangement,
+    "City": fields.city,
+    "Intake Requested Date": fields.intakeRequestedDate,
+    "Headcount Group": headcountGroup,
+    "Workable URL": workableUrl,
+    // 18-slas.md fila 1: el reloj de 1 dia habil para aceptar corre desde el momento de la asignacion.
+    "Assigned At": fields.assignedAt || null,
+  };
 }
 document.getElementById("createPositionBtn").addEventListener("click", async () => {
   const msg = document.getElementById("createPositionMsg");
@@ -17925,17 +17904,6 @@ document.getElementById("createPositionBtn").addEventListener("click", async () 
       msg.style.color = "var(--text-muted)";
       const row = buildNewPositionRow(fields, code, headcountGroup, workableUrl);
       await graphAppendPosition(row);
-      // 2026-12-01 (Assigned, ver STATUS_ORDER): el momento de la asignacion, con hora, en "Assigned At"
-      // (18-slas.md fila 1: el reloj de 1 dia habil para aceptar corre "desde el momento de la
-      // asignacion"; 06-tracker.md: "el tracker guarda esa fecha y hora, assignedAt"). Se escribe POR
-      // ENCABEZADO despues de crear la fila, no por posicion dentro de buildNewPositionRow(): la
-      // columna existe desde el 2026-11-30 pero su posicion exacta en el Excel real no se ha verificado
-      // en vivo (misma leccion del BUG REAL 2026-11-30 de "BI", que escribia encima del salario).
-      // No-fatal: si fallara, el req igual existe y el reloj de aceptar cae al Kickoff Email.
-      try { await graphUpdatePositionFieldByHeader(code, "Assigned At", fields.assignedAt); }
-      catch(err){ console.error(`Could not save Assigned At for ${code}:`, err); alert(`Requisition ${code} was created, but its assignment date could not be saved.
-
-${err.message}`); }
     }
     msg.textContent = `${codes.length} position${codes.length===1?"":"s"} created. Reloading data…`;
     msg.style.color = "var(--good)";
