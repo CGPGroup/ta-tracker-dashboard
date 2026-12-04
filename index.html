@@ -6046,7 +6046,12 @@ function candidateTreePath(p, c){
   const s = c.status;
   let path = null;
   if(s === "Hiring Manager Review") path = find(n=> n.id === "hmr");
-  else if(isInterviewCandidateStatus(s)) path = find(n=> n.kind === "status" && n.value === s && String(n.id).startsWith("iv:"));
+  else if(isInterviewCandidateStatus(s)){
+    // 2026-12-03: con el numero de ronda guardado (c.interviewRound) se marca ESA ronda, aunque haya otra del mismo tipo.
+    const roundIdx = c.interviewRound ? c.interviewRound - 1 : null;
+    if(roundIdx != null) path = find(n=> n.kind === "status" && n.value === s && n.roundIdx === roundIdx && String(n.id).startsWith("iv:"));
+    if(!path) path = find(n=> n.kind === "status" && n.value === s && String(n.id).startsWith("iv:"));
+  }
   else if(s === "Filled") path = find(n=> n.id === "step:" + candidateOfferStep(p, c)) || find(n=> n.id === "filled");
   else if(s === "Hired") path = find(n=> n.id === "contractSigned");
   else if(s === "Placed") path = find(n=> n.id === "placed");
@@ -9707,7 +9712,14 @@ function alignFlowRowsToStatus(p, rows){
   if(TERMINAL.includes(p.status) || SLA_PAUSING_STATUSES.includes(p.status)) return rows;
   const parent = ganttParentStages().find(s=> s.statuses.includes(p.status));
   if(!parent) return rows;
-  const statusIdx = rows.findIndex(r=> parent.statuses.includes(r.step.stage));
+  // 2026-12-03 (prueba de punta a punta): la etapa Kickoff agrupa dos estados (Assigned y Kickoff). Antes se
+  // tomaba la PRIMERA fila del grupo (Assigned), y un rol ya aceptado mostraba "Assignment Accepted" como
+  // "Date logged, but the current status is earlier". Ahora se toma la primera fila del estado exacto que
+  // todavia no esta hecha (o la ultima de ese estado, si todas lo estan), y solo si no hay ninguna, la del grupo.
+  const exactIdxs = rows.map((r,i)=> r.step.stage === p.status ? i : -1).filter(i=> i >= 0);
+  const statusIdx = exactIdxs.length
+    ? (exactIdxs.find(i=> rows[i].state !== "done") ?? exactIdxs[exactIdxs.length-1])
+    : rows.findIndex(r=> parent.statuses.includes(r.step.stage));
   if(statusIdx < 0) return rows;
   return rows.map((r,i)=>{
     if(i===statusIdx){
@@ -12772,6 +12784,20 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     if(!opts.skipRerender) renderDetailModal();
     return {ok:false};
   }
+  // 2026-12-03 (prueba de punta a punta): el numero de ronda (1-based) se guarda en la columna "Interview
+  // Round" de BatchCandidatesTable. Sin esto, con dos rondas del mismo tipo (por ejemplo dos Technical
+  // Interview) el arbol marcaba CURRENT siempre en la primera, porque el estado solo guarda el tipo.
+  if(isInterviewCandidateStatus(newStatus)){
+    const roundCfg = interviewRoundFor(p, newStatus, opts.roundIdx);
+    const roundNo = roundCfg && roundCfg.idx != null ? roundCfg.idx + 1 : null;
+    if(roundNo !== (c.interviewRound || null)){
+      c.interviewRound = roundNo;
+      if(isConnected()){
+        try { await graphUpdateBatchCandidateField(candidateId, "Interview Round", roundNo == null ? "" : roundNo); }
+        catch(err){ console.error("Could not save this candidate's interview round (the status itself was saved):", err); }
+      }
+    }
+  }
   // 2026-12-02 (Nicolas): las hermanas de Headcount Group son un solo proceso. Un cambio de estado
   // antes de oferta se replica a las demas hermanas; desde Filled cada headcount decide por separado.
   await mirrorCandidateStatusToSiblings(p, c, prevStatus, newStatus);
@@ -12852,7 +12878,7 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
           tp.fill = null;
           tp.offerRequestDate = null;
           tp.offerSubStatus = null;
-          const declineRemark = `Status changed from ${statusLabel(tpFrom)} to ${statusLabel(fallback)} (automatic - ${c.name}, the candidate holding this requisition's offer, ${newStatus==="Rejected"?"was rejected":"withdrew, including declining the offer"}; ${fallback==="Client Review" ? "other candidates are still in process" : "no other candidate is in process, back to sourcing"}${clearedFill ? `; the Fill Date ${clearedFill} belonged to that offer and was cleared` : ""}).`;
+          const declineRemark = `Status changed from ${statusLabel(tpFrom)} to ${statusLabel(fallback)} (automatic - ${c.name}, the candidate holding this requisition's offer, ${({"Rejected":"was rejected", "Offer Declined":"declined the offer", "Offer Rescinded":"had the offer rescinded by the client", "Contract Rejected":"did not sign the contract"})[newStatus] || "withdrew, including declining the offer"}; ${fallback==="Client Review" ? "other candidates are still in process" : "no other candidate is in process, back to sourcing"}${clearedFill ? `; the Fill Date ${clearedFill} belonged to that offer and was cleared` : ""}).`;
           tp.extra = tp.extra || [];
           tp.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"status", author: currentAuthorName(), text: declineRemark});
           if(isConnected()){
@@ -16259,6 +16285,8 @@ function mergeBatchCandidates(positions, bcHeaders, bcRows){
       // contrato firmado). idx() da -1 si la columna no existe, degrada a null como siempre.
       startDate: excelValToDateStr(row[bIdx("Start Date")]),
       hireDate: excelValToDateStr(row[bIdx("Hire Date")]),
+      // 2026-12-03: numero de la ronda de entrevista en la que va (1-based, ver updateCandidateStatus()).
+      interviewRound: (()=>{ const n = parseInt(row[bIdx("Interview Round")], 10); return Number.isFinite(n) && n > 0 ? n : null; })(),
     });
   });
   positions.forEach(p => p.batchCandidates.sort((a,b)=> (a.addedDate||"") < (b.addedDate||"") ? -1 : 1));
@@ -17342,7 +17370,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-03.57";
+const APP_VERSION = "2026-12-03.58";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
@@ -17671,6 +17699,15 @@ ${err.message}`); }
     msg.textContent = `${codes.length} position${codes.length===1?"":"s"} created. Reloading data…`;
     msg.style.color = "var(--good)";
     await loadFromGraph();
+    // 2026-12-03 (prueba de punta a punta): la relectura de Graph a veces llega antes de que se vea el
+    // "Assigned At" recien escrito, y el req nuevo quedaba sin fecha de asignacion en memoria: no salia
+    // en el banner de Accept hasta el siguiente refresco. El valor es el que acabamos de guardar.
+    let patchedAssignedAt = false;
+    codes.forEach(({code})=>{
+      const created = POSITIONS.find(x=>x.id===code);
+      if(created && !created.assignedAt){ created.assignedAt = fields.assignedAt; patchedAssignedAt = true; }
+    });
+    if(patchedAssignedAt) renderAll();
     document.getElementById("newPosTitle").value = "";
     document.getElementById("newPosCode").value = "";
     document.getElementById("newPosHeadcountRows").innerHTML = "";
