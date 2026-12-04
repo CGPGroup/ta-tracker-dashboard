@@ -3937,8 +3937,9 @@ function renderHolidayBanner(){
     const e = byCountry[country];
     const where = e.provinces.length ? `${country} (${e.provinces.join(", ")})` : country;
     const reqs = sortByKickoffDesc(dashboardPositions().filter(p=> !TERMINAL.includes(p.status) && splitCountries(p.country).includes(country)));
-    const list = reqs.length ? ` These requisitions may see slower responses from hiring managers and candidates: ${reqs.map(p=>`${p.title} (${p.id})`).join(", ")}.` : " No open requisition has this market.";
-    items.push({tier:"tier-yellow", text:`Today is a public holiday in ${where}${e.descriptions.length ? ` (${e.descriptions.join("; ")})` : ""}. It does not count against any SLA.${list}`});
+    // Solo los paises con requisiciones abiertas: un festivo donde no hay roles no le dice nada al equipo.
+    if(!reqs.length) return;
+    items.push({tier:"tier-yellow", text:`Today is a public holiday in ${where}${e.descriptions.length ? `: ${e.descriptions.join("; ")}` : ""}. It doesn't count against any SLA, but these requisitions may see slower responses from hiring managers and candidates: ${reqs.map(p=>`${p.title} (${p.id})`).join(", ")}.`});
   });
   zone.innerHTML = items.map(i=>`<div class="alert-banner ${i.tier} compact" style="margin-bottom:8px;"><span>${escapeHtml(i.text)}</span></div>`).join("");
 }
@@ -17705,7 +17706,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-04.65";
+const APP_VERSION = "2026-12-04.66";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
