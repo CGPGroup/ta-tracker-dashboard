@@ -11150,7 +11150,8 @@ function renderDetailModal(){
 function renderModalAccessZone(p, isView){
   const zone = document.getElementById("modalAccessZone");
   if(!zone) return;
-  const owner = p.recruiter || "the assigned recruiter";
+  // 2026-12-03: un rol entregado a una entidad no tiene reclutador; antes decia "assigned to the assigned recruiter".
+  const owner = p.recruiter || p.handoffTo || "the assigned recruiter";
   const invitees = positionInvitees(p);
   const canEdit = canEditPosition(p);
   const notYetAccepted = handoffAwaitsAcceptance(p);
@@ -17439,7 +17440,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-03.60";
+const APP_VERSION = "2026-12-03.61";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
