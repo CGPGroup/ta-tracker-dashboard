@@ -2347,6 +2347,9 @@
       </div>
 
       <div id="pendingAssignmentZone"></div>
+      <!-- 2026-12-04 (Nicolas): aviso general de festivos del dia, por pais (no por requisicion). Ver
+           renderHolidayBanner(). -->
+      <div id="holidayBannerZone"></div>
 
       <!-- 2026-12-01 (Nicolas): aqui vivia la fila de pestañas del Dashboard (#dashTabs: Overview /
            SLA & Completion). Eliminada: "nadie entra a una pestaña aparte a buscar" Needs
@@ -2459,7 +2462,7 @@
                    distinto en dos pantallas. La columna real del Excel sigue siendo "Kickoff Date". -->
               <thead><tr>
                 <th id="positionsSelectAllHeader" style="display:none;"><input type="checkbox" id="positionsSelectAllCheckbox"></th>
-                <th>Position</th><th>Code</th><th>Client</th><th>Hiring Manager</th><th>Owner/Recruiter</th><th>Market Location</th><th>Arrangement</th><th>Compensation</th><th>Status</th><th title="The day the Kickoff Email from Irth's coordinator arrived. It starts the SLA clocks.">Kickoff Email Received</th>
+                <th>Position</th><th>Code</th><th>Client</th><th>Hiring Manager</th><th>Owner/Recruiter</th><th>Market Location</th><th>Arrangement</th><th>Compensation</th><th>Status</th><th title="The day the Kickoff Email from Irth's POC arrived. It starts the SLA clocks.">Kickoff Email Received</th>
                 <!-- 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0, 18-slas.md: "fillDate (Offer
                      Request)... el TTF termina en el Offer Request (Filled)"): la columna aparte "Offer
                      Request Date" se quita, porque desde hoy ES la Fill Date (mismo dato, el skill no tiene
@@ -3897,6 +3900,7 @@ function dashboardPositions(){
 
 function renderDashboardPanels(){
   renderPendingAssignments();
+  renderHolidayBanner();
   renderKpis();
   // 2026-12-01: aqui se llamaban renderSlaChart()/renderSlaMeter()/renderCompletionChart() (las 3
   // tarjetas de la pestaña SLA & Completion, eliminada) y renderAvgTtsChart() (Average Time To
@@ -3908,6 +3912,35 @@ function renderDashboardPanels(){
   renderRecentReqs();
   // 2026-12-02: Active Workload By Recruiter (ahora en el panel lateral) se refresca dentro de
   // renderKpis(), justo arriba, ver renderSidebarWorkload().
+}
+// 2026-12-04 (Nicolas: "un aviso como general... para el tracker y no por rec, que diga hoy es festivo en
+// Estados Unidos, en Canada, en India... y estas recs pueden verse afectadas en tiempos de respuesta").
+// Un aviso por pais con festivo HOY (tabla Holidays del Excel). Los festivos de otros paises no mueven
+// ningun SLA; los de Colombia si (no son dias habiles), y el aviso lo dice. Las requisiciones afectadas
+// son las abiertas (no Placed, Cancelled ni Filled (Internal Hire)) cuyo Country/Market incluye ese pais.
+// En Canada los festivos son provinciales: el aviso dice la provincia, pero aplica a todos los roles de
+// Canada, porque no sabemos en que provincia esta cada hiring manager.
+function renderHolidayBanner(){
+  const zone = document.getElementById("holidayBannerZone");
+  if(!zone) return;
+  const today = localTodayStr();
+  const byCountry = {};
+  ABROAD_HOLIDAYS.filter(h=> h.date === today).forEach(h=>{
+    const [country, province] = h.location.split(" - ");
+    const e = byCountry[country] = byCountry[country] || {provinces:[], descriptions:[]};
+    if(province) e.provinces.push(province);
+    if(h.description && !e.descriptions.includes(h.description)) e.descriptions.push(h.description);
+  });
+  const items = [];
+  if(HOLIDAYS_SET.has(today)) items.push({tier:"tier-yellow", text:"Today is a public holiday in Colombia. It is not a business day, so it does not count toward any SLA."});
+  Object.keys(byCountry).sort().forEach(country=>{
+    const e = byCountry[country];
+    const where = e.provinces.length ? `${country} (${e.provinces.join(", ")})` : country;
+    const reqs = sortByKickoffDesc(dashboardPositions().filter(p=> !TERMINAL.includes(p.status) && splitCountries(p.country).includes(country)));
+    const list = reqs.length ? ` These requisitions may see slower responses from hiring managers and candidates: ${reqs.map(p=>`${p.title} (${p.id})`).join(", ")}.` : " No open requisition has this market.";
+    items.push({tier:"tier-yellow", text:`Today is a public holiday in ${where}${e.descriptions.length ? ` (${e.descriptions.join("; ")})` : ""}. It does not count against any SLA.${list}`});
+  });
+  zone.innerHTML = items.map(i=>`<div class="alert-banner ${i.tier} compact" style="margin-bottom:8px;"><span>${escapeHtml(i.text)}</span></div>`).join("");
 }
 // Antes: el perfil del dueño del WORKSPACE en el que estabas parado. Ahora: el de quien esta
 // viendo (MY_RECRUITER_NAME), siempre que exista - sin identidad real (Public Access, admin sin
@@ -4542,7 +4575,7 @@ const COMPLETION_TARGETS = { acceptRequest: 1, kickoffNote: 1, intakeHeld: 3, in
 // roles"): antes aqui iba el nombre real de la persona (la ex People and Culture Coordinator de Irth),
 // que salia en los tooltips/avisos de escalamiento. Ahora el rol, nunca un nombre: la persona puede
 // cambiar, el rol no. ESCALATION_CONTACT_SHORT para los espacios apretados (banderas de una linea).
-const ESCALATION_CONTACT = "Irth's POC (People and Culture Coordinator)";
+const ESCALATION_CONTACT = "Irth's POC";
 const ESCALATION_CONTACT_SHORT = "Irth's POC";
 // 2026-12-03: aqui vivian RULES_CUTOVER_DATE/reqIsPostCutover() (el minimo de 3 candidatos por batch) y
 // REMARK_CADENCE_TARGET_DAYS (3 dias habiles sin remark). Eran del master prompt y ya nadie los leia.
@@ -9140,7 +9173,7 @@ function attentionRowsHtml(slaRows, completionRows, offerRows = []){
   const sortedCompletion = completionItems.slice().sort((a,b)=> rank[b.cls]-rank[a.cls]);
   const offerItems = offerRows.map(({p, c, elapsed})=>({html: `
     <div class="pending-offer-row clickable-stat" data-id="${escapeHtml(p.id)}">
-      <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px;">${escapeHtml(`${c.name} has had no offer update for ${elapsed} business days. Ask Irth for the offer status today.`)}</div></div>
+      <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px;">${escapeHtml(`${c.name} has had no offer update for ${elapsed} business days. Ask Irth's POC for the offer status today.`)}</div></div>
       <span class="sla-chip risk"><span class="dot" style="background:${STATUS_META.risk.color}"></span>Offer Follow-Up</span>
     </div>`}));
   return [...slaItems, ...sortedCompletion, ...offerItems].map(it=>it.html).join("");
@@ -11165,7 +11198,7 @@ function renderDetailModal(){
     }
     // 2026-12-04: seguimiento de la oferta cada OFFER_FOLLOWUP_BIZ_DAYS dias habiles (ver offerFollowUpsDue()).
     offerFollowUpsDue(p).forEach(({c: oc, last, elapsed})=>{
-      alerts.push({tier:"tier-orange", text: escapeHtml(`${oc.name} has had no offer update for ${elapsed} business days (last update ${last}). Ask Irth for the offer status today, then update the offer step with what they say.`),
+      alerts.push({tier:"tier-orange", text: escapeHtml(`${oc.name} has had no offer update for ${elapsed} business days (last update ${last}). Ask Irth's POC for the offer status today, then update the offer step with what they say.`),
         offerFollowUp: oc.id});
     });
     const moveLabel = (st)=> st === "On Hold" ? "Put On Hold" : `Move to ${statusLabel(st)}`;
@@ -13746,7 +13779,7 @@ function openCompensationHoldModal(p){
     title: "Put On Hold: Compensation Missing",
     label: "Reason (required, it's shown on this requisition while it's On Hold)",
     noteHtml: `${posLabel(p)} goes On Hold now; the SLA clocks freeze until the hold is lifted. Once Irth confirms the compensation, a green prompt in this requisition lifts the hold in one click, back to ${escapeHtml(statusLabel(p.status))}.`,
-    placeholder: "e.g. Compensation not confirmed by Irth yet; asked the People and Culture Coordinator on Dec 1.",
+    placeholder: "e.g. Compensation not confirmed by Irth yet; asked Irth's POC on Dec 1.",
     value: "Compensation is still missing, waiting on Irth to confirm it.",
     onSave: async (reason)=>{
       if(!reason) throw new Error("A reason is required to put this requisition On Hold.");
@@ -16769,6 +16802,9 @@ async function tryLoadPublicSnapshot(){
     // cargue este snapshot -con login, en modo PIN, o el link publico sin ninguno de los dos-
     // ve los mismos candidatos/notas que alguien con sesion completa de Microsoft 365.
     if(data.batchCandidates) mergeBatchCandidates(newPositions, data.batchCandidates.headers, data.batchCandidates.rows);
+    // 2026-12-04: festivos (modo PIN y vista publica), si el Worker ya los manda. Sin ellos se queda la
+    // lista fija de Colombia y no sale el aviso de festivos de otros paises.
+    if(data.holidays && data.holidays.rows) applyHolidaysTable(data.holidays.rows);
     if(data.recruiters){
       const { newRecruiters, newPhotos, newTitles, newEmails } = parseRecruitersTable(data.recruiters.rows);
       RECRUITERS = newRecruiters;
@@ -17669,7 +17705,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-04.64";
+const APP_VERSION = "2026-12-04.65";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
