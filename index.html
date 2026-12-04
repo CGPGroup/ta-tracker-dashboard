@@ -14188,6 +14188,7 @@ async function propagateSubmissionToHeadcountSiblings(p, cand){
   }
 }
 async function reconcileHeadcountGroups(){
+  if(positionDeletesInFlight > 0) return;
   const COL_BY_KEY = {kickoff:"AA", intakeRequestedDate:"AN", intake:"H"};
   const groups = {};
   POSITIONS.forEach(p=>{
@@ -14386,6 +14387,8 @@ async function reconcileHeadcountGroups(){
         let id = `${s.id}-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
         if(isConnected()){
           try {
+            // Justo antes de escribir: la hermana tiene que seguir existiendo de verdad (no solo en esta pestaña).
+            if(positionDeletesInFlight > 0 || await resolveRowIndex(s.id, { fresh: true }) === undefined) continue;
             id = await graphAppendBatchCandidate(s.id, c.batchDate, c.name, c.email, c.status, c.cvLink, currentAuthorName());
           } catch(err){ console.error(`Could not merge headcount candidate ${c.name} into ${s.id} (non-fatal):`, err); continue; }
         }
@@ -17386,7 +17389,17 @@ async function graphDeleteRecruiter(name){
   });
 }
 
+// 2026-12-04 (prueba de punta a punta en el artifact): mientras se borra un req, una relectura podia ver el req
+// todavia vivo pero ya sin candidatos, y reconcileHeadcountGroups() le volvia a copiar los de su hermana: quedaban
+// candidatos huerfanos (y por el mismo camino, entradas de historial que "reaparecian"). Mientras haya un borrado en
+// curso, la reconciliacion automatica espera a la siguiente relectura.
+let positionDeletesInFlight = 0;
 async function graphDeletePosition(positionId){
+  positionDeletesInFlight++;
+  try { return await graphDeletePositionNow(positionId); }
+  finally { positionDeletesInFlight--; }
+}
+async function graphDeletePositionNow(positionId){
   // 2026-12-02 (performance): borrar es destructivo, asi que aqui la fila se resuelve SIEMPRE en vivo
   // (fresh, nunca el cache de resolveRowIndex()), y el cache se vacia antes y despues del DELETE:
   // todas las filas de abajo se corren una hacia arriba.
@@ -17711,7 +17724,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-04.67";
+const APP_VERSION = "2026-12-04.68";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
