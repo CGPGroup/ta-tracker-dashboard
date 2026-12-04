@@ -2276,7 +2276,7 @@
          primero, ver buildAttentionRows()/attentionRowsHtml()). -->
     <section class="sidebar-section" id="sidebarAttention">
       <div class="rail-section-title sidebar-attention-title">Needs Attention <span class="panel-details-count" id="dashboardAttentionCount"></span><span class="attention-scope" id="dashboardAttentionScope"></span></div>
-      <div class="sidebar-section-sub">Out of SLA or at risk, plus any stuck on Kickoff/Intake follow-up, most urgent first. Click a row to open it.</div>
+      <div class="sidebar-section-sub">Out of SLA or at risk, plus any stuck on Kickoff/Intake follow-up or waiting on an offer follow-up, most urgent first. Click a row to open it.</div>
       <div id="dashboardAttentionZone"></div>
     </section>
     </div>
@@ -2286,7 +2286,7 @@
         <img src="logos/cgp-group.svg" alt="CGP Group" class="cgp-credit-logo" id="cgpCreditLogo">
       </div>
       <div class="sidebar-tagline">The Team's Single Source Of Truth</div>
-      <div class="sidebar-foot-note">
+      <div class="sidebar-foot-note" id="sidebarFootNote">
         You're seeing live data already.<br>
         Sign in from the welcome screen if you need to make changes.
       </div>
@@ -2789,6 +2789,7 @@
         </div>
       </div>
       <div class="form-field full" id="reqInfoFieldCity"><label>City</label><input type="text" id="reqInfoCity" placeholder="e.g. Toronto (leave blank if not applicable)"></div>
+      <div class="form-field full" id="reqInfoFieldHmLocation"><label>Hiring Manager Location <span style="font-weight:400; color:var(--text-muted);">(for the public holiday notice)</span></label><select id="reqInfoHmLocation"></select></div>
       <div class="form-field full" id="reqInfoFieldArrangement"><label>Work Arrangement</label><select id="reqInfoWorkArrangement"></select></div>
       <div class="form-field full" id="reqInfoFieldComp">
         <label>Compensation <span style="font-weight:400; color:var(--text-muted);">(confirmed with the hiring manager)</span></label>
@@ -4192,8 +4193,8 @@ function renderDashboardAttentionBanner(){
   if(!zone) return;
   const who = attentionScopeRecruiter();
   const scoped = who ? dashboardPositions().filter(p=>positionInvolvesRecruiter(p, who)) : dashboardPositions();
-  const {slaRows, completionRows} = buildAttentionRows(scoped);
-  const total = slaRows.length + completionRows.length;
+  const {slaRows, completionRows, offerRows} = buildAttentionRows(scoped);
+  const total = slaRows.length + completionRows.length + offerRows.length;
   document.getElementById("dashboardAttentionCount").textContent = total ? `(${total})` : "(none)";
   const scopeEl = document.getElementById("dashboardAttentionScope");
   if(scopeEl){
@@ -4201,7 +4202,7 @@ function renderDashboardAttentionBanner(){
       : (who === MY_RECRUITER_NAME ? "· Your requisitions" : `· ${who}'s requisitions`);
     scopeEl.title = "Follows the Recruiter filter of the Progress Chart on the Dashboard. Pick \"All\" there to see the whole team.";
   }
-  zone.innerHTML = total ? attentionRowsHtml(slaRows, completionRows)
+  zone.innerHTML = total ? attentionRowsHtml(slaRows, completionRows, offerRows)
     : `<div class="panel-sub" style="margin:0;">Nothing urgent right now. Every active position here is within SLA, on track with Requisition Completion, or hasn't started its clock yet.</div>`;
   zone.querySelectorAll(".pending-offer-row").forEach(row=>{
     row.addEventListener("click", ()=> openRequisitionModal(row.dataset.id, false));
@@ -4484,6 +4485,40 @@ let HOLIDAYS_SET = new Set([
   "2026-01-01","2026-01-12","2026-03-23","2026-04-02","2026-04-03","2026-05-01","2026-05-18","2026-06-08","2026-06-15","2026-06-29","2026-07-20","2026-08-07","2026-08-17","2026-10-12","2026-11-02","2026-11-16","2026-12-08","2026-12-25",
   "2027-01-01","2027-01-11","2027-03-22","2027-03-25","2027-03-26","2027-05-01","2027-05-10","2027-05-31","2027-06-07","2027-07-05","2027-07-12","2027-07-20","2027-08-07","2027-08-16","2027-10-18","2027-11-01","2027-11-15","2027-12-08","2027-12-25",
 ]);
+// 2026-12-04: festivos de EE.UU. y Canada (18-slas.md: "no afectan ningun SLA... El tracker muestra un aviso
+// ese dia, segun la ubicacion del hiring manager"). Vienen de la tabla Holidays del Excel (applyHolidaysTable(),
+// llamada desde loadFromGraph()), igual que los de Colombia, que reemplazan a HOLIDAYS_SET si la tabla los trae.
+// Cada ubicacion es "Pais" o "Pais - Provincia" (en Canada los festivos son provinciales, ej. Quebec u Ontario).
+let ABROAD_HOLIDAYS = []; // {date:"YYYY-MM-DD", location:"United States" | "Canada - Quebec" ..., description}
+function excelSerialToDateStr(v){
+  if(typeof v === "number") return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
+  return typeof v === "string" ? v.slice(0, 10) : null;
+}
+function holidayLocationLabel(country, province){
+  return province ? `${country} - ${province}` : country;
+}
+function applyHolidaysTable(rows){
+  const colombia = [], abroad = [];
+  (rows || []).forEach(r=>{
+    const date = excelSerialToDateStr(r[0]);
+    const country = String(r[1] || "").trim(), province = String(r[2] || "").trim();
+    if(!date || !country) return;
+    if(country === "Colombia") colombia.push(date);
+    else abroad.push({date, location: holidayLocationLabel(country, province), description: String(r[3] || "").trim()});
+  });
+  if(colombia.length) HOLIDAYS_SET = new Set(colombia);
+  ABROAD_HOLIDAYS = abroad;
+}
+// Opciones del campo Hiring Manager Location: las ubicaciones que tienen calendario en la tabla Holidays.
+function hmLocationOptions(){
+  return [...new Set(ABROAD_HOLIDAYS.map(h=>h.location))].sort();
+}
+// El festivo de hoy en la ubicacion del hiring manager, o null.
+function hmHolidayToday(p){
+  if(!p.hmLocation) return null;
+  const today = localTodayStr();
+  return ABROAD_HOLIDAYS.find(h=> h.date === today && h.location === p.hmLocation) || null;
+}
 // Targets de SLA. REESCRITO 2026-12-02: aqui se justificaban con los rangos del master prompt viejo
 // (TTS 7-9 dias, TTF 30-40, TTH 40-50), que ya no son la fuente. Lo vigente:
 //   - TTS (Official SLA): 18-slas.md fila 6, "Empieza el sourcing | ... Objetivo: al menos 3 a 5 enviados
@@ -4529,9 +4564,10 @@ const ESCALATION_CONTACT_SHORT = "Irth's POC";
 // Approve Pivot SLA. Las columnas del Excel (Pivot SLA Approved?, Pivot Justification, Pivot
 // Requested/Approved By Lead/Confirmed By [POC de Irth] Date) siguen existiendo, pero el tracker ya no las
 // lee, no las escribe y no las muestra.
-// Margen (en dias) que separa "At risk" de "Out of SLA" para TTF/TTH (ej. target 35: 36-40 en
-// riesgo, 41+ fuera de rango). 2026-12-02: el skill no define este margen (TTF/TTH son Internal
-// Goal, ver SLA_TARGETS); se conserva el valor que el tracker ya usaba, sin citar el master prompt.
+// Dias calendario ANTES de la meta en los que TTF/TTH pasan a "At risk" (ej. target 35: 30-35 en
+// riesgo, 36+ fuera de rango). 2026-12-04 (Nicolas: "lo normal seria avisar antes de llegar a la meta,
+// unos 5 dias calendario"): antes el margen iba DESPUES de la meta (36-40 en riesgo con target 35), asi
+// que "At risk" significaba que ya se habia pasado.
 const CALENDAR_RISK_MARGIN_DAYS = 5;
 // Fila (indice, 0-based dentro de la Tabla de Excel) donde vive cada posicion, para poder
 // hacer PATCH directo cuando esta conectado a Microsoft Graph. Se llena en loadFromGraph().
@@ -4922,9 +4958,9 @@ function slaFor(p, key, closeDateStr){
   const target = baseTarget;
   const elapsed = Math.max(0, calendarDaysBetween(start, ref) - pausedDaysWithin(pauseInfo, start, ref, false));
   let status;
-  if(elapsed <= target) status = "within";
-  else if(elapsed <= target + CALENDAR_RISK_MARGIN_DAYS) status = "risk";
-  else status = "out";
+  if(elapsed > target) status = "out";
+  else if(elapsed >= target - CALENDAR_RISK_MARGIN_DAYS) status = "risk";
+  else status = "within";
   // Si ya hay fecha de cierre (fill/hire), el estatus queda fijo segun si se cumplio o no el
   // target (no aplica el margen de "at risk", que solo tiene sentido mientras el reloj corre).
   if(close) status = elapsed<=target ? "within" : "out";
@@ -5958,6 +5994,58 @@ function candidateOfferStep(p, c){
     if(CANDIDATE_OFFER_STEPS.includes(step)) fromLog = step;
   });
   return atLeastFloor(fromLog);
+}
+// 2026-12-04 (Nicolas: "el seguimiento de la oferta... cada 2 dias habiles, porque nosotros solo
+// trabajamos dias habiles"; 18-slas.md decia cada 5 dias calendario): mientras un candidato esta en la
+// oferta (Filled), el Talent Partner le pregunta al coordinador de Irth por su estatus cada
+// OFFER_FOLLOWUP_BIZ_DAYS dias habiles. La "ultima novedad" es lo mas reciente entre la Fill Date del
+// candidato y cualquier entrada de Activity de ese candidato (cambio de estado, de sub-estado de la
+// oferta, o el seguimiento registrado con "Log follow-up sent").
+const OFFER_FOLLOWUP_BIZ_DAYS = 2;
+const OFFER_FOLLOWUP_LOG_PREFIX = (name) => `Offer follow-up sent to Irth's coordinator for ${name}`;
+function offerFollowUpsDue(p){
+  const today = parseD(localTodayStr());
+  const entries = positionActivityEntries(p);
+  return (p.batchCandidates || []).filter(c => CANDIDATE_OFFER_STAGE_STATUSES.includes(c.status)).map(c => {
+    let last = c.fillDate || null;
+    entries.forEach(e => {
+      if(typeof e.text !== "string" || !e.date) return;
+      if(e.text.startsWith(`${c.name}'s `) || e.text.startsWith(OFFER_FOLLOWUP_LOG_PREFIX(c.name))){
+        if(!last || e.date > last) last = e.date;
+      }
+    });
+    if(!last) return null;
+    // Una Fill Date futura (la oferta se pide mas adelante) todavia no abre el seguimiento.
+    if(last > localTodayStr()) return null;
+    const elapsed = bizDaysBetween(parseD(last), today);
+    return elapsed >= OFFER_FOLLOWUP_BIZ_DAYS ? {c, last, elapsed} : null;
+  }).filter(Boolean);
+}
+// Mensaje de seguimiento de 18-slas.md, tal cual, con los datos del candidato y del rol.
+function offerFollowUpMessage(p, c){
+  return `Hi, a quick check on ${c.name} for ${p.title} (${p.id}): has the offer letter been sent, and has the candidate accepted or declined? If accepted, could you also let us know whether the pre-employment checks came back clear, whether the contract was signed, and the start date? Thank you!`;
+}
+async function copyTextToClipboard(text){
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch(_){
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch(__){}
+    ta.remove();
+    return ok;
+  }
+}
+async function logOfferFollowUpSent(p, c){
+  const text = `${OFFER_FOLLOWUP_LOG_PREFIX(c.name)}.`;
+  p.extra = p.extra || [];
+  p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"action", author: currentAuthorName(), text});
+  if(isConnected()){
+    try { await graphAppendHistorial(p.id, p.title, text, currentAuthorName(), "action"); }
+    catch(err){ console.error("Could not log the offer follow-up (kept in this tab):", err); }
+  }
+  renderAll();
+  if(activeDetailId === p.id) renderDetailModal();
 }
 // Lo que se lee en el boton del candidato. statusLabel() de siempre para todo, salvo la etapa de
 // oferta, que se muestra como el skill la nombra (Filled + su sub-estado).
@@ -7377,6 +7465,15 @@ function ganttSegments(p){
     }
   } else if(lastSeg && lastSeg.key === p.status && lastSeg.stop < end){
     lastSeg.stop = end;
+  }
+  // 2026-12-04 (revision del Progress Chart, SE-015/SE-016): un tramo re-etiquetado arriba puede quedar
+  // pegado a otro de la MISMA etapa (ej. Submitted, un Client Review que se corrigio, y otra vez Submitted).
+  // Se ven como dos barras del mismo color partidas sin razon; se unen en una sola.
+  for(let i = segs.length - 1; i > 0; i--){
+    if(segs[i].key === segs[i-1].key){
+      segs[i-1].stop = segs[i].stop;
+      segs.splice(i, 1);
+    }
   }
   return segs;
 }
@@ -8971,9 +9068,23 @@ function buildAttentionRows(positions){
   // (TTS/TTF/TTH no arrancan hasta que hay intake) - nunca se solapan en la misma posicion.
   const slaIds = new Set(slaRows.map(r=>r.p.id));
   const completionRows = active.filter(p=>!slaIds.has(p.id) && completionFlags(p).length>0);
-  return {slaRows, completionRows};
+  // 2026-12-04: el seguimiento de la oferta (cada OFFER_FOLLOWUP_BIZ_DAYS dias habiles) SI es trabajo
+  // accionable del reclutador aunque el req ya no cuente como activo (Filled esta en NOT_ACTIVELY_WORKED).
+  // Un mismo candidato en dos hermanas de un Headcount Group sale una sola vez.
+  const seenOffer = new Set();
+  const offerRows = [];
+  positions.filter(p=> !TERMINAL.includes(p.status) && (RECRUITERS.includes(p.recruiter) || positionCreditHolders(p).size > 0)).forEach(p=>{
+    offerFollowUpsDue(p).forEach(d=>{
+      const key = `${p.headcountGroup || p.id}\u0000${d.c.name}`;
+      if(seenOffer.has(key)) return;
+      seenOffer.add(key);
+      offerRows.push({p, ...d});
+    });
+  });
+  offerRows.sort((a,b)=> b.elapsed - a.elapsed);
+  return {slaRows, completionRows, offerRows};
 }
-function attentionRowsHtml(slaRows, completionRows){
+function attentionRowsHtml(slaRows, completionRows, offerRows = []){
   // El chip a la derecha antes mostraba solo "53d/40d" del PEOR SLA (sin decir cual), mientras el
   // texto de abajo podia listar TTF y TTH a la vez - no se podia saber a cual de los dos se
   // referia el numero grande. Ahora el chip nombra el SLA + su estado (ej. "Time To Fill - Out Of
@@ -9048,7 +9159,12 @@ function attentionRowsHtml(slaRows, completionRows){
   // corriendo frente al cliente) que los de Completion (procesos internos).
   const rank = {out:1, risk:0};
   const sortedCompletion = completionItems.slice().sort((a,b)=> rank[b.cls]-rank[a.cls]);
-  return [...slaItems, ...sortedCompletion].map(it=>it.html).join("");
+  const offerItems = offerRows.map(({p, c, elapsed})=>({html: `
+    <div class="pending-offer-row clickable-stat" data-id="${escapeHtml(p.id)}">
+      <div>${posLabel(p)}<div style="font-size:11px; font-weight:600 !important; color:var(--text-muted); margin-top:2px;">${escapeHtml(`${c.name} has had no offer update for ${elapsed} business days. Ask Irth's coordinator for the status.`)}</div></div>
+      <span class="sla-chip risk"><span class="dot" style="background:${STATUS_META.risk.color}"></span>Offer Follow-Up</span>
+    </div>`}));
+  return [...slaItems, ...sortedCompletion, ...offerItems].map(it=>it.html).join("");
 }
 // 2026-11-30 (Nicolas: "los que son reclutadores puedan editar en el modal que se abre desde el
 // Progress Chart"): aqui vivian renderNeedsAttention() (Needs Attention de Tracking), renderTracking()
@@ -10176,6 +10292,9 @@ function renderDetailModal(){
   compFacts.push(reqInfoInlineCell(p, "comp", "Compensation", salaryDisplay ? escapeHtml(salaryDisplay) : `<span style="color:var(--text-muted);">Not confirmed yet</span>`, isView));
   compFacts.push(reqInfoInlineCell(p, "country", "Country", p.country ? escapeHtml(p.country) : `<span style="color:var(--text-muted);">Not set</span>`, isView));
   compFacts.push(reqInfoInlineCell(p, "city", "City", p.city ? escapeHtml(p.city) : `<span style="color:var(--text-muted);">Not set</span>`, isView));
+  // 2026-12-04: donde esta el hiring manager (pais, o pais y provincia en Canada). Solo decide el aviso de
+  // festivo de EE.UU./Canada (hmHolidayToday()); esos festivos no mueven ningun SLA.
+  compFacts.push(reqInfoInlineCell(p, "hmLocation", "Hiring Manager Location", p.hmLocation ? escapeHtml(p.hmLocation) : `<span style="color:var(--text-muted);" title="Set it to get a notice on US or Canadian public holidays in the hiring manager's location.">Not set</span>`, isView));
   compFacts.push(reqInfoInlineCell(p, "arrangement", "Work Arrangement", arrangementBadge(p), isView));
   // Editable en los dos modos (a diferencia de Compensation, que en edicion vive dentro de Edit
   // reqs ya existentes tambien necesitan poder agruparse retroactivamente por headcount, no
@@ -11068,9 +11187,19 @@ function renderDetailModal(){
       const back = (holdNow.fromStatus && STATUS_ORDER.includes(holdNow.fromStatus) && !SLA_PAUSING_STATUSES.includes(holdNow.fromStatus)) ? holdNow.fromStatus : "Sourcing";
       alerts.push({tier:"tier-good", text: escapeHtml(`Compensation is now confirmed (${formatSalary(p) || "logged"}). This requisition has been On Hold since ${holdNow.since || "an unknown date"} because it was missing: lift the hold to resume.`), btn: {cls:"compLiftBtn", label:`Lift the hold → ${statusLabel(back)}`}});
     }
+    // 2026-12-04: aviso de festivo en la ubicacion del hiring manager (06-tracker.md, texto del skill). Solo
+    // informa, no tiene botones ni mueve ningun SLA.
+    const hmHoliday = hmHolidayToday(p);
+    if(hmHoliday) alerts.push({tier:"tier-yellow", text: escapeHtml(`Today is a public holiday in ${hmHoliday.location}${hmHoliday.description ? ` (${hmHoliday.description})` : ""}. Responses from candidates and hiring managers may be delayed.`)});
+    // 2026-12-04: seguimiento de la oferta cada OFFER_FOLLOWUP_BIZ_DAYS dias habiles (ver offerFollowUpsDue()).
+    offerFollowUpsDue(p).forEach(({c: oc, last, elapsed})=>{
+      alerts.push({tier:"tier-orange", text: escapeHtml(`${oc.name} has had no offer update for ${elapsed} business days (last update ${last}). Ask Irth's coordinator for the status, then update the offer step or log the follow-up.`),
+        offerFollowUp: oc.id});
+    });
     const moveLabel = (st)=> st === "On Hold" ? "Put On Hold" : `Move to ${statusLabel(st)}`;
     document.getElementById("modalCompletionAlert").innerHTML = alerts.map(a=>`<div class="alert-banner ${a.tier} compact">
       <span>${a.text}</span>
+      ${a.offerFollowUp ? `<button type="button" class="btn ghost small offerFollowUpCopyBtn" data-cand-id="${escapeHtml(a.offerFollowUp)}" style="margin-left:auto; white-space:nowrap;">Copy message</button>${isView ? "" : `<button type="button" class="btn ghost small offerFollowUpLogBtn" data-cand-id="${escapeHtml(a.offerFollowUp)}" style="white-space:nowrap;">Log follow-up sent</button>`}` : ""}
       ${(a.btn && !isView) ? `<button type="button" class="btn ${a.tier === "tier-good" ? "primary" : "ghost"} small ${a.btn.cls}" style="margin-left:auto; white-space:nowrap;">${escapeHtml(a.btn.label)}</button>` : ""}
       ${(a.altStatus && !isView) ? `<button type="button" class="btn ghost small staleStatusMoveBtn" data-next-status="${escapeHtml(a.altStatus)}" style="margin-left:auto; white-space:nowrap;">${escapeHtml(moveLabel(a.altStatus))}</button>` : ""}
       ${(a.actionStatus && !isView) ? `<button type="button" class="btn ghost small staleStatusMoveBtn" data-next-status="${escapeHtml(a.actionStatus)}" style="${a.altStatus ? "" : "margin-left:auto; "}white-space:nowrap;">${escapeHtml(moveLabel(a.actionStatus))} →</button>` : ""}
@@ -11080,6 +11209,17 @@ function renderDetailModal(){
     });
     document.querySelectorAll("#modalCompletionAlert .compHoldBtn").forEach(btn=> btn.addEventListener("click", ()=> openCompensationHoldModal(p)));
     document.querySelectorAll("#modalCompletionAlert .compLiftBtn").forEach(btn=> btn.addEventListener("click", ()=> liftCompensationHold(p)));
+    document.querySelectorAll("#modalCompletionAlert .offerFollowUpCopyBtn").forEach(btn=> btn.addEventListener("click", async ()=>{
+      const oc = (p.batchCandidates||[]).find(x=>x.id===btn.dataset.candId);
+      if(!oc) return;
+      const ok = await copyTextToClipboard(offerFollowUpMessage(p, oc));
+      btn.textContent = ok ? "Copied" : "Could not copy";
+      setTimeout(()=>{ btn.textContent = "Copy message"; }, 1800);
+    }));
+    document.querySelectorAll("#modalCompletionAlert .offerFollowUpLogBtn").forEach(btn=> btn.addEventListener("click", ()=>{
+      const oc = (p.batchCandidates||[]).find(x=>x.id===btn.dataset.candId);
+      if(oc){ btn.disabled = true; logOfferFollowUpSent(p, oc); }
+    }));
   }
 
   if(!isView){
@@ -12144,6 +12284,7 @@ const RI_INLINE_FIELDS = {
   hm:          {fieldId:"reqInfoFieldHm",          keys:["hiringManager"]},
   country:     {fieldId:"reqInfoFieldCountry",     keys:["country"]},
   city:        {fieldId:"reqInfoFieldCity",        keys:["city"]},
+  hmLocation:  {fieldId:"reqInfoFieldHmLocation",  keys:["hmLocation"]},
   arrangement: {fieldId:"reqInfoFieldArrangement", keys:["workArrangement"]},
   comp:        {fieldId:"reqInfoFieldComp",        keys:["salaryCurrency","salaryMin","salaryMax","salaryPeriod","salaryUsdMin","salaryUsdMax"]},
 };
@@ -12196,6 +12337,12 @@ function prefillReqInfoForm(p){
   document.getElementById("reqInfoCountryChecks").innerHTML = countryMenuHtml("reqInfoCountryCheck", selectedCountries);
   refreshReqInfoCountryTrigger();
   document.getElementById("reqInfoCity").value = p.city || "";
+  {
+    const locs = hmLocationOptions();
+    if(p.hmLocation && !locs.includes(p.hmLocation)) locs.push(p.hmLocation);
+    document.getElementById("reqInfoHmLocation").innerHTML = `<option value="">Not set (no holiday notice)</option>`
+      + locs.map(l=>`<option value="${escapeHtml(l)}" ${l===p.hmLocation?"selected":""}>${escapeHtml(l)}</option>`).join("");
+  }
   document.getElementById("reqInfoWorkArrangement").innerHTML = ["Remote","Hybrid","On-site"]
     .map(a=>`<option value="${a}" ${a===(p.workArrangement||"Remote")?"selected":""}>${a}</option>`).join("");
   // BUG REAL reportado por Nicolas 2026-09-16 (demo): entraba un numero en Min, guardaba, pero
@@ -12287,6 +12434,7 @@ async function saveReqInfoInline(p, slot){
     {key:"hiringManager", header:"Hiring Manager", value: getAddNewValue("reqInfoHmSelect","reqInfoHmInput")},
     {key:"country", header:"Country", value: checkedCountries.length ? checkedCountries.join(", ") : null},
     {key:"city", header:"City", value: document.getElementById("reqInfoCity").value.trim() || null},
+    {key:"hmLocation", header:"Hiring Manager Location", value: document.getElementById("reqInfoHmLocation").value || null},
     {key:"workArrangement", header:"Work Arrangement", value: document.getElementById("reqInfoWorkArrangement").value},
     {key:"salaryCurrency", header:"Salary Currency", value: salaryCurrencyVal},
     {key:"salaryMin", header:"Salary Min", value: salaryMinVal},
@@ -15423,6 +15571,10 @@ function renderUserMenu(label){
   const switchInternalBtn = document.getElementById("userMenuSwitchInternal");
   const signOutBtn = document.getElementById("userMenuSignOut");
   const connected = pinModeActive || !!graphAccount;
+  // 2026-12-04: la nota "Sign in from the welcome screen..." del pie del sidebar salia tambien con la sesion
+  // iniciada. Ahora solo sin sesion.
+  const footNote = document.getElementById("sidebarFootNote");
+  if(footNote) footNote.hidden = connected;
   if(connected){
     const name = MY_RECRUITER_NAME || (graphAccount && graphAccount.username) || "Admin";
     // Misma logica que renderSidebarProfile()/renderGanttInsights(): si RECRUITER_PHOTOS
@@ -16178,6 +16330,9 @@ function parsePositionsTable(posHeaders, posRows){
       // la razon que permite extender el Intake Meeting de 3 a 5 dias habiles. Ver
       // openIntakeExtensionModal()/computeCompletion().
       intakeExtensionReason: r[idx("Intake Extension Reason")] || null,
+      // 2026-12-04: "Hiring Manager Location" (columna creada el 2026-11-30, nadie la leia). Decide que
+      // calendario de festivos de EE.UU./Canada usa el aviso del modal (ver hmHolidayToday()).
+      hmLocation: r[idx("Hiring Manager Location")] || null,
       // 2026-12-01 (rondas de entrevista configurables, ver DEFAULT_INTERVIEW_ROUNDS): columna NUEVA
       // "Interview Rounds" (JSON). Mismo patron idx()/-1 de siempre: sin la columna (o vacia), el req usa
       // las 3 rondas por defecto.
@@ -16414,7 +16569,7 @@ async function loadFromGraph(){
   // 2026-12-02 (performance): momento y generacion ANTES de leer, para sembrar el cache de filas de
   // PositionsTable (ver resolveRowIndex()) solo si ningun borrado paso mientras esta lectura viajaba.
   const rowCacheStartedAt = Date.now(), rowCacheGen = POSITION_ROW_CACHE_GEN;
-  const [posResp, posHeaderResp, histResp, histHeaderResp, batchResp, batchHeaderResp, bcResp, bcHeaderResp, recResp] = await Promise.allSettled([
+  const [posResp, posHeaderResp, histResp, histHeaderResp, batchResp, batchHeaderResp, bcResp, bcHeaderResp, recResp, holResp] = await Promise.allSettled([
     graphFetch(`${base}/tables('PositionsTable')/rows?$select=values`),
     graphFetch(`${base}/tables('PositionsTable')/headerRowRange`),
     graphFetch(`${base}/tables('HistorialTable')/rows?$select=values`),
@@ -16424,7 +16579,12 @@ async function loadFromGraph(){
     graphFetch(`${base}/tables('BatchCandidatesTable')/rows?$select=values`),
     graphFetch(`${base}/tables('BatchCandidatesTable')/headerRowRange`),
     graphFetch(`${base}/tables('RecruitersTable')/rows?$select=values`),
+    graphFetch(`${base}/tables('HolidaysTable')/rows?$select=values`),
   ]);
+  // 2026-12-04: los festivos salen de la tabla Holidays del Excel (Date, Country, Province, Description).
+  // Si no se puede leer, se quedan los de la lista fija de HOLIDAYS_SET.
+  if(holResp.status === "fulfilled") applyHolidaysTable(holResp.value.value.map(r => r.values[0]));
+  else console.warn("Could not load Holidays (non-fatal, using the built-in Colombian list):", holResp.reason);
 
   if(posResp.status === "rejected") throw posResp.reason;
   if(posHeaderResp.status === "rejected") throw posHeaderResp.reason;
@@ -16721,7 +16881,7 @@ function excelColumnLetter(index){
 // 2026-12-02 (Nicolas): hermanas de Headcount Group = un solo proceso. Estos campos del rol son compartidos
 // (mismo hiring manager, compensacion, ubicacion, intake y proceso de entrevista); cada cambio se escribe en
 // todas las hermanas. Los campos propios de cada opening (recruiter, kickoff, fechas, handover) no estan aqui.
-const SHARED_POSITION_HEADERS = ["Hiring Manager","Client","Country","Product Line","Salary Range","Salary Currency","Salary Min","Salary Max","Salary Period","Final Compensation","Work Arrangement","City","Interview Rounds","Intake Requested Date","Intake Waived Reason","Intake Waived Evidence","Intake Summary Sent Date"];
+const SHARED_POSITION_HEADERS = ["Hiring Manager","Hiring Manager Location","Client","Country","Product Line","Salary Range","Salary Currency","Salary Min","Salary Max","Salary Period","Final Compensation","Work Arrangement","City","Interview Rounds","Intake Requested Date","Intake Waived Reason","Intake Waived Evidence","Intake Summary Sent Date"];
 async function graphUpdatePositionFieldByHeader(positionId, headerName, value){
   await graphUpdatePositionFieldByHeaderOne(positionId, headerName, value);
   if(!SHARED_POSITION_HEADERS.includes(headerName)) return;
@@ -16739,7 +16899,7 @@ async function graphUpdatePositionFieldByHeader(positionId, headerName, value){
   }
 }
 // Encabezado compartido -> propiedad en memoria (los mismos nombres que usa la carga desde el Excel).
-const SHARED_POSITION_PROPS = {"Hiring Manager":"hiringManager","Client":"client","Country":"country","Salary Currency":"salaryCurrency","Salary Min":"salaryMin","Salary Max":"salaryMax","Salary Period":"salaryPeriod","Work Arrangement":"workArrangement","City":"city","Intake Requested Date":"intakeRequestedDate","Intake Waived Reason":"intakeWaivedReason","Intake Waived Evidence":"intakeWaivedEvidenceLink","Intake Summary Sent Date":"intakeSummarySentDate"};
+const SHARED_POSITION_PROPS = {"Hiring Manager":"hiringManager","Hiring Manager Location":"hmLocation","Client":"client","Country":"country","Salary Currency":"salaryCurrency","Salary Min":"salaryMin","Salary Max":"salaryMax","Salary Period":"salaryPeriod","Work Arrangement":"workArrangement","City":"city","Intake Requested Date":"intakeRequestedDate","Intake Waived Reason":"intakeWaivedReason","Intake Waived Evidence":"intakeWaivedEvidenceLink","Intake Summary Sent Date":"intakeSummarySentDate"};
 async function graphUpdatePositionFieldByHeaderOne(positionId, headerName, value){
   // En modo PIN el Worker resuelve el header a columna el mismo, del lado del servidor - no
   // hay token propio aqui para leer headerRowRange directamente.
@@ -17166,15 +17326,26 @@ async function graphDeletePosition(positionId){
 // Borra todas las filas de una tabla cuya columna Position ID (por defecto la primera) coincida
 // con positionId - de atras hacia adelante, para que los indices de las filas que faltan por
 // borrar nunca se corran a mitad de camino.
+// 2026-12-04 (limpieza de la prueba de punta a punta): la lectura de Graph puede venir atrasada justo despues
+// de otros borrados. Con una lista vieja, un indice puede apuntar a OTRA fila (de otro req). Por eso cada fila
+// se vuelve a leer por su indice antes de borrarla y solo se borra si su Position ID coincide; y al final se
+// relee la tabla y se repite (hasta 3 pasadas) por si quedaron filas: en esa prueba quedaron 38 filas de
+// historial de dos reqs ya borrados.
 async function graphDeleteRowsForPosition(tableName, positionId, positionIdCol = 0){
-  const resp = await graphFetch(`${await workbookBase()}/tables('${tableName}')/rows?$select=values`);
-  const rows = resp.value || [];
-  for(let i = rows.length - 1; i >= 0; i--){
-    if(rows[i].values[0][positionIdCol] === positionId){
-      await graphFetch(`${await workbookBase()}/tables('${tableName}')/rows/itemAt(index=${i})`, {
-        method: "DELETE",
-      });
+  const base = await workbookBase();
+  for(let pass = 0; pass < 3; pass++){
+    if(pass > 0) await new Promise(r => setTimeout(r, 1500));
+    const resp = await graphFetch(`${base}/tables('${tableName}')/rows?$select=values`);
+    const rows = resp.value || [];
+    let found = 0;
+    for(let i = rows.length - 1; i >= 0; i--){
+      if(rows[i].values[0][positionIdCol] !== positionId) continue;
+      found++;
+      const live = await graphFetch(`${base}/tables('${tableName}')/rows/itemAt(index=${i})?$select=values`).catch(()=>null);
+      if(!live || !live.values || live.values[0][positionIdCol] !== positionId) continue;
+      await graphFetch(`${base}/tables('${tableName}')/rows/itemAt(index=${i})`, { method: "DELETE" });
     }
+    if(!found) return;
   }
 }
 
@@ -17440,7 +17611,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-03.61";
+const APP_VERSION = "2026-12-04.62";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
