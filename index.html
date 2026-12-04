@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -17054,21 +17054,25 @@ async function graphDeletePosition(positionId){
   // indices, asi que intercalarlos entre tablas no corre ninguna fila de la otra. allSettled espera a
   // que ambas terminen antes de devolver el primer error (si lo hubo), para que quien llama nunca
   // recargue con una limpieza todavia a medias.
+  // 2026-12-03 (prueba de punta a punta): los candidatos del rol (BatchCandidatesTable) tambien se
+  // borran. Antes quedaban filas sueltas con un Position ID que ya no existia. En esa tabla el
+  // Position ID es la SEGUNDA columna (la primera es Candidate Row ID), de ahi el indice 1.
   const cleanups = await Promise.allSettled([
     graphDeleteRowsForPosition("HistorialTable", positionId),
     graphDeleteRowsForPosition("BatchesTable", positionId),
+    graphDeleteRowsForPosition("BatchCandidatesTable", positionId, 1),
   ]);
   const failed = cleanups.find(r => r.status === "rejected");
   if(failed) throw failed.reason;
 }
-// Borra todas las filas de una tabla cuya primera columna (Position ID) coincida con positionId
-// - de atras hacia adelante, para que los indices de las filas que faltan por borrar nunca se
-// corran a mitad de camino.
-async function graphDeleteRowsForPosition(tableName, positionId){
+// Borra todas las filas de una tabla cuya columna Position ID (por defecto la primera) coincida
+// con positionId - de atras hacia adelante, para que los indices de las filas que faltan por
+// borrar nunca se corran a mitad de camino.
+async function graphDeleteRowsForPosition(tableName, positionId, positionIdCol = 0){
   const resp = await graphFetch(`${await workbookBase()}/tables('${tableName}')/rows?$select=values`);
   const rows = resp.value || [];
   for(let i = rows.length - 1; i >= 0; i--){
-    if(rows[i].values[0][0] === positionId){
+    if(rows[i].values[0][positionIdCol] === positionId){
       await graphFetch(`${await workbookBase()}/tables('${tableName}')/rows/itemAt(index=${i})`, {
         method: "DELETE",
       });
@@ -17338,7 +17342,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-02.56";
+const APP_VERSION = "2026-12-03.57";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
