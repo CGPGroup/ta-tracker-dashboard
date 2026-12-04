@@ -4344,9 +4344,13 @@ const NOT_ACTIVELY_WORKED = ["Filled","Hired","On Hold","On Hold - Internal Cand
 // calcula "activa" (Active Positions, Active Workload, Avg TTS, Insights, Public Access, etc.) use
 // la MISMA regla en vez de mantener copias que se puedan desincronizar - mismo patron que
 // TERMINAL/NOT_ACTIVELY_WORKED arriba.
+// 2026-12-03 (prueba de punta a punta): un rol entregado a una entidad (Handoff To, por ejemplo Irth
+// Solutions) queda sin reclutador, y el "!p.recruiter" de antes lo contaba como activo del equipo (caso
+// real: SE-005). Ahora sin reclutador solo cuenta si NO fue entregado a una entidad; si fue entregado,
+// solo cuenta mientras alguien del RPO tenga credito por handover (06-tracker.md, "Crédito por handover").
 function isActivelyWorkedByUs(p){
   return !TERMINAL.includes(p.status) && !NOT_ACTIVELY_WORKED.includes(p.status)
-    && (!p.recruiter || typeof RECRUITERS === "undefined" || RECRUITERS.includes(p.recruiter) || positionCreditHolders(p).size > 0);
+    && ((!p.recruiter && !p.handoffTo) || typeof RECRUITERS === "undefined" || RECRUITERS.includes(p.recruiter) || positionCreditHolders(p).size > 0);
 }
 // Nicolas, 2026-11-11, corregido el mismo dia: "es en orden descendente... primero las mas
 // recientes se ven arriba y las mas antiguas abajo" (su pedido original decia ascendente, pero esa
@@ -4516,17 +4520,8 @@ const COMPLETION_TARGETS = { acceptRequest: 1, kickoffNote: 1, intakeHeld: 3, in
 // cambiar, el rol no. ESCALATION_CONTACT_SHORT para los espacios apretados (banderas de una linea).
 const ESCALATION_CONTACT = "Irth's POC (People and Culture Coordinator)";
 const ESCALATION_CONTACT_SHORT = "Irth's POC";
-// Nicolas, 2026-10-08: 2 reglas nuevas que arrancan "a partir de hoy" (el minimo de 3 candidatos
-// por batch, y el SLA de "sin ningun remark" de Requisition Completion) - nunca retroactivas a
-// reqs que ya estaban en curso bajo las reglas viejas. Una sola fecha compartida (nunca un string
-// repetido en cada sitio) para que las dos reglas se muevan juntas si algun dia cambia.
-const RULES_CUTOVER_DATE = "2026-10-08";
-// 2026-12-01: positionStartDateStr() (Kickoff Email, o la asignacion si todavia no llego) en vez de solo
-// p.kickoff, para que un req nuevo en Assigned no quede fuera de las reglas de hoy en adelante.
-function reqIsPostCutover(p){ const d = positionStartDateStr(p); return !!(d && d >= RULES_CUTOVER_DATE); }
-// Target de la regla "sin remarks" de Requisition Completion (ver stepRemarkCadence en
-// computeCompletion mas abajo) - 3 dias habiles sin ninguna actividad REAL logueada.
-const REMARK_CADENCE_TARGET_DAYS = 3;
+// 2026-12-03: aqui vivian RULES_CUTOVER_DATE/reqIsPostCutover() (el minimo de 3 candidatos por batch) y
+// REMARK_CADENCE_TARGET_DAYS (3 dias habiles sin remark). Eran del master prompt y ya nadie los leia.
 // 2026-12-01 (skill irth-solutions-recruiting-workflows v3.0, "Lo que ya no existe (no
 // reintroducir)": "el Pivot SLA"; 18-slas.md: "El Pivot SLA (la excepcion cuando se rechazaba un
 // lote completo)"): aqui vivia PIVOT_SLA_ALLOWANCE_DAYS (+12 dias calendario sumados al target de
@@ -6458,10 +6453,21 @@ async function markCandidateStarted(p, c){
 // "Did not start": el candidato no se presento. Queda en el estado "Did Not Start" (con razon obligatoria) y el req
 // vuelve a Client Review para elegir a otro candidato del pipeline. No se borra ninguna fecha ya guardada.
 async function markCandidateDidNotStart(p, c){
-  if(c.status !== "Hired"){ if(c.status !== "Placed") alert("Pick the date on Contract signed first. Started and Did not start apply once the candidate is Hired."); return; }
+  // 2026-12-03 (prueba de punta a punta): tambien desde Placed. Es la unica forma de corregir un "Started"
+  // elegido por error (06-tracker.md: "Nada se bloquea... puede volver a uno anterior"). Antes no hacia nada.
+  if(c.status !== "Hired" && c.status !== "Placed"){ alert("Pick the date on Contract signed first. Started and Did not start apply once the candidate is Hired."); return; }
   const tp = offerTargetPosition(p, c);
+  const wasPlaced = c.status === "Placed";
   const res = await updateCandidateStatus(p, c.id, "Did Not Start");
   if(res && res.ok === false) return;
+  // Si este candidato era el Placed Candidate del rol, deja de serlo (el rol vuelve a Client Review abajo).
+  if(wasPlaced && tp.placedCandidate === c.name){
+    tp.placedCandidate = null;
+    if(isConnected()){
+      try { await graphUpdatePositionFieldByHeader(tp.id, "Placed Candidate", ""); }
+      catch(err){ console.error("Could not clear the Placed Candidate:", err); }
+    }
+  }
   const fromStatus = tp.status;
   if(fromStatus !== "Client Review"){
     const author = currentAuthorName();
@@ -10537,7 +10543,7 @@ function renderDetailModal(){
   // empezar a sourcear. Workable URL e Irth Careers Page URL quedan fuera de esta regla: esas
   // las suele crear/tener el cliente desde antes, no son una accion de sourcing del reclutador.
   const sourcingLockMsg = canStartSourcing(p) ? null
-    : "Available once the intake meeting is held (or waived) - sourcing shouldn't start before that.";
+    : "Available once the Intake Meeting is held (or the written questionnaire answers are logged). Sourcing doesn't start before that.";
   // Nicolas, 2026-09-30: "quiero que los campos queden en la misma linea, serian 4 en una misma
   // linea" - grid-template-columns explicito (repeat(4,1fr)) en vez del repeat(3,1fr)/auto-fit
   // que .facts-grid trae por defecto, en LOS DOS modos (vista y edicion), para que las 4 URLs
@@ -11785,6 +11791,12 @@ function onStatusOptionClick(p, newStatus){
   // 2026-12-01: antes Kickoff quedaba fuera de este gate porque era el estado inicial. Con Assigned
   // como estado inicial, pasar a Kickoff ES aceptar (06-tracker.md), asi que tambien exige el Accept.
   {
+    // 2026-12-03: un rol entregado a una entidad (Irth Solutions, por ejemplo) no tiene handover que aceptar:
+    // ningun reclutador del RPO lo recibe, y desde el RPO no se hace sourcing (06-tracker.md, Handover externo).
+    if(p.handoffTo && !p.recruiter){
+      alert(`Can't move to "${statusLabel(newStatus)}". This requisition was handed over to ${p.handoffTo}${p.handoffFrom ? ` by ${p.handoffFrom}` : ""}, so there's no sourcing or status work on our side.`);
+      return;
+    }
     if(p.handoffFrom && !p.handoffAcceptedDate){
       alert(`Can't move to "${statusLabel(newStatus)}" yet - the handoff context hasn't been confirmed. Accept the handoff first from the pending-assignment banner at the top of the Dashboard.`);
       return;
@@ -13299,6 +13311,12 @@ async function saveCandidateHireDate(p, candidateId, dateOverride){
   if(Number(dateStr.slice(0,4)) < 2000) return;
   const today = localTodayStr();
   if(c.fillDate && dateStr < c.fillDate){ alert("Hire Date (contract signed) can't be before the Fill Date (the hiring manager's Offer Request). Check the dates."); return; }
+  // 2026-12-03 (prueba de punta a punta): un contrato no se firma antes de que el candidato fuera enviado,
+  // y en el proceso nuevo no hay contrato sin oferta: sin la Fill Date (Offer request) el rol llegaba a
+  // Hired/Placed sin Fill Date y su Time To Fill seguia corriendo para siempre.
+  const submittedOnForHire = candidateSubmittedDate(c);
+  if(submittedOnForHire && dateStr < submittedOnForHire){ alert(`Hire Date (contract signed) can't be before ${c.name} was submitted (${submittedOnForHire}). Check the dates.`); return; }
+  if(!c.fillDate && isStrictProcess(p)){ alert(`Pick the date on Offer request first (the day the hiring manager requested the offer). ${c.name} can't sign a contract before the offer was requested.`); return; }
   // 2026-12-01: desde aqui, "p" es el req que recibio la oferta (offerTargetPosition(), el mismo que
   // paso a Filled con la Fill Date), no necesariamente el req donde vive la tarjeta del candidato. Sin
   // esto, en un Headcount Group la Fill Date caia en un headcount y el contrato en otro.
@@ -13399,6 +13417,8 @@ async function saveCandidateStartDate(p, candidateId, dateOverride){
   if(Number(dateStr.slice(0,4)) < 2000) return;
   if(c.hireDate && dateStr < c.hireDate){ alert("Start Date can't be before the Hire Date (contract signed). Check the dates."); return; }
   if(c.fillDate && dateStr < c.fillDate){ alert("Start Date can't be before the Fill Date (the hiring manager's Offer Request). Check the dates."); return; }
+  // 2026-12-03: en el proceso nuevo el Start Date sale de Contract signed (06-tracker.md, arbol de estados).
+  if(!c.hireDate && isStrictProcess(p)){ alert(`Pick the date on Contract signed first. The Start Date comes after ${c.name} signs the contract.`); return; }
   // 2026-12-01: mismo criterio que saveCandidateHireDate(), el req que recibio la oferta.
   p = offerTargetPosition(p, c);
   // 2026-12-01 (Start Date editable despues de guardada, ver editableOfferDateHtml()): misma regla que
@@ -17370,7 +17390,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-03.58";
+const APP_VERSION = "2026-12-03.59";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
