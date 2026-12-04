@@ -6434,6 +6434,7 @@ async function markCandidateStarted(p, c){
   const fromStatus = tp.status;
   c.status = "Placed";
   tp.status = "Placed";
+  await syncOfferCopyOnTarget(c);
   if(!tp.startDate) tp.startDate = startDateUsed;
   const remarkText = `Status changed from ${statusLabel(fromStatus)} to ${statusLabel("Placed")} (${c.name} started on ${startDateUsed}).`;
   tp.extra = tp.extra || [];
@@ -12813,6 +12814,8 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
   // 2026-12-02 (Nicolas): las hermanas de Headcount Group son un solo proceso. Un cambio de estado
   // antes de oferta se replica a las demas hermanas; desde Filled cada headcount decide por separado.
   await mirrorCandidateStatusToSiblings(p, c, prevStatus, newStatus);
+  // 2026-12-03: si esta tarjeta llevaba una oferta para otro headcount del grupo, su copia alli sigue el cambio.
+  await syncOfferCopyOnTarget(c, prevStatus);
   // Nicolas, 2026-11-18 (caso real RD-014/RD-015): un candidato que llega a Offer Request en un
   // req con hermanas REALES de Headcount Group recibe una oferta para UN headcount especifico,
   // nunca "para el grupo" - se pregunta una sola vez cual (nunca en bulk-apply), y esa respuesta
@@ -12880,7 +12883,9 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     // candidato, y el TTF tiene que volver a terminar en el Offer Request que de verdad llene el req.
     if((newStatus === "Rejected" || newStatus === "Withdrawn" || newStatus === "Offer Declined" || newStatus === "Offer Rescinded" || newStatus === "Contract Rejected") && CANDIDATE_OFFER_STAGE_STATUSES.includes(prevStatus)){
       const tp = c.targetPositionId ? POSITIONS.find(x=>x.id===c.targetPositionId) : p;
-      const anotherInOffer = tp && (tp.batchCandidates||[]).some(x=> x.id!==c.id && !x.closedForPositionId && CANDIDATE_OFFER_STAGE_STATUSES.includes(x.status));
+      // 2026-12-03: la copia de esta misma persona en el headcount que recibio la oferta (ver
+      // syncOfferCopyOnTarget()) no cuenta como "otro candidato en la oferta".
+      const anotherInOffer = tp && (tp.batchCandidates||[]).some(x=> x.id!==c.id && x.name!==c.name && !x.closedForPositionId && CANDIDATE_OFFER_STAGE_STATUSES.includes(x.status));
       if(tp && !AUTO_STATUS_LOCKED.includes(tp.status) && tp.status === "Filled" && !anotherInOffer){
         const fallback = fallbackStatusFromOwnCandidates(tp, c.id);
         if(fallback !== tp.status){
@@ -13186,6 +13191,7 @@ async function saveCandidateFillDate(p, candidateId, dateOverride){
   const alreadyPastFilled = c.status === "Placed" || c.status === "Hired";
   const enteredOffer = !alreadyPastFilled && c.status !== "Filled";
   if(!alreadyPastFilled) c.status = "Filled";
+  await syncOfferCopyOnTarget(c);
   if(enteredOffer){
     c.offerSubStatus = "Offer request";
     tp.offerSubStatus = "Offer request";
@@ -13277,7 +13283,41 @@ async function saveCandidateFillDate(p, candidateId, dateOverride){
 // req donde vive el candidato. Lo usan las 3 fechas de la oferta (Fill, Hire, Start) para que nunca
 // queden repartidas entre dos headcounts distintos.
 function offerTargetPosition(p, c){
-  return (c.targetPositionId && POSITIONS.find(x=>x.id===c.targetPositionId)) || p;
+  // 2026-12-03 (prueba de punta a punta): c.targetPositionId solo vive en esta pestaña. Despues de recargar,
+  // el headcount que recibio la oferta se recupera de "Filled Position ID" (c.closedForPositionId), que si
+  // queda en el Excel cuando la oferta se hizo desde la tarjeta de una hermana. Sin esto, el contrato o el
+  // Start Date logueados despues de recargar caian en la hermana equivocada (caso real RD-014/RD-015).
+  if(c.targetPositionId){ const t = POSITIONS.find(x=>x.id===c.targetPositionId); if(t) return t; }
+  if(c.closedForPositionId && c.closedForPositionId !== p.id && OFFER_OR_LATER_STATUSES.includes(c.status)){
+    const t = POSITIONS.find(x=>x.id===c.closedForPositionId);
+    if(t && p.headcountGroup && t.headcountGroup === p.headcountGroup) return t;
+  }
+  return p;
+}
+// 2026-12-03 (prueba de punta a punta): en un Headcount Group cada hermana tiene su propia copia del
+// candidato. Si la oferta se hace desde la tarjeta de una hermana para OTRO headcount, la copia de ese
+// otro headcount se quedaba en su ronda de entrevista (viva) aunque el rol ya estuviera Filled, Hired o
+// Placed con esa persona. Ahora la copia del headcount que recibe la oferta sigue el mismo estado.
+async function syncOfferCopyOnTarget(c, prevStatus){
+  const cardP = POSITIONS.find(x => (x.batchCandidates||[]).some(y => y.id === c.id));
+  if(!cardP) return;
+  // Solo la tarjeta que lleva la oferta (estaba o esta en Filled/Hired/Placed) arrastra la copia del otro headcount.
+  if(!OFFER_OR_LATER_STATUSES.includes(c.status) && !OFFER_OR_LATER_STATUSES.includes(prevStatus)) return;
+  const tp = offerTargetPosition(cardP, {...c, status: OFFER_OR_LATER_STATUSES.includes(c.status) ? c.status : prevStatus});
+  if(!tp || tp === cardP) return;
+  const sc = (tp.batchCandidates||[]).find(x => x.name === c.name && x.id !== c.id);
+  if(!sc || sc.status === c.status) return;
+  const before = sc.status;
+  sc.status = c.status;
+  try { if(isConnected()) await graphUpdateBatchCandidateField(sc.id, "Status", c.status); }
+  catch(err){ console.error("Could not sync the offer status to the receiving headcount's copy (non-fatal):", err); sc.status = before; return; }
+  const text = `${c.name}'s status set to ${c.status} here, to match the offer logged on ${cardP.id} for this requisition (was ${before}).`;
+  tp.extra = tp.extra || [];
+  tp.extra.push({date: localTodayStr(), time: nowTimeStr(), type: "action", author: currentAuthorName(), text});
+  if(isConnected()){
+    try { await graphAppendHistorial(tp.id, tp.title, text, currentAuthorName(), "action"); }
+    catch(err){ console.error("Could not log the offer status sync (non-fatal):", err); }
+  }
 }
 // SPLIT REAL 2026-11-30 (Recruiting Workflows v3.0, 18-slas.md "Seguimiento de la oferta"): esta
 // funcion, con este mismo nombre, antes capturaba el START DATE (primer dia del candidato) en
@@ -13332,6 +13372,7 @@ async function saveCandidateHireDate(p, candidateId, dateOverride){
   // solo, nunca degradando a uno que ya llego a Placed.
   const alreadyPlaced = c.status === "Placed";
   if(!alreadyPlaced) c.status = "Hired";
+  await syncOfferCopyOnTarget(c);
   const hireRemarkText = prevHire
     ? `Hire Date (contract signed) for ${c.name} corrected from ${prevHire} to ${dateStr}.`
     : `Hire Date (contract signed) logged for ${c.name} (${dateStr}).`;
@@ -16685,11 +16726,19 @@ async function graphUpdatePositionFieldByHeader(positionId, headerName, value){
   if(!SHARED_POSITION_HEADERS.includes(headerName)) return;
   const p = POSITIONS.find(x => x.id === positionId);
   if(!p || !p.headcountGroup) return;
+  const prop = SHARED_POSITION_PROPS[headerName];
   for(const s of POSITIONS.filter(x => x.id !== p.id && x.headcountGroup === p.headcountGroup && !x.handoffFrom)){
-    try { await graphUpdatePositionFieldByHeaderOne(s.id, headerName, value); }
+    try {
+      await graphUpdatePositionFieldByHeaderOne(s.id, headerName, value);
+      // 2026-12-03 (prueba de punta a punta): la hermana tambien se actualiza en esta pestaña. Antes solo
+      // cambiaba en el Excel, y hasta el siguiente refresco seguia pidiendo, por ejemplo, la compensacion.
+      if(prop) s[prop] = (value === "" ? null : value);
+    }
     catch(err){ console.error(`Could not sync "${headerName}" to a sibling opening (non-fatal):`, err); }
   }
 }
+// Encabezado compartido -> propiedad en memoria (los mismos nombres que usa la carga desde el Excel).
+const SHARED_POSITION_PROPS = {"Hiring Manager":"hiringManager","Client":"client","Country":"country","Salary Currency":"salaryCurrency","Salary Min":"salaryMin","Salary Max":"salaryMax","Salary Period":"salaryPeriod","Work Arrangement":"workArrangement","City":"city","Intake Requested Date":"intakeRequestedDate","Intake Waived Reason":"intakeWaivedReason","Intake Waived Evidence":"intakeWaivedEvidenceLink","Intake Summary Sent Date":"intakeSummarySentDate"};
 async function graphUpdatePositionFieldByHeaderOne(positionId, headerName, value){
   // En modo PIN el Worker resuelve el header a columna el mismo, del lado del servidor - no
   // hay token propio aqui para leer headerRowRange directamente.
@@ -17390,7 +17439,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-03.59";
+const APP_VERSION = "2026-12-03.60";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
