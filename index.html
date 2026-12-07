@@ -5853,8 +5853,11 @@ function candidateOfferDatesHtml(c, isView){
 // EDITABLES (checkbox, arbol de status, borrar, Attach CV) cambian por su version de solo lectura.
 function candidateCardHtml(c, p, isView){
   const viewingPositionId = p.id;
+  // 2026-12-07: una copia bloqueada (espejo) se pinta con el estado real del candidato en el headcount donde vive.
+  const lockCopy = offerLockTarget(p, c) ? offerLockCopy(offerLockTarget(p, c), c) : null;
+  const shownStatus = lockCopy ? lockCopy.status : c.status;
   // 2026-12-01: candidateStatusTone() (una ronda configurada por el req tambien pinta "within").
-  const tone = STATUS_META[candidateStatusTone(c.status)];
+  const tone = STATUS_META[candidateStatusTone(shownStatus)];
   const cvHtml = c.cvLink
     ? `<a href="${escapeHtml(c.cvLink)}" target="_blank" rel="noopener" class="cand-card-cv">CV ↗</a>`
     : (isView ? `<span style="color:var(--text-muted);">No CV</span>` : `<button type="button" class="fact-edit-link candidateAttachCvBtn" data-candidate-id="${escapeHtml(c.id)}">Attach CV</button>`);
@@ -5887,7 +5890,7 @@ function candidateCardHtml(c, p, isView){
   // visible tambien en solo lectura (leer no requiere permiso, solo agregar).
   const noteCount = candidateNoteEntries(p, c.name).length;
   const submitted = candidateSubmittedDate(c);
-  const isOut = CANDIDATE_EXIT_STATUSES.includes(c.status);
+  const isOut = CANDIDATE_EXIT_STATUSES.includes(shownStatus);
   return `
     <div class="cand-card${isOut ? " is-out" : ""}">
       <div class="cand-card-top">
@@ -6660,49 +6663,32 @@ async function enterCandidateOfferStage(p, c, presetDate){
   const ok = await promptCandidateMilestoneDate(p, c, "fill", presetDate);
   return ok ? {p, c} : false;
 }
-// 2026-12-07: la copia de un candidato en una requisicion de Headcount Group queda bloqueada mientras su oferta
-// viva este en OTRA requisicion del grupo (Filled, Hired o Placed alli). Devuelve esa requisicion, o null.
-// Una copia que lleva la oferta ella misma (Filled/Hired/Placed) nunca se bloquea.
+// 2026-12-07: la copia de un candidato en una requisicion de Headcount Group queda bloqueada desde que su oferta
+// se asigna a OTRA requisicion del grupo, y para siempre (Nicolas: "si la oferta se cae con ese candidato, es
+// porque ese candidato ya basicamente no continuaria... mostrar que ese candidato vive en ese headcount, entonces
+// toca gestionarlo en ese headcount"). La copia es un espejo: muestra el estado real alla (Offer, Hired, Placed,
+// Offer Declined, Withdrawn...). Devuelve esa requisicion, o null. Una copia que lleva la oferta nunca se bloquea.
 function offerLockTarget(p, c){
   if(!c || !c.closedForPositionId || c.closedForPositionId === p.id) return null;
   if(OFFER_OR_LATER_STATUSES.includes(c.status)) return null;
   const t = POSITIONS.find(x => x.id === c.closedForPositionId);
   if(!t) return null;
   const tc = (t.batchCandidates||[]).find(x => x.name === c.name && x.id !== c.id);
-  return tc && OFFER_OR_LATER_STATUSES.includes(tc.status) ? t : null;
+  return tc ? t : null;
 }
+function offerLockCopy(t, c){ return (t.batchCandidates||[]).find(x => x.name === c.name && x.id !== c.id) || null; }
 function offerLockVerb(t, c){
-  const tc = (t.batchCandidates||[]).find(x => x.name === c.name && x.id !== c.id);
-  return ({Hired: "Hired", Placed: "Placed"})[tc && tc.status] || "Offer";
+  const tc = offerLockCopy(t, c);
+  if(!tc) return "Offer";
+  return tc.status === "Filled" ? "Offer" : tc.status;
 }
 function offerLockText(p, c){
   const t = offerLockTarget(p, c);
   if(!t) return "";
-  return `${c.name}'s offer is handled on ${t.id} (${t.title}), the headcount it was made for. This entry on ${p.id} is locked while that offer is open: change ${c.name}'s status on ${t.id}. If the offer falls through, this entry unlocks at ${c.status} and keeps going in ${p.id}'s own process.`;
+  const tc = offerLockCopy(t, c);
+  return `${c.name}'s offer was made for ${t.id} (${t.title}), so ${c.name} lives on that headcount now (status there: ${tc ? tc.status : "unknown"}). Manage ${c.name} on ${t.id}. This entry on ${p.id} only mirrors it and stays locked, also if the offer falls through.`;
 }
 function alertOfferLocked(p, c){ alert(offerLockText(p, c)); }
-// 2026-12-07: si la oferta de la requisicion tp se cae (Offer Declined, Rejected, Withdrawn, Offer Rescinded,
-// Contract Rejected, Did Not Start), las copias de esa persona que estaban bloqueadas por ella se abren otra vez,
-// en el estado que tenian antes de la oferta, para seguir en el proceso de su propio headcount.
-async function reopenOfferLockedCopies(tp, c, newStatus){
-  if(!tp || !tp.headcountGroup) return;
-  for(const s of POSITIONS){
-    if(s.id === tp.id || s.headcountGroup !== tp.headcountGroup) continue;
-    for(const sc of (s.batchCandidates||[])){
-      if(sc.name !== c.name || sc.closedForPositionId !== tp.id || OFFER_OR_LATER_STATUSES.includes(sc.status)) continue;
-      sc.closedForPositionId = null;
-      const text = `${sc.name}'s entry here is open again at ${sc.status}: the offer on ${tp.id} fell through (${newStatus}), so ${sc.name} can keep going in this requisition's process.`;
-      s.extra = s.extra || [];
-      s.extra.push({date: localTodayStr(), time: nowTimeStr(), type: "action", author: currentAuthorName(), text});
-      if(isConnected()){
-        try {
-          await graphUpdateBatchCandidateField(sc.id, "Filled Position ID", "");
-          await graphAppendHistorial(s.id, s.title, text, currentAuthorName(), "action");
-        } catch(err){ console.error(`Could not reopen ${sc.name}'s entry on ${s.id} (non-fatal):`, err); }
-      }
-    }
-  }
-}
 function waitForEditFieldModalClosed(){
   return new Promise(resolve=>{
     const started = Date.now();
@@ -13083,10 +13069,6 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
   await mirrorCandidateStatusToSiblings(p, c, prevStatus, newStatus);
   // 2026-12-03: si esta tarjeta llevaba una oferta para otro headcount del grupo, su copia alli sigue el cambio.
   await syncOfferCopyOnTarget(c, prevStatus);
-  // 2026-12-07: la oferta se cayo; las copias de las otras requisiciones del grupo se abren otra vez.
-  if(OFFER_OR_LATER_STATUSES.includes(prevStatus) && CANDIDATE_EXIT_STATUSES.includes(newStatus) && newStatus !== "Keep Warm / Hold"){
-    await reopenOfferLockedCopies(offerTargetPosition(p, {...c, status: prevStatus}), c, newStatus);
-  }
   // Nicolas, 2026-11-18 (caso real RD-014/RD-015): un candidato que llega a Offer Request en un
   // req con hermanas REALES de Headcount Group recibe una oferta para UN headcount especifico,
   // nunca "para el grupo" - se pregunta una sola vez cual (nunca en bulk-apply), y esa respuesta
@@ -13250,7 +13232,7 @@ function pickHeadcountForOfferCandidate(p, c, siblings){
       label: "Requisition receiving the offer",
       // 2026-12-01: "is being moved to Offer Request" -> Filled (Offer Request ya no es un estado, ver
       // STATUS_ORDER); despues de elegir se pide la Fill Date (ver enterCandidateOfferStage()).
-      noteHtml: `The hiring manager requested an offer for ${escapeHtml(c.name)}, who is moving to Filled. This req is part of Headcount Group "${escapeHtml(p.headcountGroup)}" - pick which specific requisition this offer is for (the next step asks for the Fill Date). The offer is then tracked on that requisition only. ${escapeHtml(c.name)}'s entry on the other requisition(s) of the group is locked while the offer is open, and unlocks at its current status if the offer falls through.`,
+      noteHtml: `The hiring manager requested an offer for ${escapeHtml(c.name)}, who is moving to Filled. This req is part of Headcount Group "${escapeHtml(p.headcountGroup)}" - pick which specific requisition this offer is for (the next step asks for the Fill Date). The offer is then tracked on that requisition only. ${escapeHtml(c.name)}'s entry on the other requisition(s) of the group becomes a locked mirror from then on, also if the offer falls through: the candidate is managed on the chosen requisition only.`,
       options: choices.map(labelFor),
       value: labelFor(p),
       onSave: (newVal)=>{
@@ -17905,7 +17887,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-07.2";
+const APP_VERSION = "2026-12-07.3";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
