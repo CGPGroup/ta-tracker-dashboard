@@ -847,6 +847,12 @@
   /* Conteo de reqs activas junto a cada nombre del filtro Recruiter (2026-12-01, ver
      ganttRecruiterActiveCount()) - mismo peso discreto que el <b> de las pills de etapa. */
   .gantt-scope-btn .rec-active-count { font-weight: 700; margin-left: 5px; opacity: .8; }
+  /* 2026-12-07: "+1" de reqs compartidas (apoyo), mas tenue que el numero propio */
+  .gantt-scope-btn .rec-shared-count { font-weight: 600; margin-left: 3px; opacity: .55; font-size: .92em; }
+  /* Accesos directos del Active Workload: botones que se ven como el texto de siempre */
+  .workload-shortcut { background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
+  .workload-shortcut:hover, .workload-shortcut:focus-visible { text-decoration: underline; color: var(--brand); outline: none; }
+  .workload-shared { font-size: .9em; opacity: .7; white-space: nowrap; }
   .gantt-filter-label { font-size: 10.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; cursor: default; }
   .gantt-role-search { position: relative; width: 230px; }
   .gantt-role-search-input {
@@ -3839,6 +3845,12 @@ function positionInvitees(p){
   // en la celda - evita que su req le cuente doble en Active Workload (ver renderGanttInsights()).
   return parseInvitedRecruiters(p.invitedRecruiters).filter(n=> n !== p.recruiter);
 }
+// 2026-12-07 (Nicolas: "a David le aparecen 10... en realidad tiene 9 mas un shared"): la req es de otro
+// reclutador y `name` solo la apoya. Sigue siendo trabajo suyo (filtro, barra de capacidad), pero en los
+// numeros se muestra aparte, "+1 shared", para que los totales por persona sumen lo mismo que el total.
+function positionSupportedBy(p, name){
+  return !!name && !!p && p.recruiter !== name && positionInvitees(p).includes(name);
+}
 // "Esta req es trabajo de esta persona?" - dueño O invitado. La usan el filtro Recruiter del
 // Progress Chart y Active Workload By Recruiter, para que una req compartida cuente para el
 // ayudante tambien (pedido explicito de Nicolas), sin dejar de contar para su dueño.
@@ -4347,31 +4359,65 @@ function renderSidebarWorkload(){
     // reqs de la persona (no solo las activas), igual que el desglose de antes.
     const mine = positions.filter(p=>positionInvolvesRecruiter(p, r));
     const byStatus = (s)=> mine.filter(p=>p.status===s).length;
-    return {label:r, count: assigned.length, helping,
+    // 2026-12-07: las reqs compartidas, con nombre, para decirlo en la tarjeta de quien apoya y en la del dueño.
+    const supporting = assigned.filter(p=>positionSupportedBy(p, r));
+    const supportedOn = assigned.filter(p=>p.recruiter===r && positionInvitees(p).length);
+    return {label:r, count: assigned.length, helping, supporting, supportedOn,
       breakdown: [
-        {icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="4" x2="6" y2="12"/><line x1="10" y1="4" x2="10" y2="12"/></svg>`, label: statusLabel("On Hold"), n: byStatus("On Hold")},
-        {icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2.5" width="8" height="11" rx="1.2"/><line x1="6.2" y1="6" x2="9.8" y2="6"/><line x1="6.2" y1="9" x2="9.8" y2="9"/></svg>`, label: statusLabel("Filled"), n: byStatus("Filled")},
-        {icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M5.6 8.2l1.7 1.7 3.2-3.4"/></svg>`, label: statusLabel("Hired"), n: byStatus("Hired")},
-        {icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="6" r="2.5"/><path d="M3.5 13.5c.6-2.2 2.4-3.5 4.5-3.5s3.9 1.3 4.5 3.5"/></svg>`, label: statusLabel("Placed"), n: byStatus("Placed")},
+        {kind:"onhold", icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="4" x2="6" y2="12"/><line x1="10" y1="4" x2="10" y2="12"/></svg>`, label: statusLabel("On Hold"), n: byStatus("On Hold")},
+        {kind:"filled", icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2.5" width="8" height="11" rx="1.2"/><line x1="6.2" y1="6" x2="9.8" y2="6"/><line x1="6.2" y1="9" x2="9.8" y2="9"/></svg>`, label: statusLabel("Filled"), n: byStatus("Filled")},
+        {kind:"hired", icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M5.6 8.2l1.7 1.7 3.2-3.4"/></svg>`, label: statusLabel("Hired"), n: byStatus("Hired")},
+        {kind:"placed", icon:`<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="6" r="2.5"/><path d="M3.5 13.5c.6-2.2 2.4-3.5 4.5-3.5s3.9 1.3 4.5 3.5"/></svg>`, label: statusLabel("Placed"), n: byStatus("Placed")},
       ]};
   });
   const workloadCardsHtml = workloadRows.map(r=>{
     const photo = RECRUITER_PHOTOS[r.label];
     const avatarStyle = photo ? `background-image:url('${escapeHtml(photo)}');` : `background:${colorForName(r.label)};`;
     const pct = Math.min(100, (r.count / WORKLOAD_MAX) * 100);
-    const breakdownHtml = `<div class="workload-breakdown">${r.breakdown.map(b=>`<span class="workload-breakdown-item${b.n ? "" : " zero"}"><span class="workload-breakdown-icon">${b.icon}</span> <b>${b.n}</b> ${escapeHtml(b.label)}</span>`).join("")}</div>`;
+    // 2026-12-07 (Nicolas): cada numero con algo adentro es un acceso directo al Progress Chart de esa tarjeta,
+    // filtrado a esta persona (ver openWorkloadShortcut()). En 0 se queda como texto.
+    const breakdownHtml = `<div class="workload-breakdown">${r.breakdown.map(b=> b.n
+      ? `<button type="button" class="workload-breakdown-item workload-shortcut" data-rec="${escapeHtml(r.label)}" data-kind="${b.kind}" title="Open ${escapeHtml(r.label)}'s ${b.n} ${escapeHtml(b.label)} requisition${b.n===1?"":"s"} in the Progress Chart."><span class="workload-breakdown-icon">${b.icon}</span> <b>${b.n}</b> ${escapeHtml(b.label)}</button>`
+      : `<span class="workload-breakdown-item zero"><span class="workload-breakdown-icon">${b.icon}</span> <b>${b.n}</b> ${escapeHtml(b.label)}</span>`).join("")}</div>`;
+    const owned = r.count - r.helping;
+    const sharedLines = [
+      ...r.supporting.map(p=>`<div class="workload-onhold" title="${escapeHtml(`${p.title} (${p.id}) belongs to ${p.recruiter}. ${r.label} supports it, so it is shown apart as "shared": it counts in ${r.label}'s capacity bar but not in the team totals, where it already counts once for ${p.recruiter}.`)}">🤝 Supporting: ${escapeHtml(p.title)}</div>`),
+      ...r.supportedOn.map(p=>`<div class="workload-onhold" title="${escapeHtml(`${positionInvitees(p).join(", ")} ${positionInvitees(p).length > 1 ? "support" : "supports"} ${r.label} on ${p.title} (${p.id}). It counts once, here, in ${r.label}'s requisitions.`)}">🤝 Shared: ${escapeHtml(p.title)}</div>`),
+    ].join("");
     const title = RECRUITER_TITLES[r.label] || "";
     return `<div class="workload-card compact" data-label="${escapeHtml(r.label)}">
       <div class="workload-avatar" style="${avatarStyle}">${photo ? "" : escapeHtml(initialsFor(r.label))}${recruiterDotHtml(r.label)}</div>
       <div class="workload-name" title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</div>
       <div class="workload-title">${escapeHtml(title)}</div>
       <div class="workload-track"><div class="workload-fill" style="width:${pct.toFixed(1)}%; background:${gradientFill(workloadColor(r.count))};"></div></div>
-      <div class="workload-count"><b>${r.count}</b> / ${WORKLOAD_MAX} req${r.count===1?"":"s"}</div>
-      ${r.helping ? `<div class="workload-onhold" title="Active requisitions assigned to another recruiter where ${escapeHtml(r.label)} was invited to help. They're already included in the count above.">🤝 Includes ${r.helping} req${r.helping===1?"":"s"} helping a teammate</div>` : ""}
+      <div class="workload-count">${owned ? `<button type="button" class="workload-shortcut workload-count-link" data-rec="${escapeHtml(r.label)}" data-kind="active" title="Open ${escapeHtml(r.label)}'s ${owned} active requisition${owned===1?"":"s"}${r.helping ? ` and the ${r.helping} shared one${r.helping===1?"":"s"} they support` : ""} in the Progress Chart."><b>${owned}</b></button>` : `<b>0</b>`}${r.helping ? ` <span class="workload-shared" title="${escapeHtml(`${r.label} supports ${r.helping} active requisition${r.helping===1?"":"s"} owned by a teammate. Shown apart so each recruiter's own numbers add up to the team total; the capacity bar above does include them, since it's real work.`)}">(+${r.helping} shared)</span>` : ""} / ${WORKLOAD_MAX} req${WORKLOAD_MAX===1?"":"s"}</div>
+      ${sharedLines}
       ${breakdownHtml}
     </div>`;
   }).join("");
   zone.innerHTML = workloadCardsHtml || `<span class="sidebar-section-sub" style="margin:0; grid-column:1 / -1;">No recruiters with requisitions yet.</span>`;
+  zone.querySelectorAll(".workload-shortcut").forEach(btn=>{
+    btn.addEventListener("click", (e)=>{ e.stopPropagation(); openWorkloadShortcut(btn.dataset.rec, btn.dataset.kind); });
+  });
+}
+// 2026-12-07 (Nicolas: "un mini hipervinculo en cada uno... que si le das clic te envia a donde esta eso"):
+// abre el Progress Chart en la tarjeta que corresponde, filtrado a ese reclutador. On Hold vive dentro de la
+// tarjeta "On Hold, Cancelled & Filled Internally", asi que ahi tambien se filtra la etapa On Hold.
+const WORKLOAD_SHORTCUT_CARD = {active:"active", onhold:"other", filled:"potential", hired:"filled", placed:"actual"};
+function openWorkloadShortcut(recruiter, kind){
+  const key = WORKLOAD_SHORTCUT_CARD[kind];
+  const s = (typeof SUMMARY_STATS !== "undefined" ? SUMMARY_STATS : []).find(x=>x.key===key);
+  if(!s) return;
+  const navBtn = document.querySelector('.nav-item[data-view="dashboard"]');
+  if(navBtn && !document.getElementById("view-dashboard")?.classList.contains("active")) navBtn.click();
+  if(ganttOpenKey !== key) toggleGanttPanel(s.key, s.label, s.positions, s.candidates);
+  ganttRecruiterFilter = recruiter;
+  ganttRoleFilter = null;
+  ganttCodeFilter = null;
+  resetGanttExtraFilters();
+  ganttStageFilter = kind === "onhold" ? "On Hold" : null;
+  renderGanttGroup(key);
+  document.getElementById("ganttPanel")?.scrollIntoView({block:"nearest"});
 }
 // 2026-11-30 (split Filled -> Hired -> Placed, ver STATUS_ORDER): el terminal de exito ahora es
 // "Placed" (valor real). "Hired" dejo de ser terminal, contrato firmado, todavia falta que llegue
@@ -7162,6 +7208,7 @@ let ganttOpenKey = null;
 // que se abre un grupo nuevo (toggleGanttPanel). ganttScope (el viejo "Last 6 Weeks"/"All time")
 // se elimino 2026-09-27 - ver el comentario junto a summaryScopeWindow() en renderGanttGroup().
 let ganttRecruiterFilter = null;
+let SUMMARY_STATS = [];   // 2026-12-07: las tarjetas de Positions & Placements (renderKpis()), para los accesos directos del workload
 let ganttRoleFilter = null;
 // 2026-12-02 (Nicolas): filtro por Job Code (ej. "SE-005" o "SE 005"). Compara ignorando guiones,
 // espacios y mayusculas, para que escribir "ce033" tambien encuentre "CE-033".
@@ -8164,7 +8211,13 @@ function renderGanttGroup(key){
         <span class="gantt-filter-label">Owner/Recruiter</span>
         <div class="gantt-scope-toggle" id="ganttRecruiterToggle">
           <button type="button" class="gantt-scope-btn${ganttRecruiterFilter ? "" : " active"}" data-recruiter="" title="${allActiveCount} requisition${allActiveCount===1?"":"s"} in this card and time range, across the whole team.">All<span class="rec-active-count">${allActiveCount}</span></button>
-          ${recruiters.map(r=>{ const n = recruiterActiveCount(r); return `<button type="button" class="gantt-scope-btn${ganttRecruiterFilter===r ? " active" : ""}" data-recruiter="${escapeHtml(r)}" title="${escapeHtml(r)} has ${n} requisition${n===1?"":"s"} in this card and time range, including any they're helping a teammate on.">${recruiterDotHtml(r)}${escapeHtml(r)}<span class="rec-active-count">${n}</span></button>`; }).join("")}
+          ${recruiters.map(r=>{
+            // 2026-12-07 (Nicolas): el numero es solo lo suyo, asi los reclutadores suman lo mismo que All; lo que
+            // apoya de un compañero va aparte, "+1". Al filtrar, esas reqs compartidas si aparecen (tambien las trabaja).
+            const shared = allData.filter(p=>positionSupportedBy(p, r)).length;
+            const own = recruiterActiveCount(r) - shared;
+            const title = `${r} has ${own} requisition${own===1?"":"s"} of their own in this card and time range${shared ? `, plus ${shared} shared one${shared===1?"":"s"} they support for a teammate (shown as +${shared}, not added to the All total; filtering by ${r} shows them too)` : ""}.`;
+            return `<button type="button" class="gantt-scope-btn${ganttRecruiterFilter===r ? " active" : ""}" data-recruiter="${escapeHtml(r)}" title="${escapeHtml(title)}">${recruiterDotHtml(r)}${escapeHtml(r)}<span class="rec-active-count">${own}</span>${shared ? `<span class="rec-shared-count">+${shared}</span>` : ""}</button>`; }).join("")}
         </div>
       </div>
       <div class="gantt-filter-group">
@@ -8718,6 +8771,7 @@ function renderKpis(){
   }
   const maxVal = funnelStats[0].value || 1;
   const allStats = [...funnelStats, ...outcomeStats];
+  SUMMARY_STATS = allStats;   // 2026-12-07: lo usan los accesos directos del workload (openWorkloadShortcut())
   // Nicolas, 2026-11-30, regla general sin excepciones: "la requisicion mas nueva siempre arriba,
   // la mas vieja abajo". Positions/Active/Carried Over llegaban aqui en el orden crudo de
   // PositionsTable (sin ordenar), y las tarjetas de resultado (Potential/Filled/Placements/On Hold
@@ -17893,7 +17947,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-07.4";
+const APP_VERSION = "2026-12-07.5";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
