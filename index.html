@@ -853,6 +853,13 @@
   .workload-shortcut { background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
   .workload-shortcut:hover, .workload-shortcut:focus-visible { text-decoration: underline; color: var(--brand); outline: none; }
   .workload-shared { font-size: .9em; opacity: .7; white-space: nowrap; }
+  /* Hovers propios en todo el tracker (ver appTooltips()), con el estilo de los paneles. */
+  .app-tip { position: fixed; z-index: 200000; max-width: 340px; padding: 7px 10px; border-radius: 8px;
+    background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); box-shadow: var(--shadow);
+    font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1.45; white-space: pre-line; pointer-events: none;
+    opacity: 0; transform: translateY(2px); transition: opacity .12s ease, transform .12s ease; }
+  .app-tip.on { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce){ .app-tip { transition: none; } }
   .gantt-filter-label { font-size: 10.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; cursor: default; }
   .gantt-role-search { position: relative; width: 230px; }
   .gantt-role-search-input {
@@ -17893,6 +17900,37 @@ const APP_LOADING_MIN_MS = 2000;
 // diseño visibles). Minimo 0.62: por debajo la letra (10 a 11.5 puntos de diseño) no se puede leer; en 720p se ve con
 // la misma letra que en 1080p y cabe algo menos. En el artifact la calcula su propio adaptador (junto con su zoom
 // +/-), asi que aqui solo corre en la pagina de GitHub.
+// ---- Hovers propios en TODO el tracker (Nicolas, 2026-12-04 en el artifact; 2026-12-07: "eso tiene que aplicarse
+// para cualquier hover", tambien en GitHub). En vez del globito del navegador, una ventanita con el estilo de los
+// paneles del tracker. Toma el texto del atributo title de cualquier elemento, asi que todo hover nuevo la usa sola.
+(function appTooltips(){
+  let tip = null, cur = null, timer = null;
+  const hide = () => { clearTimeout(timer); if(tip) tip.classList.remove("on"); if(cur && cur.dataset.appTitle !== undefined){ cur.setAttribute("title", cur.dataset.appTitle); delete cur.dataset.appTitle; } cur = null; };
+  const place = (el) => {
+    const r = el.getBoundingClientRect(), z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+    const t = tip.getBoundingClientRect();
+    const vw = innerWidth / z, vh = innerHeight / z;
+    let left = (r.left + r.width/2) / z - t.width/2 / z, top = r.bottom / z + 8;
+    if(top + t.height / z > vh - 6) top = r.top / z - t.height / z - 8;
+    left = Math.max(6, Math.min(left, vw - t.width / z - 6));
+    tip.style.left = left + "px"; tip.style.top = Math.max(6, top) + "px";
+  };
+  document.addEventListener("mouseover", (e) => {
+    const el = e.target.closest && e.target.closest("[title]");
+    if(!el || el === cur) return;
+    hide();
+    const text = el.getAttribute("title");
+    if(!text || !text.trim()) return;
+    cur = el; el.dataset.appTitle = text; el.removeAttribute("title");
+    if(!tip){ tip = document.createElement("div"); tip.className = "app-tip"; tip.setAttribute("role", "tooltip"); document.body.appendChild(tip); }
+    tip.textContent = text;
+    timer = setTimeout(() => { if(cur !== el) return; place(el); tip.classList.add("on"); }, 350);
+  }, true);
+  document.addEventListener("mouseout", (e) => { if(cur && !(e.relatedTarget && cur.contains(e.relatedTarget))) hide(); }, true);
+  document.addEventListener("mousedown", hide, true);
+  document.addEventListener("scroll", hide, true);
+  document.addEventListener("keydown", hide, true);
+})();
 const APP_REF_VIEW = { w: 2954, h: 1433 };
 function fitAppZoom(){
   if(typeof VWB !== "undefined") return false;
@@ -17947,7 +17985,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-07.5";
+const APP_VERSION = "2026-12-07.6";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
