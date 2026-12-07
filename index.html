@@ -13004,6 +13004,12 @@ async function updateCandidateStatus(p, candidateId, newStatus, opts={}){
     const reason = await promptExitReason(p, c, newStatus);
     if(!reason) return {ok:false};
     opts = {...opts, withdrawReason: reason};
+  }
+  // BUG REAL 2026-12-07 (caso Gwladys Ornella Djuikom, RD-014): la razon solo quedaba guardada cuando el tracker
+  // la pedia en su ventana. Si llegaba ya escrita (opts.withdrawReason: ordenes del chat del artifact, cambio en
+  // grupo, correcciones de datos), el estado cambiaba y la razon se perdia. Ahora se guarda venga de donde venga.
+  if(opts.withdrawReason && CANDIDATE_EXIT_STATUSES.includes(newStatus)){
+    const reason = String(opts.withdrawReason).trim();
     const author = currentAuthorName();
     p.extra = p.extra || [];
     p.extra.push({date: localTodayStr(), time: nowTimeStr(), type:"candidateNote", author, text: `${CANDIDATE_NOTE_PREFIX(c.name)}${reason}`});
@@ -17887,7 +17893,7 @@ function autoOpenActiveGanttOnLanding(){
 // disponible. El chequeo viejo por ETag se deja como respaldo SOLO si por algo el numero no se pudo
 // leer del archivo descargado (nunca deberia pasar, pero evita que la deteccion completa dependa de
 // que yo nunca me equivoque tecleando la constante).
-const APP_VERSION = "2026-12-07.3";
+const APP_VERSION = "2026-12-07.4";
 let KNOWN_LIVE_ETAG = null;
 async function checkForNewVersion(){
   try {
